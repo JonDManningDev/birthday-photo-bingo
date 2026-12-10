@@ -17,7 +17,11 @@
     "lint": "eslint .",
     "test": "npm test --workspaces",
     "build": "npm run build --workspaces",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build",
+    "local:setup": "npm run local:services",
+    "local:services": "node scripts/local-services.mjs up",
+    "test:local:services": "node --test scripts/test-local-services.mjs",
+    "local:down": "node scripts/local-services.mjs down"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

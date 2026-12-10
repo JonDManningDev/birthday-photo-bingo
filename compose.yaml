@@ -1,0 +1,52 @@
+name: birthday-photo-bingo
+
+services:
+  postgres:
+    image: postgres:18.3-bookworm
+    environment:
+      POSTGRES_DB: birthday_photo_bingo
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+      - migration_password
+      - runtime_password
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${BINGO_POSTGRES_PORT:-25432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d birthday_photo_bingo -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  garage:
+    image: dxflrs/garage:v2.3.0
+    command: ["/garage", "server", "--single-node"]
+    env_file:
+      - path: ./.local/${COMPOSE_PROJECT_NAME}/secrets/garage.env
+        required: false
+    volumes:
+      - ./infra/garage.toml:/etc/garage.toml:ro
+      - garage_metadata:/var/lib/garage/meta
+      - garage_objects:/var/lib/garage/data
+    ports:
+      - "127.0.0.1:${BINGO_S3_PORT:-23900}:3900"
+    healthcheck:
+      test: ["CMD", "/garage", "bucket", "list"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+secrets:
+  postgres_password:
+    file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/postgres_password
+  migration_password:
+    file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/migration_password
+  runtime_password:
+    file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/runtime_password
+
+volumes:
+  postgres_data:
+  garage_metadata:
+  garage_objects:

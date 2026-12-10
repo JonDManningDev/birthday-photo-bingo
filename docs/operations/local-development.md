@@ -49,6 +49,24 @@ npm reported that it blocked the esbuild postinstall script under its default in
 
 After these checks, `git status --short` showed a clean tree and `git diff HEAD -- package-lock.json` showed no changes.
 
+## Run PostgreSQL and Garage on Windows
+
+Start Docker Desktop with the Linux engine, then run from the repository root.
+
+```powershell
+npm.cmd run local:setup
+npm.cmd run local:down
+npm.cmd run local:setup
+```
+
+Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL 18.3 and single-node Garage 2.3.0. The default loopback ports are 25432 for SQL and 23900 for S3. Ordinary shutdown removes the project's containers and network. Compose retains the database, Garage metadata and object volumes. Keep the ignored `.local/birthday-photo-bingo/` directory with its credentials for as long as you keep those volumes. Use the same checkout for this development project.
+
+`npm.cmd run local:services` starts just the services and writes the connection settings to `.local/<project>/services.env`. The file contains separate database owner and application URLs, the S3 endpoint, signing endpoint and region. Keep it private. Use `BINGO_POSTGRES_PORT` and `BINGO_S3_PORT` to change occupied ports.
+
+`npm.cmd run test:local:services` starts a separate Compose project with Docker-assigned loopback ports, writes a SQL row and creates a Garage bucket. It runs ordinary shutdown, restarts, reads both fixtures and removes the disposable volumes. To run another isolated workflow, set `BINGO_LOCAL_PROJECT` to `birthday-photo-bingo-test-<id>` using a unique lowercase alphanumeric or hyphenated suffix. Its settings and volumes are scoped to that name.
+
+On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8.1 and Linux engine 29.10.1. Both fixtures survived shutdown and restart. The 11 running Crowded Table containers retained their original IDs throughout the check.
+
 ## Planned infrastructure and device testing
 
 The next stage adds local services for the game, uploads and keepsakes. During the setup review, the development PC had Docker Compose 5.8.1, Docker Desktop Linux engine 29.10.1 and BlueStacks installed.
