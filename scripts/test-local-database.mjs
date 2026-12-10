@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseEnv } from 'node:util'
 import pg from 'pg'
+import { Migrator } from 'kysely/migration'
+import { connectDatabase } from '../server/src/database/connect.ts'
+import * as gamePool from '../server/src/database/migrations/001_game_pool.ts'
+import { verifyBoardIssuance } from './verify-board-issuance.mjs'
 
 test('database commands migrate and seed an isolated game', async (t) => {
   const project = 'birthday-photo-bingo-test-' + randomUUID()
@@ -23,12 +27,32 @@ test('database commands migrate and seed an isolated game', async (t) => {
   const db = new pg.Client({ connectionString: settings.DATABASE_URL })
   await db.connect()
   try {
+    const query = async (sql, params = []) => (await db.query(sql, params)).rows
+    await t.test('board migration preserves an existing game and its team', async () => {
+      const owner = connectDatabase(settings.MIGRATION_DATABASE_URL)
+      try {
+        const previous = new Migrator({
+          db: owner, migrationTableSchema: 'bingo_migrations',
+          provider: { getMigrations: async () => ({ '001_game_pool': gamePool }) },
+        })
+        const { error } = await previous.migrateToLatest()
+        if (error) throw error
+      } finally {
+        await owner.destroy()
+      }
+      const [game] = await query("insert into games (name, started_at) values ('Our family party', now()) returning *")
+      const [team] = await query("insert into teams (game_id, display_name) values ($1, 'Cousins') returning *", [game.id])
+      run('local:migrate')
+      assert.deepEqual(await query('select * from teams'), [team])
+      assert.deepEqual(await query('select * from games'), [game])
+      assert.deepEqual(await query('select * from boards'), [])
+      await db.query('delete from teams where id = $1', [team.id])
+      await db.query('delete from games where id = $1', [game.id])
+    })
     run('local:migrate')
-    run('local:migrate')
-    const query = async (sql) => (await db.query(sql)).rows
     assert.deepEqual(await query('select count(*)::int as games from games'), [{ games: 0 }])
     assert.deepEqual((await query("select table_name from information_schema.tables where table_schema = 'public' order by table_name")).map(row => row.table_name), [
-      'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
+      'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
       'game_challenge_exclusions', 'game_challenges', 'games', 'teams',
     ])
     await assert.rejects(db.query('create table runtime_ddl (id int)'), { code: '42501' })
@@ -53,7 +77,24 @@ test('database commands migrate and seed an isolated game', async (t) => {
         is distinct from (c.name_en, c.name_es, c.default_chapter_order, c.host_intro_en, c.host_intro_es, c.team_intro_en, c.team_intro_es)`),
       [{ missing: 0 }])
     assert.deepEqual(await query('select count(*)::int as exclusions from game_challenge_exclusions'), [{ exclusions: 1 }])
+    const boards = await query(`select t.display_name, count(s.id)::int as spaces,
+      count(distinct s.game_challenge_id)::int as challenges,
+      array_agg(s.position order by s.position) as positions
+      from teams t join boards b on b.team_id = t.id join board_spaces s on s.board_id = b.id
+      group by t.display_name order by t.display_name`)
+    const positions = Array.from({ length: 16 }, (_, index) => index + 1)
+    assert.deepEqual(boards, [
+      { display_name: 'Birthday Crew', spaces: 16, challenges: 16, positions },
+      { display_name: 'Party Guests', spaces: 16, challenges: 16, positions },
+    ])
+    assert.deepEqual(await query(`select t.display_name, g.title_en from teams t join boards b on b.team_id = t.id
+      join board_spaces s on s.board_id = b.id join game_challenges g on g.id = s.game_challenge_id
+      where s.position = 1 order by t.display_name`), [
+      { display_name: 'Birthday Crew', title_en: 'High five' }, { display_name: 'Party Guests', title_en: 'Balloon pals' },
+    ])
     const snapshot = async () => (await query(`select
+      (select jsonb_agg(x order by id) from boards x) as boards,
+      (select jsonb_agg(x order by id) from board_spaces x) as spaces,
       (select jsonb_agg(x order by id) from games x) as games,
       (select jsonb_agg(x order by id) from teams x) as teams,
       (select jsonb_agg(x order by id) from challenges x) as library,
@@ -76,6 +117,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
     await db.query("delete from challenges where title_en = 'Grandparents'")
     run('local:seed')
     assert.deepEqual(await snapshot(), edited)
+    await verifyBoardIssuance(t, db, settings)
   } finally {
     await db.end()
   }

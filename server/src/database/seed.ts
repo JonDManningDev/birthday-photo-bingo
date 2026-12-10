@@ -1,6 +1,7 @@
+import { issueBoard } from '../boards/service.js'
 import { sql, type Kysely } from 'kysely'
 import type { DB } from './types.js'
-import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, optionalBirthdayWish } from './fixture.js'
+import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
 
 export async function seedLocalGame(db: Kysely<DB>) {
   const gameId = fixtureId(1)
@@ -49,4 +50,7 @@ export async function seedLocalGame(db: Kysely<DB>) {
         .where('g.game_id', '=', gameId).where('c.game_id', '=', gameId)
         .select(['g.id as game_challenge_id', 'c.id as game_category_id'])).execute()
   })
+  for (const teamKey of [2, 3]) {
+    await issueBoard(db, fixtureId(teamKey), fixtureRandom(teamKey))
+  }
 }

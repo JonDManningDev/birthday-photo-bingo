@@ -11,6 +11,19 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface Boards {
+  generated_at: Generated<Timestamp>;
+  id: Generated<string>;
+  team_id: string;
+}
+
+export interface BoardSpaces {
+  board_id: string;
+  game_challenge_id: string | null;
+  id: Generated<string>;
+  position: number;
+}
+
 export interface Categories {
   default_chapter_order: number;
   host_intro_en: string;
@@ -91,6 +104,8 @@ export interface Teams {
 }
 
 export interface DB {
+  board_spaces: BoardSpaces;
+  boards: Boards;
   categories: Categories;
   challenge_categories: ChallengeCategories;
   challenges: Challenges;

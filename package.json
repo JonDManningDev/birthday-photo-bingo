@@ -24,7 +24,7 @@
     "local:down": "node scripts/local-services.mjs down",
     "local:storage": "node scripts/local-services.mjs storage",
     "test:local:storage": "npm run test:local:storage --workspace server",
-    "test:local:database": "node --test scripts/test-local-database.mjs",
+    "test:local:database": "tsx --test scripts/test-local-database.mjs",
     "local:migrate": "tsx scripts/local-database.mjs migrate",
     "local:types": "tsx scripts/local-database.mjs types",
     "local:types:check": "tsx scripts/local-database.mjs types:check",

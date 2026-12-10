@@ -49,3 +49,12 @@ export const fixtureChallenges = challenges.map(([key, chapter, title_en, title_
 
 export const optionalBirthdayWish = fixtureId(202)
 export const excludedGrandparents = fixtureId(217)
+
+export function fixtureRandom(seed: number) {
+  // A seeded Park–Miller generator gives each team a repeatable shuffle.
+  let state = seed
+  return () => {
+    state = (state * 16807) % 2147483647
+    return (state - 1) / 2147483646
+  }
+}
