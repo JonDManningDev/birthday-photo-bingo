@@ -1,0 +1,22 @@
+# Mobile photo uploads
+
+## Recommended division of work
+
+Let the phone select or take a picture, upload the file the picker supplies, and show progress while guests continue using the board. Let the API record receipt of the full file against the team and board space, then generate an upright large JPEG and a thumbnail from that stored file. A guest can leave after confirmed receipt. Processing can retry from the same file, and a local preview is optional. This is a design recommendation for discussion. Scoring eligibility and original-file retention remain decisions for their respective tickets.
+
+## What the platforms support
+
+- **Camera and library.** A file input with `accept="image/*"` lets the browser offer an image picker. A separate camera action can request `capture="environment"`. The browser controls the picker and camera choice. Keep the library action available and let the API verify the received image. A capture-only photo may require a retake after interruption because the capture specification gives guests no camera-roll backup guarantee. [HTML file upload](https://html.spec.whatwg.org/multipage/input.html#file-upload-state-(type=file)), [W3C HTML Media Capture](https://www.w3.org/TR/html-media-capture/#the-capture-attribute)
+- **HEIC.** Safari added HEIC display and editing in version 17. WebKit has changed when its iOS picker converts HEIC to JPEG. Either format may reach the API. Android documents device-dependent HEIF decoding, and Chromium’s tracker provides no general HEIC display guarantee for Chrome. Allow the upload even when a phone cannot generate a preview. Verify actual iPhone HEIC decoding in the deployed processor as codec availability depends on the build. [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/#heic), [WebKit picker change](https://bugs.webkit.org/show_bug.cgi?id=267277), [Android image formats](https://developer.android.com/media/platform/supported-formats#image-formats), [Chromium HEIC tracking](https://issues.chromium.org/issues/41389159), [sharp HEIC build requirements](https://sharp.pixelplumbing.com/api-output/#heif)
+- **Previews and derivatives.** Once a browser decodes an image, Canvas can draw a scaled copy and export a blob. Unsupported output types fall back to PNG. On the server, a processor can resize and apply EXIF orientation consistently to both views. Central generation also avoids uploading a separate board thumbnail from each phone. [HTML Canvas](https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-toblob-dev), [sharp orientation and resizing](https://sharp.pixelplumbing.com/api-operation/#autoorient)
+- **Interruption.** iOS can suspend a background tab. Chrome can freeze callbacks, discard a page, or end its process without a final unload notification. An upload may have reached the server despite the phone missing the reply. Save a stable submission ID before transfer, query its status on return, and retry under the same ID. Show **Uploading** until durable receipt, **Processing** afterward, and **Ready** when both images are available. If the server has no complete file and the phone has lost the bytes, offer to reselect or retake the photo. [WebKit background behavior](https://webkit.org/blog/8970/how-web-content-can-affect-power-usage/), [Chrome page lifecycle](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)
+
+## Physical-phone rehearsal
+
+These checks are pending. Record device, OS and browser versions alongside the results.
+
+| Exercise on iOS Safari and Android Chrome | Evidence to collect |
+| --- | --- |
+| Take a portrait and choose a library photo. Include an iPhone High Efficiency photo, JPEG, PNG screenshot and a large camera image. | Which picker actions appear, whether capture is available in the library afterward, the actual uploaded type and bytes, and correct orientation in both JPEG views. Check that both phones can display each other’s submissions. |
+| Interrupt a slow transfer by locking the phone, switching apps, closing the tab and dropping the network. Repeat just after server receipt. | After reopening, a completed transfer resolves to the existing submission. An incomplete one offers recovery. A retry produces one submission, and a processing failure can retry from the stored file. |
+| Submit from 20 teams over the intended network, including two phones on one board. | Time to receipt and to both images, board responsiveness, visible failures and successful recovery. Use measured results to set file limits and party-day guidance. |

@@ -1,0 +1,89 @@
+/* Local theme for the photo bingo prototype. Button geometry and pressed states
+   come from the adjacent upstream _buttons.css. The regular face includes
+   its author's copyright and usage notice in the font metadata. */
+@font-face {
+  font-family: PartyTen;
+  src: url("MinecraftTen.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: MinecraftRegular;
+  src: url("Minecraft-Regular.otf") format("opentype");
+  font-style: normal;
+  font-weight: normal;
+  font-display: swap;
+}
+:root {
+  --pixel: MinecraftRegular, system-ui, sans-serif;
+  --btn-primary-inner-color: #157050;
+  --btn-primary-inner-hover-color: #116145;
+  --btn-primary-inner-shadow-color: #144434;
+  --btn-primary-inner-border-lt-color: #539879;
+  --btn-primary-inner-border-br-color: #22684f;
+  --btn-primary-border-color: #12372b;
+  --btn-primary-text-color: #fff8dd;
+  --btn-tertiary-inner-color: #f3e8c8;
+  --btn-tertiary-inner-hover-color: #fff5d8;
+  --btn-tertiary-inner-shadow-color: #9d8961;
+  --btn-tertiary-inner-border-lt-color: #fff8e5;
+  --btn-tertiary-inner-border-br-color: #cfbd94;
+  --btn-tertiary-border-color: #514933;
+  --btn-tertiary-text-color: #293c2c;
+}
+html, body, .top, #lab, .mark, input, input::file-selector-button,
+.titleRow h1, .panel h2, dialog h2, .tile strong, .badge, .score,
+.brand, .stats .row, #phone .button-primary, #phone .button-tertiary,
+dialog .button-primary, dialog .button-tertiary {
+  font-family: var(--pixel);
+}
+.titleRow h1 {
+  font-size: clamp(25px, 7vw, 35px);
+  letter-spacing: 0;
+  text-shadow: 0 3px #0c382c;
+}
+.tile strong { font-size: clamp(12px, 3.3vw, 15px); font-weight: 400; line-height: 1.22; }
+.tile { border-radius: 3px; }
+.score, .badge { border-radius: 1px; }
+.brand { letter-spacing: 1px; }
+#phone button:is(.button-primary, .button-tertiary), dialog button {
+  border-radius: 0;
+  min-height: 44px;
+  letter-spacing: 0;
+  line-height: 1.15;
+  font-weight: 400;
+  padding: 7px 10px 12px;
+}
+#phone button.button-primary { color: var(--btn-primary-text-color); }
+#phone button.button-tertiary { color: var(--btn-tertiary-text-color); }
+.nav { justify-content: center; gap: 4px; }
+.nav button { flex: 1 1 auto; }
+.nav button.active { text-decoration: none; }
+#phone .top button.button-tertiary {
+  background-color: var(--btn-tertiary-inner-color);
+  border: 3px solid var(--btn-tertiary-border-color);
+  padding-inline: 10px;
+}
+.nav button.button-tertiary, .titleRow button.button-tertiary {
+  background-color: var(--btn-tertiary-inner-color);
+}
+.nav button.button-primary { background-color: var(--btn-primary-inner-color); }
+.nav button.button-tertiary:hover, #phone .top button.button-tertiary:hover {
+  background-color: var(--btn-tertiary-inner-hover-color);
+}
+.nav button.button-primary:hover { background-color: var(--btn-primary-inner-hover-color); }
+#phone button.button-primary:disabled { opacity: .6; cursor: default; }
+.panel .buttons { align-items: center; }
+.panel p, dialog p { line-height: 1.55; }
+
+/* Local non-commercial party preview. KendroType / NubeFonts lists this face
+   at https://www.fontspace.com/minecraft-ten-font-f40317 . The face has a
+   small alphabet; keep a complete accented label in the regular face. */
+.titleRow h1, .panel h2, dialog h2, #phone button.button-primary,
+dialog button.button-primary {
+  font-family: PartyTen, var(--pixel);
+  font-weight: normal;
+}
+.titleRow h1.accented, .panel h2.accented, dialog h2.accented,
+#phone button.button-primary.accented, dialog button.button-primary.accented {
+  font-family: var(--pixel);
+}

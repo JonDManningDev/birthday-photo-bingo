@@ -1,0 +1,19 @@
+# Exporting a party to Google Photos
+
+**Yes.** Once the host connects their Google account, one **Export party photos** action can start a job that creates an album in the host’s library and adds the game’s photos. The app needs write access to its own uploads and albums. Guests need no Google authorization for this export. The host can open the album and choose whom to share it with in Google Photos. [Authorization scopes](https://developers.google.com/photos/overview/authorization) · [Album creation](https://developers.google.com/photos/library/reference/rest/v1/albums/create) · [Sharing changes](https://developers.google.com/photos/support/updates)
+
+## Host setup
+
+Enable the Library API, configure a web OAuth client, and request `photoslibrary.appendonly` when the host connects. Request offline access and store the refresh token securely on the server so the export can finish after the host closes the page. If access expires or the host revokes it, show **Reconnect Google Photos** and resume. An external OAuth project in Testing mode issues seven-day refresh tokens for this scope, which matters if the host connects a week before the party. [App configuration](https://developers.google.com/photos/overview/configure-your-app) · [Web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) · [Refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+## Export and recovery
+
+1. Create one album per party and connected host account. Save the returned album ID and Google Photos link before processing files. Always pass that ID when creating media so the photos appear in both the host’s library and the party album. Google limits albums to 20,000 items. [Manage albums](https://developers.google.com/photos/library/guides/manage-albums) · [Media creation](https://developers.google.com/photos/library/reference/rest/v1/mediaItems/batchCreate)
+2. Upload the bytes of each stored large photo to obtain a token valid for one day. JPEG, HEIC and PNG are supported, with a 200 MB limit per photo. Byte uploads can run concurrently. Submit at most 50 tokens per creation request and wait for each response before sending the next batch for that host. Uploads count against the host’s Google storage. The default Library API project quota is 10,000 requests per day. [Upload guide](https://developers.google.com/photos/library/guides/upload-media) · [API quotas and storage](https://developers.google.com/photos/overview/api-limits-quotas)
+3. Record the status and returned media ID for each submission. A batch can return HTTP 207 with both successes and failures. Retry transient failures only, waiting at least 30 seconds on HTTP 429 and increasing the delay on subsequent retries. Re-upload bytes when their token expires. Identical bytes produce the same Google media ID, so report successful submissions separately from distinct album photos. [Upload and retry guidance](https://developers.google.com/photos/library/guides/upload-media)
+
+## Fallback and account test
+
+Offer **Download all photos (.zip)** independently of Google authorization. The host can extract the large photos and drag them into a new or existing album on the Google Photos desktop website. [Google Photos browser upload](https://support.google.com/photos/answer/6193313?hl=en)
+
+The API capabilities above are documented. The party flow still needs a real-account rehearsal with two batches, one repeated image and one invalid file. Verify the destination account, successful and failed counts, and that retrying uses the same album. Also interrupt the album-creation response, then check recovery before promising that every retry produces exactly one album. Google documents an album creation request without a caller-supplied idempotency key. [Album creation request](https://developers.google.com/photos/library/reference/rest/v1/albums/create)

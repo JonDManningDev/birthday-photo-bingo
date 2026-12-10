@@ -1,0 +1,18 @@
+# Frontend and design conventions
+
+## Components, navigation and state
+
+The app shell owns route registration, persistent header and footer, and navigation across features. The feature owns its pages, UI components, client API adapter and request state. A board tile receives its title, art, completion state and activation callback. The board page coordinates the selection and request lifecycle. Keep reusable controls such as buttons and dialogs independent of board rules. Promote a feature component to shared code when another consumer needs the same behavior.
+
+Use links for navigable destinations and native buttons for actions. Drive the current destination and navigation highlight from the route. Check direct entry and browser Back/Forward on routed screens. Keep transient selections, dialog focus and form drafts with their nearest owning view. A transfer can outlive its upload view, so keep the attempt and progress available when the guest returns to the board. Closing a challenge detail should return focus to its tile.
+
+Derive display values from current state and use effects for external work such as fetches and subscriptions. Keep transport and reconciliation in feature adapters and coordinators. Show upload progress promptly and use the server receipt for acceptance, bingo celebrations and points. Preserve a draft or retry action on failure. Keep simulated data in the prototype or test fixture.
+
+Scope in-memory private data to the current team, device session and host access. Clear affected views on team change or host sign-out and discard late responses from the previous scope. Show host navigation only to the host team and fetch privileged data after host authentication. Keep private responses out of shared caches. On foreground or reconnection revalidate the active view. Stop board polling when all submission responses are resolved. For a conditional read returning 304, retain the current data object. The leaderboard transport comparison belongs to rehearsal. [Synchronization decision](https://github.com/JonDManningDev/birthday-photo-bingo/issues/14#issuecomment-7590709936)
+
+## CSS and bilingual presentation
+
+- Use CSS custom properties as the source of shared design values. Define foundations such as the pixel palette and font families, then name semantic roles by purpose and state. For example, a primary button and a completed tile can share a color today and still need independent roles. Use lowercase kebab-case token names. Keep one-off artwork geometry, pixel borders and tile proportions in the component that draws them.
+- Use global CSS for fonts, resets, tokens and shared defaults. Colocate component styles in CSS Modules. The parent owns placement and gaps. The component owns its internal layout and interaction states. On the main view the board container owns centering and separation from the progress bar.
+- Use Minecraft Regular for body text and Minecraft Ten for headings and primary buttons. Keep text separate from artwork so English and Spanish use the same layout and assets. Give icon-only controls localized accessible names. Use a visible mark or label alongside color for completion, and provide visible keyboard focus.
+- Check visual changes on the 4 × 4 board with actual fonts loaded, long Spanish titles and accents, enlarged text and a short phone viewport. Confirm that fixed chrome leaves controls reachable, the full description remains available in challenge detail, and focus returns correctly after a dialog closes. For a styling refactor compare the affected states before and after, including other consumers of a changed token. [Board design decision](https://github.com/JonDManningDev/birthday-photo-bingo/issues/11#issuecomment-7567358700)
