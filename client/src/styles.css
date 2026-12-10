@@ -1,0 +1,10 @@
+@font-face {
+  font-family: 'Minecraft Ten';
+  src: url('../../prototype-assets/minecraft-css/MinecraftTen.ttf') format('truetype');
+  font-display: swap;
+}
+
+h1 {
+  font-family: 'Minecraft Ten', sans-serif;
+  font-weight: normal;
+}
