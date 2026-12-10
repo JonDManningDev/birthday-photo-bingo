@@ -21,7 +21,9 @@
     "local:setup": "npm run local:services",
     "local:services": "node scripts/local-services.mjs up",
     "test:local:services": "node --test scripts/test-local-services.mjs",
-    "local:down": "node scripts/local-services.mjs down"
+    "local:down": "node scripts/local-services.mjs down",
+    "local:storage": "node scripts/local-services.mjs storage",
+    "test:local:storage": "npm run test:local:storage --workspace server"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

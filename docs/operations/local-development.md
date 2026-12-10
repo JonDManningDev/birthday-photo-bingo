@@ -67,6 +67,27 @@ Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL
 
 On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8.1 and Linux engine 29.10.1. Both fixtures survived shutdown and restart. The 11 running Crowded Table containers retained their original IDs throughout the check.
 
+### Provision and check private object storage
+
+From the repository root, start the services and provision the application's private bucket.
+
+```powershell
+npm.cmd run local:services
+npm.cmd run local:storage
+```
+
+The default project uses the `birthday-photos` bucket. Its application key can read and write this bucket. Garage retains the bucket on ordinary shutdown. Keep the ignored `.local/<project>/storage.env` with the project volumes. It contains the bucket name, access key ID and secret access key. The server uses these settings alongside the endpoints and region from `services.env`.
+
+Set `BINGO_S3_ENDPOINT` for server reads and `BINGO_S3_SIGNING_ENDPOINT` for the origin browsers use for signed PUT requests. Run `local:services` to write the settings. Each defaults to the published loopback S3 endpoint.
+
+Run the storage check from the repository root.
+
+```powershell
+npm.cmd run test:local:storage
+```
+
+On December 10, 2026, the Windows check uploaded a ten-byte fixture using a five-minute signed PUT on `localhost`. The authenticated client read the same bytes through `127.0.0.1`, and Garage returned HTTP 403 for an unsigned GET of that object. The key had read and write access to the single disposable bucket, with bucket creation and ownership disabled. Repeated provisioning preserved the credentials. After ordinary shutdown and restart on a newly assigned port, the original key still read the original bytes. The check removed its disposable Compose project, volumes and settings.
+
 ## Planned infrastructure and device testing
 
 The next stage adds local services for the game, uploads and keepsakes. During the setup review, the development PC had Docker Compose 5.8.1, Docker Desktop Linux engine 29.10.1 and BlueStacks installed.
