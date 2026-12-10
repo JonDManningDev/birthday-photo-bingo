@@ -111,9 +111,13 @@ switch (process.argv[2]) {
   case 'storage':
     provisionStorage()
     break
+  case 'destroy-volumes':
+    console.log('Removing PostgreSQL records and Garage objects for ' + project + '.')
+    compose(['down', '--volumes'], { stdio: 'inherit' })
+    break
   case 'down':
     compose(['down'], { stdio: 'inherit' })
     break
   default:
-    throw new Error('Expected the local services command up, storage or down.')
+    throw new Error('Expected up, storage, down or destroy-volumes.')
 }

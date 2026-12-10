@@ -49,23 +49,49 @@ npm reported that it blocked the esbuild postinstall script under its default in
 
 After these checks, `git status --short` showed a clean tree and `git diff HEAD -- package-lock.json` showed no changes.
 
-## Run PostgreSQL and Garage on Windows
+## Prepare and resume the local game on Windows
 
-Start Docker Desktop with the Linux engine, then run from the repository root.
+Start Docker Desktop with the Linux engine. From a fresh checkout, install both workspaces and prepare the game from the repository root.
 
 ```powershell
-npm.cmd run local:setup
-npm.cmd run local:down
+npm.cmd ci
 npm.cmd run local:setup
 ```
 
-Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL 18.3 and single-node Garage 2.3.0. The default loopback ports are 25432 for SQL and 23900 for S3. Ordinary shutdown removes the project's containers and network. Compose retains the database, Garage metadata and object volumes. Keep the ignored `.local/birthday-photo-bingo/` directory with its credentials for as long as you keep those volumes. Use the same checkout for this development project.
+Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL 18.3 and single-node Garage 2.3.0. It applies pending migrations, provisions the private bucket and seeds a started game with two 4 × 4 boards. The default loopback ports are 25432 for SQL and 23900 for S3.
+
+Run `npm.cmd run local:down` to stop the project. Compose removes its containers and network and retains the PostgreSQL, Garage metadata and object volumes. Run `npm.cmd run local:setup` again to resume. Use the same command after an interrupted setup. Keep the ignored `.local/birthday-photo-bingo/` directory with its credentials for as long as you keep those volumes. Use the same checkout for this development project.
 
 `npm.cmd run local:services` starts just the services and writes the connection settings to `.local/<project>/services.env`. The file contains separate database owner and application URLs, the S3 endpoint, signing endpoint and region. Keep it private. Use `BINGO_POSTGRES_PORT` and `BINGO_S3_PORT` to change occupied ports.
 
 `npm.cmd run test:local:services` starts a separate Compose project with Docker-assigned loopback ports, writes a SQL row and creates a Garage bucket. It runs ordinary shutdown, restarts, reads both fixtures and removes the disposable volumes. To run another isolated workflow, set `BINGO_LOCAL_PROJECT` to `birthday-photo-bingo-test-<id>` using a unique lowercase alphanumeric or hyphenated suffix. Its settings and volumes are scoped to that name.
 
 On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8.1 and Linux engine 29.10.1. Both fixtures survived shutdown and restart. The 11 running Crowded Table containers retained their original IDs throughout the check.
+
+### Verify isolation and reset the fixture
+
+Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database and storage checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All four projects are removed at the end.
+
+To deliberately erase **all PostgreSQL records and Garage files in the selected project** and restore the starter game, run the following command. The default project is `birthday-photo-bingo`. Set `BINGO_LOCAL_PROJECT` to the intended disposable project name to reset that project instead. Reset keeps the local credential files and rebuilds the three volumes.
+
+```powershell
+npm.cmd run local:reset:destructive
+```
+
+### Windows workflow verification, December 10, 2026
+
+The full workflow passed from a fresh worktree on Windows 11 Home (build 26300) with Node 22.22.2, npm 12.2.1, Docker Compose 5.8.1, Linux engine 29.10.1, PostgreSQL 18.3 and Garage 2.3.0.
+
+| Command exercised | Observed result |
+| --- | --- |
+| `npm.cmd ci` followed by `npm.cmd run local:setup` | A fresh disposable project had two boards, 32 spaces and a private bucket that accepted a signed PUT and returned the original bytes. The root lockfile stayed unchanged. |
+| `npm.cmd run local:setup` after a failed seed | A database constraint interrupted guest board creation after the host board committed. Removing the constraint and retrying completed the guest board and preserved the host board ID. |
+| Repeated `local:setup`, then `local:down` and `local:setup` | The edited Spanish challenge title, game and team IDs, both board IDs and all 32 space IDs and assignments survived. The original application key and secret still read the saved seven-byte object. |
+| `npm.cmd run verify:local` | The service, database and storage suites passed in separate projects while the edited fixture remained readable. All eleven Crowded Table containers were still running with their original IDs. The disposable projects left no volumes, networks or credential directories. |
+| `npm.cmd run local:reset:destructive` in the disposable project | Both teams regained the canonical challenge at each board position, the original Spanish wording returned and Garage reported the old object missing. |
+| `npm.cmd run verify` and `node server/dist/index.js` | With `DOCKER_HOST=tcp://127.0.0.1:1` and the Docker CLI connection refused, both workspaces passed verification. The compiled API returned HTTP 200 and `{"status":"ok"}` from `/api/health`. |
+
+These checks used loopback PostgreSQL, Garage and Fastify. Physical iPhone uploads, R2 signing and CORS, and hosted performance remain for the device and hosting rehearsals below.
 
 ### Provision and check private object storage
 
@@ -106,11 +132,11 @@ The seed creates **Birthday Photo Bingo**, the **Birthday Crew** host team and *
 
 The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. After the pool commits, the seed issues one 16-space board per team. Each board uses its own transaction and a repeatable shuffle. The first space is **High five** for Birthday Crew and **Balloon pals** for Party Guests. Both start with zero submissions and zero points. Repeating the seed reuses each issued board and fills in a missing board after an interruption or schema upgrade.
 
-On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all nine application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The board migration also preserved all nine populated tables from the preceding schema. The board checks verify both fixture assignments, concurrent and repeated issuance, rollback and retry after a failed space insert, and draws from two games sharing library originals. They exercise every Free-space count from 0 through 16, including zero starting bingos with 12 and unavoidable starting bingos with 13. The test creates and removes its own Compose project.
+On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all eleven application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The board migration preserved a game and team created on the preceding schema. The board checks verify both fixture assignments, concurrent and repeated issuance, rollback and retry after a failed space insert, and draws from two games sharing library originals. They exercise every Free-space count from 0 through 16, including zero starting bingos with 12 and unavoidable starting bingos with 13. The test creates and removes its own Compose project.
 
-## Planned infrastructure and device testing
+## Planned device and hosted testing
 
-The next stage adds local services for the game, uploads and keepsakes. During the setup review, the development PC had Docker Compose 5.8.1, Docker Desktop Linux engine 29.10.1 and BlueStacks installed.
+The next stage adds the guest submission path, phone connectivity and media processing. The development PC has BlueStacks available for Android browser checks.
 
 Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use Android Chrome in BlueStacks on the same home network for a separate browser check. Record device, browser and network with results. Reserve the cellular run for the hosted rehearsal.
 
@@ -118,17 +144,17 @@ Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use And
 
 | Component | Local setup | First useful check |
 | --- | --- | --- |
-| Game database and jobs | Run PostgreSQL in Compose with a persistent local volume. Match its major version to the intended Render database. Apply the project's migrations and use Graphile Worker against this database. | Restart the stack and find the same team, pending attempt and queued work. |
-| Private files | Run single-node Garage with persistent storage, a private bucket and development credentials. Use the same S3 signing and upload code locally and on R2. Configure the internal storage endpoint and the browser-facing signing endpoint independently. | A phone completes a signed upload. The API reads the same object. An anonymous request for the private file is denied. |
+| Game database and jobs | Use the local PostgreSQL database for Graphile Worker. Match its major version to the intended Render database. | Restart the stack and find the same team, pending attempt and queued work. |
+| Private files | Use the provisioned Garage bucket and signing code for phone uploads. Configure the internal endpoint and browser-facing signing endpoint for that network. | A phone completes a signed upload. The API reads the same object. An anonymous request for the private file is denied. |
 | API and media | Run Fastify and the worker from the Linux image intended for Render. Include Sharp/libvips with HEIC decoding, FFmpeg and ffprobe in that image. For contention tests, limit the combined service to 1 CPU and 2 GB RAM. | Decode an actual HEIC source to an upright large JPEG and thumbnail. Confirm the bytes received from the picker because a phone can supply JPEG. |
 | Phone access | Serve the client and API over trusted local HTTPS. Give storage an HTTPS address reachable from the phones and BlueStacks. Sign that exact host and port, preserve them through the proxy, and configure bucket CORS for the app origin. Keep local credentials and certificate private keys out of Git. | Open the board and upload directly from Safari. Check the browser preflight and signed request from the device, as well as the API response. |
 | Google Photos | Use simulated upstream responses for repeatable export failures. Separately, run the real host authorization flow from a desktop browser with a registered localhost callback, a test album and a few sample images. | Verify partial failures, retry progress and the destination album. This account test can run before deploying the app. |
 
-Garage gives the phones a reachable S3 endpoint over the LAN. Cloudflare's experimental local S3 endpoint restricts request hosts and browser origins to loopback. A real R2 smoke test will check production signing, bucket privacy, CORS and multipart behavior. [Garage quick start](https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md) · [R2 local development](https://developers.cloudflare.com/r2/local-development/) · [Mobile photo research](../research/mobile-uploads.md) · [Google Photos research](../research/google-photos.md)
+Phone access to Garage requires a trusted, LAN-reachable HTTPS endpoint. Cloudflare's experimental local S3 endpoint restricts request hosts and browser origins to loopback. A real R2 smoke test will check production signing, bucket privacy, CORS and multipart behavior. [Garage quick start](https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md) · [R2 local development](https://developers.cloudflare.com/r2/local-development/) · [Mobile photo research](../research/mobile-uploads.md) · [Google Photos research](../research/google-photos.md)
 
 ### Rehearsal before paid hosting
 
-1. After the workspace install, start the planned local services, migrate the database and seed a reproducible party with known teams, boards and scores. Add the service and seed commands here after verifying them.
+1. Run `npm.cmd run local:setup` from the repository root to prepare the game and two known boards.
 2. Run two phones and 18 scripted teams through the deployed-equivalent upload and acceptance path on the local network. Measure tap-to-next-challenge, transfer, durable acceptance and image-ready times separately. Verify reconnect after an interrupted upload, recovery after a database rollback or lost receipt, and worker retry without duplicate scoring.
 3. Exercise guest and host access in both languages. Download and open the MP4 and ZIP independently of the running app. Encode a full host MP4 under the shared compute limit while another team opens its board and submits a late photo.
 4. Carry the evidence into the hosted rehearsal. Test actual carrier interruptions and latency, the R2 configuration, the starting Render Postgres plan and API responsiveness during encoding. Use BlueStacks results for emulated Android behavior. Physical Android camera and cellular performance remain unverified. [Rehearsal criteria](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13#issuecomment-7597611455)
