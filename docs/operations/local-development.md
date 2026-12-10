@@ -1,14 +1,61 @@
 # Local development and testing
 
-Build and exercise the party app on the development PC before starting paid Render services. The repository currently contains the board prototype and planning documents. The workspace, Compose services and application startup commands below are planned work.
+## Run the scaffold on Windows
 
-## Prerequisites
+Use Node 22.22.2 and npm 12.2.1. Run these PowerShell commands from the repository root. The React client and Fastify API run on loopback with no Docker services or cloud credentials.
 
-The Windows development PC has Node 22.22.2, npm 12.2.1, Docker Compose 5.8.1 and BlueStacks installed. The Docker Desktop Linux engine responded with server version 29.10.1 during the setup review. These are observations about this machine. Pin supported project versions when scaffolding the workspaces.
+```powershell
+node --version
+npm.cmd --version
+npm.cmd ci
+npm.cmd run verify
+```
+
+`npm.cmd ci` installs both workspaces from the root lockfile. Verification runs TypeScript checks, lint, both test suites and both builds. To repeat one step, use `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test` or `npm.cmd run build`.
+
+### Check the compiled API
+
+Start the build directly with Node in the first terminal.
+
+```powershell
+node server/dist/index.js
+```
+
+In a second terminal, request the health route. It returns HTTP 200, a JSON content type and `{"status":"ok"}`. Press Ctrl+C in the first terminal to release port 3000 before starting development.
+
+```powershell
+curl.exe -i http://127.0.0.1:3000/api/health
+```
+
+### Run the client and API together
+
+```powershell
+npm.cmd run dev
+```
+
+Open [the local app](http://127.0.0.1:5173/) and look for the heading **Birthday Photo Bingo**. Vite forwards requests under `/api` to Fastify. Check the same response through the browser's origin from the second terminal.
+
+```powershell
+curl.exe -i http://127.0.0.1:5173/api/health
+```
+
+Press Ctrl+C in the terminal running `dev` to stop both processes. Confirm with `Y` if Windows asks to terminate the batch job. Run `npm.cmd run dev` again to restart on ports 5173 and 3000. The output identifies the two processes with `[client]` and `[server]`. To start just one, use `npm.cmd run dev:client` or `npm.cmd run dev:server`.
+
+### Windows verification, December 10, 2026
+
+A fresh worktree with Node 22.22.2 and npm 12.2.1 passed `ci` and `verify` with Docker Desktop stopped and the application processes using an empty user profile without cloud credentials. The client heading test and server health test both passed. Node ran the compiled server and its direct health check passed. Chrome rendered the app heading, and the Vite origin returned the same HTTP 200 JSON as the direct API. After Ctrl+C, both ports were free. The immediately restarted processes served health on the original ports and released them again on shutdown.
+
+npm reported that it blocked the esbuild postinstall script under its default install policy. Both builds and the development server ran with that policy.
+
+After these checks, `git status --short` showed a clean tree and `git diff HEAD -- package-lock.json` showed no changes.
+
+## Planned infrastructure and device testing
+
+The next stage adds local services for the game, uploads and keepsakes. During the setup review, the development PC had Docker Compose 5.8.1, Docker Desktop Linux engine 29.10.1 and BlueStacks installed.
 
 Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use Android Chrome in BlueStacks on the same home network for a separate browser check. Record device, browser and network with results. Reserve the cellular run for the hosted rehearsal.
 
-## Local services
+### Planned local services
 
 | Component | Local setup | First useful check |
 | --- | --- | --- |
@@ -20,9 +67,9 @@ Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use And
 
 Garage gives the phones a reachable S3 endpoint over the LAN. Cloudflare's experimental local S3 endpoint restricts request hosts and browser origins to loopback. A real R2 smoke test will check production signing, bucket privacy, CORS and multipart behavior. [Garage quick start](https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md) · [R2 local development](https://developers.cloudflare.com/r2/local-development/) · [Mobile photo research](../research/mobile-uploads.md) · [Google Photos research](../research/google-photos.md)
 
-## Verification before paid hosting
+### Rehearsal before paid hosting
 
-1. From a clean checkout, install from the lockfile, start local services, migrate the database and seed a reproducible party with known teams, boards and scores. Add the exact commands here after verifying them.
+1. After the workspace install, start the planned local services, migrate the database and seed a reproducible party with known teams, boards and scores. Add the service and seed commands here after verifying them.
 2. Run two phones and 18 scripted teams through the deployed-equivalent upload and acceptance path on the local network. Measure tap-to-next-challenge, transfer, durable acceptance and image-ready times separately. Verify reconnect after an interrupted upload, recovery after a database rollback or lost receipt, and worker retry without duplicate scoring.
 3. Exercise guest and host access in both languages. Download and open the MP4 and ZIP independently of the running app. Encode a full host MP4 under the shared compute limit while another team opens its board and submits a late photo.
 4. Carry the evidence into the hosted rehearsal. Test actual carrier interruptions and latency, the R2 configuration, the starting Render Postgres plan and API responsiveness during encoding. Use BlueStacks results for emulated Android behavior. Physical Android camera and cellular performance remain unverified. [Rehearsal criteria](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13#issuecomment-7597611455)
