@@ -12,6 +12,7 @@
   "scripts": {
     "dev:client": "npm run dev --workspace client",
     "dev:server": "npm run dev --workspace server",
+    "dev": "concurrently --kill-others --names client,server npm:dev:client npm:dev:server",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
     "test": "npm test --workspaces",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "concurrently": "^9.2.1",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "typescript": "~5.9.3",
