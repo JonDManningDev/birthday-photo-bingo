@@ -11,9 +11,18 @@
   "packageManager": "npm@12.2.1",
   "scripts": {
     "dev:client": "npm run dev --workspace client",
-    "dev:server": "npm run dev --workspace server"
+    "dev:server": "npm run dev --workspace server",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "npm test --workspaces",
+    "build": "npm run build --workspaces",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "devDependencies": {
-    "typescript": "~5.9.3"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
