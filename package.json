@@ -11,9 +11,11 @@
   "packageManager": "npm@12.2.1",
   "scripts": {
     "dev:client": "npm run dev --workspace client",
-    "dev:server": "npm run dev --workspace server"
+    "dev:server": "npm run dev --workspace server",
+    "dev": "concurrently --kill-others --names client,server npm:dev:client npm:dev:server"
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "typescript": "~5.9.3"
   }
 }
