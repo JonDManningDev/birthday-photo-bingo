@@ -5,13 +5,10 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { migrateDatabase } from '../server/src/database/migrate.ts'
-
 import { seedLocalGame } from '../server/src/database/seed.ts'
+import { localProjectName } from './local-compose.mts'
 
-const project = process.env.BINGO_LOCAL_PROJECT ?? 'birthday-photo-bingo'
-if (project !== 'birthday-photo-bingo' && !/^birthday-photo-bingo-test-[a-z0-9][a-z0-9-]*$/.test(project)) {
-  throw new Error('Expected a birthday-photo-bingo local project.')
-}
+const project = localProjectName(process.env)
 const settings = parseEnv(readFileSync(join('.local', project, 'services.env'), 'utf8'))
 const operation = process.argv[2]
 if (operation === 'types' || operation === 'types:check') {

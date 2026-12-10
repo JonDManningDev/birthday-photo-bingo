@@ -1,4 +1,4 @@
-import { issueBoard } from '../boards/service.js'
+import { drawBoardSpaces, issueBoard } from '../boards/service.js'
 import { sql, type Kysely } from 'kysely'
 import type { DB } from './types.js'
 import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
@@ -51,6 +51,28 @@ export async function seedLocalGame(db: Kysely<DB>) {
         .select(['g.id as game_challenge_id', 'c.id as game_category_id'])).execute()
   })
   for (const teamKey of [2, 3]) {
-    await issueBoard(db, fixtureId(teamKey), fixtureRandom(teamKey))
+    const teamId = fixtureId(teamKey)
+    const boardId = await issueBoard(db, teamId, fixtureRandom(teamKey))
+    const existing = await db.selectFrom('board_spaces').where('board_id', '=', boardId)
+      .select(['position', 'game_challenge_id']).execute()
+    if (existing.length === 16) continue
+
+    const team = await db.selectFrom('teams').where('id', '=', teamId).select('game_id').executeTakeFirstOrThrow()
+    const draw = await drawBoardSpaces(db, team.game_id, fixtureRandom(teamKey))
+    const positions = new Set(existing.map(space => space.position))
+    const missing = draw.filter(space => !positions.has(space.position))
+    const available = new Set(draw.flatMap(space => space.game_challenge_id ?? []))
+    for (const space of existing) {
+      if (space.game_challenge_id) available.delete(space.game_challenge_id)
+    }
+    // Reserve each missing position's original draw when it is still available.
+    for (const space of missing) {
+      if (space.game_challenge_id && !available.delete(space.game_challenge_id)) space.game_challenge_id = null
+    }
+    const alternatives = available.values()
+    await db.insertInto('board_spaces').values(missing.map(space => ({
+      board_id: boardId, position: space.position,
+      game_challenge_id: space.game_challenge_id ?? alternatives.next().value ?? null,
+    }))).onConflict(c => c.columns(['board_id', 'position']).doNothing()).execute()
   }
 }

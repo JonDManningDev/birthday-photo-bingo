@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { parseEnv } from 'node:util'
 import pg from 'pg'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
+import { disposableProject } from './disposable-project.mts'
 
-const project = 'birthday-photo-bingo-test-' + randomUUID()
-const directory = join('.local', project)
-const env = { ...process.env, BINGO_LOCAL_PROJECT: project, BINGO_POSTGRES_PORT: '0', BINGO_S3_PORT: '0' }
-delete env.BINGO_S3_ENDPOINT
-delete env.BINGO_S3_SIGNING_ENDPOINT
-const run = (command, stdio = 'inherit') => execFileSync(process.execPath, [process.env.npm_execpath, 'run', command], { env, stdio })
-const settings = (file) => parseEnv(readFileSync(join(directory, file), 'utf8'))
+const { run, settings, cleanup } = disposableProject()
 const query = async (sql, values, role = 'DATABASE_URL') => {
   const client = new pg.Client({ connectionString: settings('services.env')[role] })
   await client.connect()
@@ -105,8 +95,5 @@ try {
   }
   console.log('Reset restored both canonical boards and cleared the test photo.')
 } finally {
-  if (existsSync(directory)) {
-    execFileSync('docker', ['compose', '-p', project, 'down', '--volumes'], { env, stdio: 'inherit' })
-    rmSync(directory, { recursive: true })
-  }
+  cleanup()
 }

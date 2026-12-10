@@ -20,6 +20,13 @@ export async function verifyBoardIssuance(t, client, settings) {
   const readSpaces = (boardId) => query('select position, game_challenge_id from board_spaces where board_id = $1 order by position', [boardId])
   const positions = Array.from({ length: 16 }, (_, i) => i + 1)
 
+  await t.test('a team cannot receive a board before its game starts', async () => {
+    const [game] = await query("insert into games (name) values ('Not started') returning id")
+    const [team] = await query("insert into teams (game_id, display_name) values ($1, 'Early guests') returning id", [game.id])
+    await assert.rejects(issueBoard(db, team.id), { message: 'no result' })
+    assert.deepEqual(await query('select id from boards where team_id = $1', [team.id]), [])
+  })
+
   await t.test('concurrent and retried board issuance draws from each team’s confirmed copies', async () => {
     const first = await createGame(17)
     const second = await createGame(17)

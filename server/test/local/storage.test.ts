@@ -1,39 +1,18 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { parseEnv } from 'node:util'
+import { disposableProject } from '../../../scripts/disposable-project.mjs'
 import { createObjectStorage } from '../../src/storage/object-storage.js'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
-
 test('the application key reads a private signed upload after repeat setup and restart', async (t) => {
-  const project = 'birthday-photo-bingo-test-' + randomUUID()
-  const directory = join(root, '.local', project)
-  const env: NodeJS.ProcessEnv = { ...process.env, BINGO_LOCAL_PROJECT: project, BINGO_POSTGRES_PORT: '0', BINGO_S3_PORT: '0' }
-  delete env.BINGO_S3_ENDPOINT
-  delete env.BINGO_S3_SIGNING_ENDPOINT
-  const run = (command: string) => execFileSync(process.execPath, [process.env.npm_execpath!, 'run', command], {
-    env, cwd: root, stdio: 'inherit',
-  })
-  const readSettings = (file: string) => parseEnv(readFileSync(join(directory, file), 'utf8'))
-
-  t.after(() => {
-    if (existsSync(directory)) {
-      execFileSync('docker', ['compose', '-p', project, 'down', '--volumes'], { env, cwd: root })
-      rmSync(directory, { recursive: true })
-    }
-  })
+  const { run, compose, env, settings: readSettings, cleanup } = disposableProject()
+  t.after(cleanup)
 
   run('local:services')
   run('local:storage')
   const credentials = readSettings('storage.env')
-  const info = JSON.parse(execFileSync('docker', [
-    'compose', '-p', project, 'exec', '-T', 'garage', '/garage', 'json-api', 'GetKeyInfo', '-',
-  ], { env, cwd: root, encoding: 'utf8', input: JSON.stringify({ search: 'photo-app' }) }))
+  const info = JSON.parse(compose(['exec', '-T', 'garage', '/garage', 'json-api', 'GetKeyInfo', '-'], {
+    input: JSON.stringify({ search: 'photo-app' }),
+  }))
   assert.equal(info.permissions.createBucket, false)
   assert.equal(info.buckets.length, 1)
   assert.deepEqual(info.buckets[0].globalAliases, [credentials.S3_BUCKET])

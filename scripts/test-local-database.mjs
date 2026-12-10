@@ -1,29 +1,17 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { parseEnv } from 'node:util'
 import pg from 'pg'
 import { Migrator } from 'kysely/migration'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import * as gamePool from '../server/src/database/migrations/001_game_pool.ts'
 import { verifyBoardIssuance } from './verify-board-issuance.mjs'
+import { disposableProject } from './disposable-project.mts'
 
 test('database commands migrate and seed an isolated game', async (t) => {
-  const project = 'birthday-photo-bingo-test-' + randomUUID()
-  const directory = join('.local', project)
-  const env = { ...process.env, BINGO_LOCAL_PROJECT: project, BINGO_POSTGRES_PORT: '0', BINGO_S3_PORT: '0' }
-  const run = (script) => execFileSync(process.execPath, [process.env.npm_execpath, 'run', script], { env, stdio: 'inherit' })
-  t.after(() => {
-    if (existsSync(directory)) {
-      execFileSync('docker', ['compose', '-p', project, 'down', '--volumes'], { env, stdio: 'inherit' })
-      rmSync(directory, { recursive: true })
-    }
-  })
+  const { run, settings: readSettings, cleanup } = disposableProject()
+  t.after(cleanup)
   run('local:services')
-  const settings = parseEnv(readFileSync(join(directory, 'services.env'), 'utf8'))
+  const settings = readSettings('services.env')
   const db = new pg.Client({ connectionString: settings.DATABASE_URL })
   await db.connect()
   try {
@@ -117,6 +105,38 @@ test('database commands migrate and seed an isolated game', async (t) => {
     await db.query("delete from challenges where title_en = 'Grandparents'")
     run('local:seed')
     assert.deepEqual(await snapshot(), edited)
+    await t.test('ordinary setup restores missing board spaces and preserves surviving IDs and assignments', async () => {
+      const readSpaces = () => query('select * from board_spaces order by board_id, position')
+      // One fixture board has locally exchanged challenges at positions 3 and 5.
+      const [third, fifth] = await query(`select id, game_challenge_id from board_spaces
+        where board_id = (select id from boards order by id limit 1) and position in (3, 5) order by position`)
+      await db.query('update board_spaces set game_challenge_id = $1 where id = $2', [third.game_challenge_id, fifth.id])
+      await db.query('update board_spaces set game_challenge_id = $1 where id = $2', [fifth.game_challenge_id, third.id])
+      const before = await readSpaces()
+      await db.query('delete from board_spaces where position in (3, 12)')
+      run('local:setup')
+      const after = await readSpaces()
+      const survivors = rows => rows.filter(row => row.position !== 3 && row.position !== 12)
+      assert.deepEqual(survivors(after), survivors(before))
+      const assignments = rows => rows.map(({ board_id, position, game_challenge_id }) => ({ board_id, position, game_challenge_id }))
+      assert.deepEqual(assignments(after), assignments(before))
+    })
+    await t.test('fixture repair draws from the team’s current game', async () => {
+      const [team] = await query("select id from teams where display_name = 'Party Guests'")
+      const [game] = await query("insert into games (name, started_at) values ('Second party', now()) returning id")
+      const [challenge] = await query(`insert into game_challenges
+        (game_id, challenge_id, title_en, title_es, description_en, description_es, artwork_key, is_required, is_guest_dependent)
+        select $1, id, title_en, title_es, description_en, description_es, artwork_key, true, is_guest_dependent
+        from challenges where title_en = 'Camera crew' returning id`, [game.id])
+      await db.query('delete from board_spaces where board_id in (select id from boards where team_id = $1)', [team.id])
+      await db.query('delete from boards where team_id = $1', [team.id])
+      await db.query('update teams set game_id = $1 where id = $2', [game.id, team.id])
+      run('local:seed')
+      const removed = await query('delete from board_spaces where game_challenge_id = $1 returning board_id, position', [challenge.id])
+      assert.equal(removed.length, 1)
+      run('local:seed')
+      assert.deepEqual(await query('select board_id, position from board_spaces where game_challenge_id = $1', [challenge.id]), removed)
+    })
     await verifyBoardIssuance(t, db, settings)
   } finally {
     await db.end()

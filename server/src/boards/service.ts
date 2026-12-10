@@ -54,17 +54,21 @@ export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.r
       .select('id').executeTakeFirst()
     if (existing) return existing.id
 
-    const pool = await tx.selectFrom('game_challenges').where('game_id', '=', team.game_id)
-      .select(['id', 'is_required']).orderBy('id').execute()
-    const required = pool.filter(c => c.is_required).map(c => c.id)
-    const optional = shuffle(pool.filter(c => !c.is_required).map(c => c.id), random)
-    const challenges = [...required, ...optional.slice(0, 16 - required.length)]
-    const spaces = arrangeSpaces(challenges, random)
+    const spaces = await drawBoardSpaces(tx, team.game_id, random)
     const board = await tx.insertInto('boards').values({ team_id: teamId })
       .returning('id').executeTakeFirstOrThrow()
-    await tx.insertInto('board_spaces').values(spaces.map((challenge, index) => ({
-      board_id: board.id, position: index + 1, game_challenge_id: challenge,
-    }))).execute()
+    await tx.insertInto('board_spaces').values(spaces.map(space => ({ board_id: board.id, ...space }))).execute()
     return board.id
   })
+}
+
+export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: () => number) {
+  const pool = await db.selectFrom('game_challenges').where('game_id', '=', gameId)
+    .select(['id', 'is_required']).orderBy('id').execute()
+  const required = pool.filter(c => c.is_required).map(c => c.id)
+  const optional = shuffle(pool.filter(c => !c.is_required).map(c => c.id), random)
+  const challenges = [...required, ...optional.slice(0, 16 - required.length)]
+  return arrangeSpaces(challenges, random).map((challenge, index) => ({
+    position: index + 1, game_challenge_id: challenge,
+  }))
 }

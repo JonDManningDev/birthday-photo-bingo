@@ -1,25 +1,10 @@
-import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
+import { localComposeProject } from './local-compose.mts'
 
-const project = process.env.BINGO_LOCAL_PROJECT ?? 'birthday-photo-bingo'
-const disposable = /^birthday-photo-bingo-test-[a-z0-9][a-z0-9-]*$/.test(project)
-if (project !== 'birthday-photo-bingo' && !disposable) {
-  throw new Error('Use birthday-photo-bingo or birthday-photo-bingo-test-<id> as BINGO_LOCAL_PROJECT.')
-}
-const directory = join('.local', project)
-const env = { ...process.env }
-if (disposable) {
-  env.BINGO_POSTGRES_PORT ??= '0'
-  env.BINGO_S3_PORT ??= '0'
-}
-const compose = (args, options = {}) => execFileSync('docker', ['compose', '-p', project, ...args], {
-  env,
-  encoding: 'utf8',
-  ...options,
-})
+const { project, disposable, directory, env, compose } = localComposeProject(process.env)
 
 function prepareSecret(destination, contents) {
   if (!existsSync(destination)) {

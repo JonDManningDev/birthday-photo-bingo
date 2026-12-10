@@ -6,11 +6,11 @@ import tseslint from 'typescript-eslint'
 export default defineConfig([
   globalIgnores(['**/dist/**']),
   {
-    files: ['**/*.{js,mjs,cjs,jsx,ts,tsx}'],
+    files: ['**/*.{js,mjs,cjs,jsx,ts,mts,tsx}'],
     extends: [js.configs.recommended],
   },
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,mts,tsx}'],
     extends: [tseslint.configs.recommended],
   },
   {
@@ -18,7 +18,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'client/*.ts', 'server/**/*.{js,mjs,cjs,ts}'],
+    files: ['*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs,mts}', 'client/*.ts', 'server/**/*.{js,mjs,cjs,ts}'],
     languageOptions: { globals: globals.node },
   },
 ])

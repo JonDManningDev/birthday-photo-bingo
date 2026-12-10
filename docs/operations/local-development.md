@@ -74,6 +74,8 @@ Run `npm.cmd run verify:local` from the repository root with Docker Desktop runn
 
 To deliberately erase **all PostgreSQL records and Garage files in the selected project** and restore the starter game, run the following command. The default project is `birthday-photo-bingo`. Set `BINGO_LOCAL_PROJECT` to the intended disposable project name to reset that project instead. Reset keeps the local credential files and rebuilds the three volumes.
 
+The local commands resolve the Docker endpoint selected by your context or `DOCKER_HOST`. They accept a local Unix socket, a Windows named pipe on this machine, or a loopback TCP endpoint. Compose uses that endpoint, the repository's Compose file and the selected project for setup, shutdown and volume removal.
+
 ```powershell
 npm.cmd run local:reset:destructive
 ```
@@ -86,6 +88,8 @@ The full workflow passed from a fresh worktree on Windows 11 Home (build 26300) 
 | --- | --- |
 | `npm.cmd ci` followed by `npm.cmd run local:setup` | A fresh disposable project had two boards, 32 spaces and a private bucket that accepted a signed PUT and returned the original bytes. The root lockfile stayed unchanged. |
 | `npm.cmd run local:setup` after a failed seed | A database constraint interrupted guest board creation after the host board committed. Removing the constraint and retrying completed the guest board and preserved the host board ID. |
+| `npm.cmd run test:local:database` | After exchanging two assignments on one board and deleting two spaces on each board, ordinary setup restored all four missing positions. Every surviving space kept its ID and assignment. Issuing a board for a team in an unstarted game failed and left the team without a board. |
+| `node --test scripts/test-local-compose.mjs` | A stub Docker CLI confirmed that volume removal rejected remote hosts and contexts before running Compose. Local endpoint cases passed the resolved host, repository Compose file and selected project explicitly. |
 | Repeated `local:setup`, then `local:down` and `local:setup` | The edited Spanish challenge title, game and team IDs, both board IDs and all 32 space IDs and assignments survived. The original application key and secret still read the saved seven-byte object. |
 | `npm.cmd run verify:local` | The service, database and storage suites passed in separate projects while the edited fixture remained readable. All eleven Crowded Table containers were still running with their original IDs. The disposable projects left no volumes, networks or credential directories. |
 | `npm.cmd run local:reset:destructive` in the disposable project | Both teams regained the canonical challenge at each board position, the original Spanish wording returned and Garage reported the old object missing. |
@@ -130,7 +134,9 @@ The migrator applies pending Kysely migrations and records them in the private `
 
 The seed creates **Birthday Photo Bingo**, the **Birthday Crew** host team and **Party Guests** guest team. Its 17 library challenges span two bilingual categories. The game starts with 16 selections and an explicit exclusion for **Grandparents**. **Birthday wish** is required by default in the library and optional in this game.
 
-The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. After the pool commits, the seed issues one 16-space board per team. Each board uses its own transaction and a repeatable shuffle. The first space is **High five** for Birthday Crew and **Balloon pals** for Party Guests. Both start with zero submissions and zero points. Repeating the seed reuses each issued board and fills in a missing board after an interruption or schema upgrade.
+The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. After the pool commits, the seed issues one 16-space board per team. Each board uses its own transaction and a repeatable shuffle. The first space is **High five** for Birthday Crew and **Balloon pals** for Party Guests. Both start with zero submissions and zero points. Repeating the seed creates a missing board or fills missing positions on an existing fixture board. Surviving spaces keep their IDs and assignments.
+
+If a fixture team is playing in another started game, issuance and repair both draw from that team's current game.
 
 On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all eleven application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The board migration preserved a game and team created on the preceding schema. The board checks verify both fixture assignments, concurrent and repeated issuance, rollback and retry after a failed space insert, and draws from two games sharing library originals. They exercise every Free-space count from 0 through 16, including zero starting bingos with 12 and unavoidable starting bingos with 13. The test creates and removes its own Compose project.
 
