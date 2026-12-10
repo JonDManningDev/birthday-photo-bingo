@@ -12,6 +12,10 @@ Guests meet through a shared photo game and take home a collection of their part
 
 **Host team**: The **host**’s designated playing **team**. A phone joined to this team can sign in to host controls.
 
+**Challenge library**: The reusable collection of **photo challenges** and **categories** from which the **host** selects challenges for a game.
+
+**Challenge pool**: The set of distinct **photo challenges** selected for one game. Its target size counts both required and optional challenges, and each **team** draws its **board** from the confirmed pool.
+
 **Photo challenge** (Spanish: **reto** or **reto fotográfico**): An invitation to take a particular photo. Use **challenge** for short. Earlier planning uses **prompt** for the same concept. Each required challenge reserves one space on every **board**. At Start, an unavailable required **guest-dependent challenge** takes an eligible optional substitute whenever one is available.
 
 **Guest-dependent challenge**: A **challenge** whose fulfillment depends on a particular guest or group being present. The **host** reviews these challenges before confirming Start.

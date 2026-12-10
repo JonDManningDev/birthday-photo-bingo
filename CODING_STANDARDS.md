@@ -9,6 +9,10 @@ Use these conventions when implementing or reviewing the app. The [Wayfinder map
 - Keep browser adapters and view models in the client. Keep runtime HTTP schemas, Kysely types, database access and storage credentials on the server. Only public configuration belongs in a browser bundle. Use separate local and hosted resources and distinguish migration credentials from runtime credentials.
 - Use the project's terms consistently across issues, code and tests. Name a method for the operation it performs. Make production code readable through its normal entry point. Follow the [API design and testing rule](AGENTS.md#api-design-and-testing) when arranging a failure or considering a transaction helper.
 
+## Validation
+
+Use the operation's inputs and queries to limit which records it can act on. Rely on that guarantee downstream while it holds. For example, once board generation draws from the team's confirmed game pool, write the drawn spaces directly. Add a check when a supported caller can supply an invalid value or a concurrent change can invalidate an earlier decision. Hypothetical manual SQL or a future script bypassing the operation is insufficient reason to add a check.
+
 ## Verification and maintenance
 
 Choose evidence that can demonstrate the behavior changed.
