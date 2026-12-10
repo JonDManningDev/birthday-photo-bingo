@@ -67,6 +67,26 @@ Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL
 
 On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8.1 and Linux engine 29.10.1. Both fixtures survived shutdown and restart. The 11 running Crowded Table containers retained their original IDs throughout the check.
 
+## Migrate and seed the local database
+
+Run these commands from the repository root after starting Docker Desktop.
+
+```powershell
+npm.cmd run local:services
+npm.cmd run local:migrate
+npm.cmd run local:types:check
+npm.cmd run local:seed
+npm.cmd run test:local:database
+```
+
+The migrator applies pending Kysely migrations and records them in the private `bingo_migrations` schema. The application role can read and change game data. Use `npm.cmd run local:types` after migrating a schema change to regenerate the server's Kysely types.
+
+The seed creates **Birthday Photo Bingo**, the **Birthday Crew** host team and **Party Guests** guest team. Its 17 library challenges span two bilingual categories. The game starts with 16 selections and an explicit exclusion for **Grandparents**. **Birthday wish** is required by default in the library and optional in this game.
+
+The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. Repeating an interrupted seed retries the transaction with the same fixture IDs.
+
+On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all nine application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The test creates and removes its own Compose project.
+
 ## Planned infrastructure and device testing
 
 The next stage adds local services for the game, uploads and keepsakes. During the setup review, the development PC had Docker Compose 5.8.1, Docker Desktop Linux engine 29.10.1 and BlueStacks installed.

@@ -1,0 +1,14 @@
+import { Migrator } from 'kysely/migration'
+import type { Kysely } from 'kysely'
+import * as gamePool from './migrations/001_game_pool.js'
+
+export async function migrateDatabase(db: Kysely<unknown>) {
+  const migrator = new Migrator({
+    db,
+    migrationTableSchema: 'bingo_migrations',
+    provider: { getMigrations: async () => ({ '001_game_pool': gamePool }) },
+  })
+  const { results, error } = await migrator.migrateToLatest()
+  if (error) throw error
+  for (const result of results ?? []) console.log(`Migration ${result.migrationName}: ${result.status}`)
+}

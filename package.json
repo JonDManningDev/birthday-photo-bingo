@@ -21,7 +21,12 @@
     "local:setup": "npm run local:services",
     "local:services": "node scripts/local-services.mjs up",
     "test:local:services": "node --test scripts/test-local-services.mjs",
-    "local:down": "node scripts/local-services.mjs down"
+    "local:down": "node scripts/local-services.mjs down",
+    "test:local:database": "node --test scripts/test-local-database.mjs",
+    "local:migrate": "tsx scripts/local-database.mjs migrate",
+    "local:types": "tsx scripts/local-database.mjs types",
+    "local:types:check": "tsx scripts/local-database.mjs types:check",
+    "local:seed": "tsx scripts/local-database.mjs seed"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
