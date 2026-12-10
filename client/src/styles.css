@@ -4,7 +4,11 @@
   font-display: swap;
 }
 
+:root {
+  --font-family-heading: 'Minecraft Ten', sans-serif;
+}
+
 h1 {
-  font-family: 'Minecraft Ten', sans-serif;
+  font-family: var(--font-family-heading);
   font-weight: normal;
 }
