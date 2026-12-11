@@ -246,7 +246,16 @@ The host used the front camera, rear camera and photo library, and exercised bot
 
 The host confirmed that the team session returned in both Safari tests. First, the host closed the tab and opened the party link again. Then the host closed both the tab and Safari before reopening the link.
 
-The uploads finished too quickly for manual timing. Two handset checks remain. Switch apps or lock the phone during an active transfer and observe recovery. Separately, time the intervals from tapping Upload to opening another usable challenge, seeing acceptance and seeing both images ready.
+For a second run, the local gateway limited uploads to 256 KB/s. On **Gift hunt**, Safari showed acceptance at 13.37 s and both images ready at 16.56 s after tapping Upload. The board refresh interval contributes to the observed Ready time. The 3.49 s navigation sample included accidentally reopening Gift hunt before opening another challenge. Exclude it from the one-second comparison and collect a clean sample.
+
+For **Big smiles**, the host locked the iPhone during the upload. The thumbnail was visible on unlock and the board showed the space as complete. The test confirmed a successful return without manual retry. Whether the underlying transfer paused or continued while locked is unknown.
+
+| Challenge | Received format | Source bytes | Attempt created to accepted, server clock |
+| --- | --- | ---: | ---: |
+| Gift hunt | JPEG | 3,161,156 | 13.328 s |
+| Big smiles | JPEG | 1,424,188 | 6.141 s |
+
+Each space had one attempt and one accepted version. Garage confirmed the source, thumbnail and large image existed for each. The gateway returned to normal speed after the tests.
 
 ### Desktop submission rehearsal, December 10, 2026
 
