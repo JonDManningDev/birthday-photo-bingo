@@ -8,6 +8,7 @@ export interface Challenge {
 }
 export interface BoardSpace {
   id: string
+  pendingAttemptId: string | null
   processingStatus: string | null
   isScoringEligible: boolean | null
   currentPhotoVersionId: string | null

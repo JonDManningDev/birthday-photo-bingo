@@ -1,41 +1,92 @@
-import { useEffect, useRef, useState } from 'react'
-import { TeamAccessError, type SessionContext } from '../team-access/api'
-import { uploadPhoto } from './api'
+import {useCallback, useEffect, useRef, useState} from 'react'
+import type {TeamBoard} from '../board/api'
+import {TeamAccessError, type SessionContext} from '../team-access/api'
+import {uploadPhoto} from './api'
 
-export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied'
+export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
+interface Attempt {
+  id: string
+  file?: File
+  request?: AbortController
+  state: UploadState
+}
 
-export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void) {
+export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void, refreshBoard: () => void) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({})
-  const requests = useRef(new Map<string, AbortController>())
+  const attempts = useRef(new Map<string, Attempt>())
+  const prefix = ['bingo.attempt', gameId, session.team.id, session.sessionId, ''].join('.')
+
   useEffect(() => {
-    const active = requests.current
+    const active = attempts.current
     return () => {
-      for (const request of active.values()) request.abort()
+      for (const attempt of active.values()) attempt.request?.abort()
       active.clear()
     }
   }, [])
-  async function submit(spaceId: string, file: File) {
-    if (requests.current.has(spaceId)) return
+
+  const transfer = useCallback(async (spaceId: string, attempt: Attempt, reconcile: boolean) => {
     const controller = new AbortController()
-    requests.current.set(spaceId, controller)
-    const set = (state: UploadState) => setUploads(current => ({...current, [spaceId]: state}))
-    set('uploading')
+    attempt.request?.abort()
+    attempt.request = controller
+    function show(state: UploadState) {
+      attempt.state = state
+      setUploads(current => ({...current, [spaceId]: state}))
+    }
+    show('uploading')
     try {
-      const key = ['bingo.attempt', gameId, session.team.id, session.sessionId, spaceId].join('.')
-      const id = localStorage.getItem(key) ?? crypto.randomUUID()
-      localStorage.setItem(key, id)
-      const result = await uploadPhoto(gameId, spaceId, id, file, controller.signal)
-      if (!controller.signal.aborted) set(result)
+      localStorage.setItem(prefix + spaceId, attempt.id)
+      const state = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal)
+      if (controller.signal.aborted) return
+      show(state)
+      if (state !== 'reselect') {
+        delete attempt.file
+        localStorage.removeItem(prefix + spaceId)
+        refreshBoard()
+      }
     } catch (error) {
       if (controller.signal.aborted) return
-      if (error instanceof TeamAccessError && ['session_expired', 'session_required', 'space_forbidden'].includes(error.message)) {
+      const code = error instanceof TeamAccessError ? error.message : ''
+      if (['session_expired', 'session_required', 'space_forbidden'].includes(code)) {
         restoreSession()
+      } else if (code === 'invalid_image' || code === 'image_too_large') {
+        delete attempt.file
+        show(code === 'invalid_image' ? 'invalid' : 'too_large')
+      } else if (error instanceof DOMException && error.name === 'NotReadableError') {
+        delete attempt.file
+        show('reselect')
       } else {
-        set('failed')
+        show('failed')
       }
     } finally {
-      requests.current.delete(spaceId)
+      if (attempt.request === controller) delete attempt.request
     }
+  }, [gameId, prefix, restoreSession, refreshBoard])
+
+  const recoverBoard = useCallback((board: TeamBoard, resumed: boolean) => {
+    for (const space of board.spaces) {
+      let attempt = attempts.current.get(space.id)
+      if (!attempt) {
+        const id = localStorage.getItem(prefix + space.id) ?? space.pendingAttemptId
+        if (!id) continue
+        attempt = {id, state: 'uploading'}
+        attempts.current.set(space.id, attempt)
+      } else if (!resumed || !['failed', 'reselect', 'uploading'].includes(attempt.state)) {
+        continue
+      }
+      void transfer(space.id, attempt, true)
+    }
+  }, [prefix, transfer])
+
+  function submit(spaceId: string, file?: File) {
+    let attempt = attempts.current.get(spaceId)
+    if (attempt?.request) return
+    const reconcile = !!attempt && attempt.state !== 'invalid' && attempt.state !== 'too_large'
+    if (!attempt) {
+      attempt = {id: crypto.randomUUID(), state: 'uploading'}
+      attempts.current.set(spaceId, attempt)
+    }
+    if (file) attempt.file = file
+    void transfer(spaceId, attempt, reconcile)
   }
-  return {uploads, submit}
+  return {uploads, submit, recoverBoard}
 }

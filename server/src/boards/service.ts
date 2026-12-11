@@ -74,13 +74,18 @@ export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: ()
   }))
 }
 
-export async function readBoard(db: Kysely<DB>, boardId: string) {
+export async function readBoard(db: Kysely<DB>, boardId: string, sessionId: string) {
   const rows = await db.selectFrom('board_spaces as s')
     .innerJoin('boards as b', 'b.id', 's.board_id')
     .innerJoin('teams as t', 't.id', 'b.team_id')
     .innerJoin('games as g', 'g.id', 't.game_id')
     .leftJoin('photo_versions as v', 'v.id', 's.current_photo_version_id')
     .select(['v.is_scoring_eligible as isScoringEligible', 'v.processing_status as processingStatus', 's.id', 's.position', 's.current_photo_version_id as currentPhotoVersionId', 'g.started_at', 'g.ended_at'])
+    .select(eb => eb.selectFrom('photo_upload_attempts as a')
+      .select('a.id').whereRef('a.board_space_id', '=', 's.id')
+      .where('a.team_session_id', '=', sessionId).where('a.status', '=', 'pending')
+      .where('s.current_photo_version_id', 'is', null).orderBy('a.created_at', 'desc').orderBy('a.id').limit(1)
+      .as('pendingAttemptId'))
     .select(eb => jsonObjectFrom(
       eb.selectFrom('game_challenges as c').whereRef('c.id', '=', 's.game_challenge_id')
         .select(['c.artwork_key as artworkKey'])
@@ -94,7 +99,7 @@ export async function readBoard(db: Kysely<DB>, boardId: string) {
   if (!game) return null
   const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
   return {boardId, phase, spaces: rows.map(row => ({
-    id: row.id, position: row.position, challenge: row.challenge, currentPhotoVersionId: row.currentPhotoVersionId,
+    id: row.id, pendingAttemptId: row.pendingAttemptId, position: row.position, challenge: row.challenge, currentPhotoVersionId: row.currentPhotoVersionId,
     isScoringEligible: row.isScoringEligible, processingStatus: row.processingStatus,
   }))}
 }

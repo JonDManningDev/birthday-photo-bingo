@@ -1,6 +1,6 @@
-import { TeamAccessError } from '../team-access/api'
+import {TeamAccessError} from '../team-access/api'
 
-export interface AcceptedReceipt {
+interface AcceptedReceipt {
   state: 'accepted'
   attemptId: string
   boardSpaceId: string
@@ -9,30 +9,52 @@ export interface AcceptedReceipt {
   isScoringEligible: boolean
 }
 
-type Acceptance = AcceptedReceipt | {state: 'occupied', photoVersionId: string}
+type Receipt = AcceptedReceipt | {state: 'occupied', photoVersionId: string}
+type Grant = {state: 'upload_required', attemptId: string, uploadUrl: string}
+type Status = Receipt | {state: 'upload_required' | 'staged', attemptId: string}
 
-export async function acceptPhoto(path: string, signal: AbortSignal): Promise<Acceptance> {
-  const reply = await fetch(path + '/accept', {method: 'POST', credentials: 'same-origin', cache: 'no-store', signal})
-  if (!reply.ok) throw new TeamAccessError((await reply.json()).code)
-  return reply.json()
-}
-
-export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptId: string, file: File, signal: AbortSignal) {
+export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptId: string,
+  file: File | undefined, reconcile: boolean, signal: AbortSignal) {
   const path = '/api/games/' + encodeURIComponent(gameId) + '/photo-upload-attempts/' + encodeURIComponent(attemptId)
-  const begin = await fetch(path, {method: 'PUT', credentials: 'same-origin', cache: 'no-store', signal,
-    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({boardSpaceId}),
-  })
-  if (!begin.ok) throw new TeamAccessError((await begin.json()).code)
-  let result = await begin.json() as Acceptance | {state: 'upload_required', attemptId: string, uploadUrl: string}
-  if (result.state === 'upload_required') {
-    if (result.attemptId !== attemptId) throw new Error('Attempt changed')
-    const put = await fetch(result.uploadUrl, {method: 'PUT', body: file, credentials: 'omit', signal})
-    if (!put.ok) throw new Error('Transfer failed')
-    result = await acceptPhoto(path, signal)
+  async function request<T>(suffix: string, options?: RequestInit): Promise<T> {
+    const reply = await fetch(path + suffix, {credentials: 'same-origin', cache: 'no-store', signal, ...options})
+    if (!reply.ok) throw new TeamAccessError((await reply.json()).code)
+    return reply.json()
   }
-  if (result.state === 'occupied') return 'occupied'
-  if (result.state !== 'accepted' || result.attemptId !== attemptId || result.boardSpaceId !== boardSpaceId) {
-    throw new Error('Receipt does not match this upload')
+  function completed(receipt: Receipt) {
+    if (receipt.state === 'occupied') return 'occupied' as const
+    if (receipt.attemptId !== attemptId || receipt.boardSpaceId !== boardSpaceId) throw new Error('Receipt mismatch')
+    return receipt.isScoringEligible ? 'processing' as const : 'after_end' as const
   }
-  return result.isScoringEligible ? 'processing' : 'after_end'
+  async function recover() {
+    let status: Status
+    try {
+      status = await request<Status>('')
+    } catch (error) {
+      if (error instanceof TeamAccessError && error.message === 'attempt_not_found') return
+      throw error
+    }
+    if (status.state === 'accepted' || status.state === 'occupied') return completed(status)
+    if (status.attemptId !== attemptId) throw new Error('Attempt mismatch')
+    if (status.state === 'staged') return completed(await request<Receipt>('/accept', {method: 'POST'}))
+  }
+  if (reconcile) {
+    const result = await recover()
+    if (result) return result
+  }
+  if (!file) return 'reselect' as const
+  // Garage and S3 can reject an expired signature with either 400 or 403.
+  // Check whether bytes already arrived before renewing the first rejected grant.
+  for (let grant = 0; grant < 2; grant++) {
+    const begin = await request<Grant | Receipt>('', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({boardSpaceId})})
+    if (begin.state !== 'upload_required') return completed(begin)
+    if (begin.attemptId !== attemptId) throw new Error('Attempt mismatch')
+    const put = await fetch(begin.uploadUrl, {method: 'PUT', body: file, credentials: 'omit', signal})
+    if (put.ok) return completed(await request<Receipt>('/accept', {method: 'POST'}))
+    if (grant || ![400, 403].includes(put.status)) break
+    const result = await recover()
+    if (result) return result
+  }
+  throw new Error('Transfer failed')
 }

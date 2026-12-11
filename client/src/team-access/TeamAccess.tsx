@@ -35,12 +35,14 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           return
         } catch (error) {
           if (!(error instanceof TeamAccessError) || !['session_expired', 'session_required'].includes(error.message)) throw error
+          if (signal.aborted) return
+          setView({kind: 'loading'})
           expired = error.message === 'session_expired' || savedPreference(joinedKey) === 'yes'
         }
         const { teams } = await listTeams(gameId, signal)
         if (!signal.aborted) setView({ kind: 'picker', teams, expired })
       } catch {
-        if (!signal.aborted) setView({ kind: 'unavailable' })
+        if (!signal.aborted) setView(current => current.kind === 'joined' ? current : {kind: 'unavailable'})
       }
     }
     void restore()
