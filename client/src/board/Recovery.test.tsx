@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
+import {emptyScore} from './score.fixture'
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {afterEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
 
 const game = '00000000-0000-4000-8000-000000000001'
 const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
-const space = {id: 'one', currentPhotoVersionId: null, pendingAttemptId: null,
+const space = {id: 'one', bingoLineKeys: [], currentPhotoVersionId: null, pendingAttemptId: null,
   challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose', es: 'Posa'}, artworkKey: 'balloon'}}
 const key = 'bingo.attempt.' + game + '.team.device.one'
 const receipt = {state: 'accepted', attemptId: 'original', photoVersionId: 'version', boardSpaceId: 'one', isScoringEligible: true}
@@ -24,7 +25,7 @@ test('reopening after a lost acceptance reply recovers the original receipt with
   const attempts: string[] = []
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
-    if (url.endsWith('/boards/board')) return Response.json({...session, phase: 'playing', spaces: [space]})
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
     attempts.push((options.method ?? 'GET') + ' ' + url.split('/').at(-1))
     return Response.json(receipt)
   })
@@ -42,7 +43,7 @@ test('expiry during recovery clears the private board even when the team picker 
     if (url.endsWith('/session')) return expired
       ? Response.json({code: 'session_expired'}, {status: 401}) : Response.json(session)
     if (url.endsWith('/teams')) throw new TypeError('offline')
-    return Response.json({...session, phase: 'playing', spaces: [space]})
+    return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
   })
   render(<App />)
   await screen.findByRole('link', {name: /Balloon pals/})
@@ -69,7 +70,7 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL', 'already stage
     let interrupted = false
     vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
       if (url.endsWith('/session')) return Response.json(session)
-      if (url.endsWith('/boards/board')) return Response.json({...session, phase: 'playing', spaces: [space]})
+      if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
       if (url === 'https://storage.test/upload') {
         operations.push('bytes')
         expect(options.body).toBe(file)
@@ -140,7 +141,7 @@ test.each([true, false])('restores the server attempt and accepts reselection wi
   const calls: string[] = []
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
-    if (url.endsWith('/boards/board')) return Response.json({...session, phase: 'playing', spaces: [{...space, pendingAttemptId: 'original'}]})
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{...space, pendingAttemptId: 'original'}]})
     calls.push((options.method ?? 'GET') + ' ' + url.split('/').at(-1))
     if (url.endsWith('/accept')) return Response.json({code: 'invalid_image'}, {status: 422})
     if (url === 'https://storage.test/upload') return new Response(null)
@@ -164,7 +165,7 @@ test('a new selection after image rejection survives a lost begin reply', async 
   const replacement = new File(['new photo'], 'valid.jpeg')
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
-    if (url.endsWith('/boards/board')) return Response.json({...session, phase: 'playing', spaces: [space]})
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
     if (url === 'https://storage.test/photo') {
       files.push(options.body as Blob)
       return new Response(null)
@@ -201,7 +202,7 @@ test('polls a pending preview while visible, checks once on return, and stops af
     if (url.endsWith('/session')) return Response.json(session)
     reads++
     if (new Headers(options.headers).get('If-None-Match') === '"pending"' && !ready) return new Response(null, {status: 304})
-    return Response.json({...session, phase: 'playing', spaces: [{...space, currentPhotoVersionId: 'accepted',
+    return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{...space, currentPhotoVersionId: 'accepted',
       processingStatus: ready ? 'ready' : 'pending'}]}, {headers: {etag: ready ? '"ready"' : '"pending"'}})
   })
   vi.useFakeTimers()

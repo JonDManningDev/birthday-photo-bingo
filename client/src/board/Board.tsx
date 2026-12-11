@@ -104,6 +104,10 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {board && <section className={styles.board} hidden={!!selected} aria-label={words.board}>
       <div className={styles.summary}>
+        <div className={styles.score}>
+          <span>{words.bingos(board.score.bingoCount)}</span>
+          <span>{words.points(board.score.totalPoints)}</span>
+        </div>
         <div><span>{words.progress(complete, board.spaces.length)}</span><span className={styles.phase}>{words[board.phase]}</span></div>
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
@@ -153,8 +157,15 @@ function BoardTile({space, language, open, upload}: {
   const completed = isComplete(space, upload)
   const words = boardCopy[language]
   const title = space.challenge?.title[language] ?? words.free
+  const lines = space.bingoLineKeys
+  const label = [title, upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete]
+  if (lines.length) label.push('Bingo', ...lines.map(words.lineName))
   return <BoardRouteLink href={detailHref(space.id)} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
-    aria-label={title + ', ' + (upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete)} navigate={open}>
+    data-bingo={lines.length > 0} aria-label={label.join(', ')} navigate={open}>
+    {lines.length > 0 && <svg className={styles.lineMark} viewBox="0 0 16 16" aria-hidden="true">
+      {lines.map(key => <path key={key} d={key.startsWith('row_') ? 'M1 8H15' : key.startsWith('column_') ? 'M8 1V15'
+        : key === 'diagonal_up' ? 'M2 14L14 2' : 'M2 2L14 14'} />)}
+    </svg>}
     <ChallengeArt artworkKey={space.challenge?.artworkKey ?? 'star'} className={styles.art} />
     <span>{title}</span>
     {upload && <small>{uploadCopy[language][upload]}</small>}

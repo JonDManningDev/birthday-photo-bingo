@@ -7,6 +7,7 @@ export interface Challenge {
   artworkKey: string
 }
 export interface BoardSpace {
+  bingoLineKeys: string[]
   id: string
   pendingAttemptId: string | null
   processingStatus: string | null
@@ -16,6 +17,7 @@ export interface BoardSpace {
   challenge: Challenge | null
 }
 export interface TeamBoard {
+  score: {lineKeys: string[], bingoCount: number, bonusPoints: number, totalPoints: number}
   sessionId: string
   boardId: string
   phase: 'before_start' | 'playing' | 'ended'

@@ -41,6 +41,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
         assert.deepEqual(await query('select * from board_spaces'), [{...space, current_photo_version_id: null}])
         await db.query('delete from board_spaces where id = $1', [space.id])
         await db.query('delete from boards where id = $1', [board.id])
+        await db.query('delete from scoring_events where team_id = $1', [team.id])
         await db.query('delete from teams where id = $1', [team.id])
         await db.query('delete from games where id = $1', [game.id])
       } finally {
@@ -50,8 +51,9 @@ test('database commands migrate and seed an isolated game', async (t) => {
     run('local:migrate')
     assert.deepEqual(await query('select count(*)::int as games from games'), [{ games: 0 }])
     assert.deepEqual((await query("select table_name from information_schema.tables where table_schema = 'public' order by table_name")).map(row => row.table_name), [
-      'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
-      'game_challenge_exclusions', 'game_challenges', 'games', 'photo_upload_attempts', 'photo_versions', 'team_sessions', 'teams',
+      'bingo_lines', 'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
+      'game_challenge_exclusions', 'game_challenges', 'games', 'milestone_bonuses', 'photo_upload_attempts', 'photo_versions',
+      'scoring_events', 'team_sessions', 'teams',
     ])
     await assert.rejects(db.query('create table runtime_ddl (id int)'), { code: '42501' })
     run('local:types:check')
