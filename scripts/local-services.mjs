@@ -105,10 +105,10 @@ switch (process.argv[2]) {
     break
   case 'destroy-volumes':
     console.log('Removing PostgreSQL records and Garage objects for ' + project + '.')
-    compose(['down', '--volumes'], { stdio: 'inherit' })
+    compose(['--profile', 'media', 'down', '--volumes'], { stdio: 'inherit' })
     break
   case 'down':
-    compose(['down'], { stdio: 'inherit' })
+    compose(['--profile', 'media', 'down'], { stdio: 'inherit' })
     break
   default:
     throw new Error('Expected up, storage, phone-cors, down or destroy-volumes.')

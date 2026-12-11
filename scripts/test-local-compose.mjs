@@ -54,7 +54,7 @@ test('volume removal pins the resolved local daemon, Compose file and project', 
     const result = removeVolumes(settings)
     assert.equal(result.status, 0, result.stderr)
     const expected = ['--host', settings.DOCKER_HOST ?? settings.TEST_CONTEXT_HOST,
-      'compose', '-f', resolve('compose.yaml'), '-p', project, 'down', '--volumes']
+      'compose', '-f', resolve('compose.yaml'), '-p', project, '--profile', 'media', 'down', '--volumes']
     assert.ok(result.stdout.includes('Docker command: ' + JSON.stringify(expected)))
   }
 })

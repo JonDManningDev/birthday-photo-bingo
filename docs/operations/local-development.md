@@ -142,7 +142,7 @@ On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 
 
 ## Rehearse over home Wi-Fi from iPhone Safari
 
-Use a trusted home network with the PC and phone on the same LAN. The gateway serves the built client and forwards `/api` to the normal Fastify process. A second HTTPS port forwards signed requests to Garage's S3 service with the original Host, port, path and query. PostgreSQL, Fastify and Garage's native ports stay on loopback. The Garage admin API stays inside its container.
+Use a trusted home network with the PC and phone on the same LAN. The gateway serves the built client and forwards `/api` to Fastify in the Linux media image. The same image runs the worker in a separate container. A second HTTPS port forwards signed requests to Garage's S3 service with the original Host, port, path and query. PostgreSQL, Fastify and Garage's native ports stay on loopback. The Garage admin API stays inside its container.
 
 ### Start the Windows rehearsal
 
@@ -156,14 +156,14 @@ npm.cmd run local:setup
 npm.cmd run local:phone
 ```
 
-The named project gets separate volumes, credentials and Docker-assigned loopback ports. Setup preserves the game on repeated runs. The phone command builds the client, applies the exact app origin to bucket CORS, signs against the LAN storage origin and starts all three public listeners on the selected interface. Its runtime storage reader uses the internal loopback endpoint. A temporary bucket-owner credential applies CORS and is deleted afterward. The application key keeps its ordinary bucket permissions.
+The named project gets separate volumes, credentials and Docker-assigned loopback ports. Setup preserves the game on repeated runs. The phone command builds the client, applies the exact app origin to bucket CORS, signs against the LAN storage origin and starts all three public listeners on the selected interface. The Linux API and worker read Garage over the private Compose network. The Windows gateway reaches Garage on loopback. A temporary bucket-owner credential applies CORS and is deleted afterward. The application key keeps its ordinary bucket permissions.
 
 | Address for the example host | Purpose |
 | --- | --- |
 | `http://192.168.1.20:24442/bingo-root.cer` | Download the public root certificate. This listener serves only that file. |
 | `https://192.168.1.20:24443/` | Open the app. `/api/health` on this origin returns `{"status":"ok"}`. |
 | `https://192.168.1.20:24443/phone-check/` | Run the browser upload probe. |
-| `https://192.168.1.20:24444` | Exact signing origin for the browser PUT. The app supplies the complete short-lived URL. |
+| `https://192.168.1.20:24444` | Exact signing origin for browser uploads and preview reads. The app supplies the complete short-lived URL. |
 
 The terminal prints the active addresses and root certificate fingerprint. If a port is occupied, set `BINGO_PHONE_CERT_PORT`, `BINGO_PHONE_APP_PORT`, `BINGO_PHONE_STORAGE_PORT` or the loopback API's `PORT` before starting. Set `BINGO_OPENSSL` to an OpenSSL 3 executable if Git is installed in a nonstandard location.
 
@@ -186,6 +186,22 @@ Join Party Guests, open **Balloon pals** and select **Upload**. Choose the camer
 Run `npm.cmd run test:local:photo-upload` to exercise the registered Fastify route and verify byte limits, immutable replay, cutoff ordering, enqueue rollback and competing accepts against disposable PostgreSQL and Garage services. The five-minute PUT is restricted to one private staging key. The local database stores the attempt ID with its creating device session and board space. Acceptance fully decodes a JPEG, PNG or HEVC-encoded HEIF image, saves the checked bytes under a separate private source key and enqueues the version in Graphile Worker. Set PHOTO_MAX_BYTES and PHOTO_MAX_PIXELS on the API to override the development defaults of 32 MiB and 64 million pixels. HEIC requires the Linux libvips HEVC decoder. The Windows development API can accept JPEG and PNG with the prebuilt Sharp package.
 
 A desktop Chrome run through the loopback HTTPS gateway exercised camera cancellation in English and library selection in Spanish. While the signed PUT was held in flight, the guest opened a different challenge and returned to the original. After the PUT completed, the authenticated storage read matched the selected PNG. Physical camera capture and Safari suspension require the iPhone rehearsal.
+
+### View and recover an accepted photo
+
+Open a completed challenge. During conversion its detail confirms the photo was saved. When the thumbnail appears, tap **Enlarge photo** or **Ampliar foto** to open the large JPEG. Close the viewer to return to the thumbnail. Each open requests a five-minute private GET for that rendition of the board's current version. A failed image load requests a fresh grant once. An exhausted conversion keeps the photo linked and tells the guest that the host can recover its previews.
+
+`local:phone` builds and starts both Linux processes after setup. For a loopback-only API and worker, run `npm.cmd run local:media` after `local:setup`. Set `BINGO_MEDIA_PORT` to a free port if a stable loopback address is needed. Both commands build Sharp 0.35.6 against Alpine libvips with its libheif HEVC decoder. Building the image decodes a rotated HEIC. The initial source limits are 32 MiB and 64 million pixels. Set `PHOTO_MAX_BYTES` and `PHOTO_MAX_PIXELS` before starting the API to tune them. The worker generates upright JPEGs at quality 85 with a 2048-pixel maximum edge for the large photo and quality 80 with a 320-pixel maximum edge for the thumbnail. Both preserve aspect ratio and keep small photos at their native size.
+
+For a terminal failure, inspect the media worker's status in Docker Desktop, restore its access to PostgreSQL and Garage, and restart it if needed. Set `BINGO_LOCAL_PROJECT` to the affected local project. The authorized board response contains the space's `currentPhotoVersionId`. Run the following with that value from the repository root.
+
+```powershell
+npm.cmd run local:retry-photo -- <photo-version-uuid>
+```
+
+The command reschedules the exhausted job and marks this version pending in one transaction. The worker regenerates both files from the accepted source. Refresh or reopen the challenge to view the recovered photo. A graceful shutdown drains work. After a forced kill, Graphile reclaims the stale lock after its timeout (approximately four hours). The disposable restart check confirms the killed worker exited before explicitly unlocking its recorded worker ID to resume immediately.
+
+`npm.cmd run test:local:photo-processing` submits three real formats through the Linux API, Garage and Graphile Worker. The synthetic HEIC encodes a red-left, blue-right 96 × 64 image with a clockwise quarter-turn in the container. Both JPEGs must be 64 × 96 with red above blue. The EXIF-rotated 2400 × 1200 JPEG must yield 1024 × 2048 and 160 × 320. The 700 × 350 PNG must yield 700 × 350 and 320 × 160. The suite also checks access from both teams and an anonymous client, kills the worker between durable writes, repairs a terminal storage failure using the command above, and checks reads after setup and restart. The device rehearsal records the format Safari actually supplies.
 
 ### Verify the phone gateway on Windows
 

@@ -1,4 +1,5 @@
 import { photoLimits } from './photo-uploads/verify-photo.js'
+import { registerPhotoRenditions } from './photo-renditions/routes.js'
 import { registerBoards } from './boards/routes.js'
 import Fastify from 'fastify'
 import type { Kysely } from 'kysely'
@@ -22,7 +23,10 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
     })
     party.register(registerTeamAccess, { db })
     party.register(registerBoards, { db })
-    if (storage) party.register(registerPhotoUploads, { db, storage, limits })
+    if (storage) {
+      party.register(registerPhotoUploads, { db, storage, limits })
+      party.register(registerPhotoRenditions, { db, storage })
+    }
   })
   return app
 }

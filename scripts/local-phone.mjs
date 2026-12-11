@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { join } from 'node:path'
 import { preview } from 'vite'
 import { root } from './local-compose.mts'
+import { startMedia } from './local-media.mjs'
 import { phoneCertificate } from './phone-certificate.mjs'
 import { phoneProbe } from './phone-probe.mjs'
 import { phoneSettings } from './phone-settings.mjs'
@@ -14,12 +15,7 @@ const storageOrigin = new URL(storage.S3_SIGNING_ENDPOINT)
 const certificate = phoneCertificate(directory, host)
 const tls = { key: certificate.key, cert: certificate.cert }
 
-// Compose the normal API entry point with this project's runtime settings.
-for (const [name, value] of Object.entries(storage)) {
-  if (name === 'DATABASE_URL' || name.startsWith('S3_')) process.env[name] = value
-}
-process.env.PORT = String(apiPort)
-await import('../server/src/index.ts')
+startMedia(process.env, storage.S3_SIGNING_ENDPOINT, String(apiPort))
 
 const s3Proxy = https.createServer(tls, (req, res) => {
   if (req.headers.host !== storageOrigin.host ||

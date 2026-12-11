@@ -22,6 +22,8 @@
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "kysely-codegen": "^0.20.0",
+    "node-addon-api": "8.9.2",
+    "node-gyp": "12.4.0",
     "tsx": "^4.21.0"
   }
 }

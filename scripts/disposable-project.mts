@@ -19,7 +19,7 @@ export function disposableProject() {
   const settings = (file: string) => parseEnv(readFileSync(join(directory, file), 'utf8'))
   const cleanup = () => {
     if (existsSync(directory)) {
-      compose(['down', '--volumes'], { stdio: 'inherit' })
+      compose(['--profile', 'media', 'down', '--volumes'], { stdio: 'inherit' })
       rmSync(directory, { recursive: true })
     }
   }

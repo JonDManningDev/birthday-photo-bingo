@@ -36,8 +36,7 @@ test('the phone probe enables cross-origin PUT only for the configured app origi
 test('trusted HTTPS serves the app, health check and private file probe', async (t) => {
   const { env, run, cleanup } = disposableProject()
   t.after(cleanup)
-  run('local:services')
-  run('local:storage')
+  run('local:setup')
   env.BINGO_PHONE_HOST = '127.0.0.1'
   const listeners = []
   try {

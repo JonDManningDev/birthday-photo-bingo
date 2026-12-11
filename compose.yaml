@@ -39,6 +39,35 @@ services:
       timeout: 5s
       retries: 45
 
+  api:
+    profiles: [media]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME}-media
+    env_file:
+      - path: ./.local/${COMPOSE_PROJECT_NAME}/api.env
+        required: false
+      - path: ./.local/${COMPOSE_PROJECT_NAME}/storage.env
+        required: false
+    ports:
+      - "127.0.0.1:${BINGO_MEDIA_PORT:-0}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    profiles: [media]
+    image: ${COMPOSE_PROJECT_NAME}-media
+    command: ["node", "server/dist/worker.js"]
+    env_file:
+      - path: ./.local/${COMPOSE_PROJECT_NAME}/worker.env
+        required: false
+      - path: ./.local/${COMPOSE_PROJECT_NAME}/storage.env
+        required: false
+
 secrets:
   postgres_password:
     file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/postgres_password

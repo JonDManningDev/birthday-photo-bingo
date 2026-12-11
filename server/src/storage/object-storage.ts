@@ -26,6 +26,9 @@ export function createObjectStorage(settings: Record<string, string | undefined>
   const reader = new S3Client({ ...config, endpoint: required('S3_ENDPOINT') })
   const signer = new S3Client({ ...config, endpoint: required('S3_SIGNING_ENDPOINT') })
   return {
+    signRead(key: string) {
+      return getSignedUrl(signer, new GetObjectCommand({Bucket: bucket, Key: key, ResponseCacheControl: 'private, no-store'}), {expiresIn: 300})
+    },
     signUpload(key: string) {
       return getSignedUrl(signer, new PutObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 300 })
     },

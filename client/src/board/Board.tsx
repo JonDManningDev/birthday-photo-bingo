@@ -3,6 +3,7 @@ import { GameShell, type LanguageControls } from '../GameShell'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
+import { PhotoPreview } from './PhotoPreview'
 import { boardCopy } from './language'
 import { ChallengeArt } from './ChallengeArt'
 import { PhotoPicker } from '../photo-uploads/PhotoPicker'
@@ -127,6 +128,9 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       <h2 id="challenge-title" className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <p>{selected.challenge?.description[language] ?? words.freeDescription}</p>
       {upload && <p role={upload === 'failed' ? 'alert' : 'status'}>{uploadWords[upload]}</p>}
+      {selected.currentPhotoVersionId && <PhotoPreview key={selected.currentPhotoVersionId} gameId={gameId}
+        boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
+        title={title} language={language} restoreSession={restoreSession} />}
       {canPick && <button onClick={openPicker}>{uploadWords.upload}</button>}
       <button onClick={closeDetail}>{words.back}</button>
     </section>}

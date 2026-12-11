@@ -14,7 +14,7 @@ const app = createApp(db, storage)
 if (storage) app.addHook('onClose', async () => storage.close())
 if (db) app.addHook('onClose', () => db.destroy())
 try {
-  const address = await app.listen({ host: '127.0.0.1', port })
+  const address = await app.listen({ host: process.env.HOST ?? '127.0.0.1', port })
   console.log(`API listening at ${address}`)
 } catch (error) {
   await app.close()

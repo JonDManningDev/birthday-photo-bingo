@@ -1,0 +1,8 @@
+.preview { margin-block: 1rem; }
+.thumbnail { display: inline-grid; gap: .4rem; }
+.thumbnail img { max-width: min(100%, 10rem); max-height: 10rem; margin: auto; }
+.viewer { max-width: min(94vw, 64rem); max-height: 90dvh; padding: .75rem; background: var(--surface); }
+.viewer[open] { display: grid; gap: .5rem; }
+.viewer::backdrop { background: rgb(0 0 0 / 75%); }
+.viewer button { justify-self: end; }
+.viewer img { max-width: 100%; max-height: 72dvh; margin: auto; object-fit: contain; }
