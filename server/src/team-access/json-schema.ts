@@ -1,0 +1,29 @@
+const uuid = { type: 'string', format: 'uuid' } as const
+export const gameParams = {
+  type: 'object', required: ['gameId'], properties: { gameId: uuid }, additionalProperties: false,
+} as const
+
+export const teamProperties = { id: uuid, displayName: { type: 'string' } } as const
+export const joinParams = {
+  type: 'object', required: ['gameId', 'teamId'], properties: { gameId: uuid, teamId: uuid }, additionalProperties: false,
+} as const
+export const joinBody = {
+  type: 'object', required: ['pin'], properties: { pin: { type: 'string', pattern: '^[0-9]{4}$' } }, additionalProperties: false,
+} as const
+export const errorSchema = {
+  type: 'object', required: ['code', 'requestId'], properties: { code: { type: 'string' }, requestId: { type: 'string' } },
+} as const
+export const sessionContext = {
+  type: 'object', required: ['sessionId', 'boardId', 'team'], properties: {
+    sessionId: uuid, boardId: uuid, team: { type: 'object', required: ['id', 'displayName'], properties: teamProperties },
+  },
+} as const
+
+export const teamList = {
+  type: 'object', required: ['teams'], properties: {
+    teams: { type: 'array', items: {
+      type: 'object', required: ['id', 'displayName', 'alreadyJoined'],
+      properties: { ...teamProperties, alreadyJoined: { type: 'boolean' } },
+    } },
+  },
+} as const

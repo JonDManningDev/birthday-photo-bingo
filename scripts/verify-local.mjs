@@ -76,11 +76,11 @@ try {
   await assertDeveloperData()
 
   // The suites inherit the edited project's environment, just as they would in a developer's shell.
-  for (const command of ['test:local:services', 'test:local:database', 'test:local:storage']) {
+  for (const command of ['test:local:services', 'test:local:database', 'test:local:storage', 'test:local:team-access']) {
     run(command)
   }
   await assertDeveloperData()
-  console.log('Setup, restart and all three isolated suites preserved the edited game, board spaces and private file.')
+  console.log('Setup, restart and the isolated suites preserved the edited game, board spaces and private file.')
 
   run('local:reset:destructive')
   assert.deepEqual(await wish(), [canonicalWish])

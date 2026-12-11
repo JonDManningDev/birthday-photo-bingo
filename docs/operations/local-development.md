@@ -70,7 +70,7 @@ On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8
 
 ### Verify isolation and reset the fixture
 
-Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database and storage checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All four projects are removed at the end.
+Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database, storage and team-access checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All five projects are removed at the end.
 
 To deliberately erase **all PostgreSQL records and Garage files in the selected project** and restore the starter game, run the following command. The default project is `birthday-photo-bingo`. Set `BINGO_LOCAL_PROJECT` to the intended disposable project name to reset that project instead. Reset keeps the local credential files and rebuilds the three volumes.
 
@@ -139,6 +139,16 @@ The seed copies the pool, exclusions, category wording and category assignments 
 If a fixture team is playing in another started game, issuance and repair both draw from that team's current game.
 
 On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all eleven application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The board migration preserved a game and team created on the preceding schema. The board checks verify both fixture assignments, concurrent and repeated issuance, rollback and retry after a failed space insert, and draws from two games sharing library originals. They exercise every Free-space count from 0 through 16, including zero starting bingos with 12 and unavoidable starting bingos with 13. The test creates and removes its own Compose project.
+
+### Join a team from a local browser
+
+After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
+
+The server development command reads the default project's runtime database URL. For a disposable project, pass its `DATABASE_URL` from its own `services.env` in the server environment. A compiled server without `DATABASE_URL` still serves the health endpoint. The HTTP-only Secure cookie needs trusted HTTPS on a phone. Loopback localhost works for desktop development.
+
+A join creates a separate 30-day device session on the team's existing board. Five wrong guesses from one client address against a team pause further guesses for a minute in the local API process. To revoke a device, set its `team_sessions.revoked_at` to the current timestamp using authorized database access. The next session read prompts the guest to rejoin. Only language choice and a prior-join indicator are stored in browser local storage.
+
+Run `npm.cmd run test:local:team-access` for registered Fastify route checks using its own disposable PostgreSQL project. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
 
 ## Planned device and hosted testing
 

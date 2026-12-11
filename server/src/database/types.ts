@@ -101,6 +101,16 @@ export interface Teams {
   game_id: string;
   id: Generated<string>;
   is_host_team: Generated<boolean>;
+  pin_hash: string | null;
+}
+
+export interface TeamSessions {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  revoked_at: Timestamp | null;
+  team_id: string;
+  token_hash: string;
 }
 
 export interface DB {
@@ -114,5 +124,6 @@ export interface DB {
   game_challenge_exclusions: GameChallengeExclusions;
   game_challenges: GameChallenges;
   games: Games;
+  team_sessions: TeamSessions;
   teams: Teams;
 }

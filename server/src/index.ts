@@ -1,10 +1,22 @@
 import { createApp } from './app.js'
+import { connectDatabase } from './database/connect.js'
 
 const port = Number(process.env.PORT ?? 3000)
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT must be an integer between 1 and 65535')
 }
 
-const app = createApp()
-const address = await app.listen({ host: '127.0.0.1', port })
-console.log(`API listening at ${address}`)
+const db = process.env.DATABASE_URL ? connectDatabase(process.env.DATABASE_URL) : undefined
+const app = createApp(db)
+if (db) app.addHook('onClose', () => db.destroy())
+try {
+  const address = await app.listen({ host: '127.0.0.1', port })
+  console.log(`API listening at ${address}`)
+} catch (error) {
+  await app.close()
+  throw error
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { void app.close() })
+}

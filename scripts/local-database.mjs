@@ -22,7 +22,10 @@ if (operation === 'types' || operation === 'types:check') {
   const db = connectDatabase(operation === 'migrate' ? settings.MIGRATION_DATABASE_URL : settings.DATABASE_URL)
   try {
     if (operation === 'migrate') await migrateDatabase(db)
-    else await seedLocalGame(db)
+    else {
+      const pins = parseEnv(readFileSync(join('.local', project, 'team-pins.env'), 'utf8'))
+      await seedLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN])
+    }
   } finally {
     await db.destroy()
   }

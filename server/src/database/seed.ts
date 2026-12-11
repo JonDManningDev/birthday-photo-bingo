@@ -2,9 +2,11 @@ import { drawBoardSpaces, issueBoard } from '../boards/service.js'
 import { sql, type Kysely } from 'kysely'
 import type { DB } from './types.js'
 import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
+import { hashPin } from '../team-access/pin.js'
 
-export async function seedLocalGame(db: Kysely<DB>) {
+export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
   const gameId = fixtureId(1)
+  const hashes = await Promise.all(pins.map(hashPin))
   await db.transaction().execute(async tx => {
     const game = await tx.insertInto('games').values({
       id: gameId, name: 'Birthday Photo Bingo', started_at: sql<Date>`current_timestamp`,
@@ -13,6 +15,11 @@ export async function seedLocalGame(db: Kysely<DB>) {
       { id: fixtureId(2), game_id: gameId, display_name: 'Birthday Crew', is_host_team: true },
       { id: fixtureId(3), game_id: gameId, display_name: 'Party Guests', is_host_team: false },
     ]).onConflict(c => c.doNothing()).execute()
+    // Upgraded teams start without a credential. A rerun must preserve a host's existing hash.
+    for (const [index, hash] of hashes.entries()) {
+      await tx.updateTable('teams').set({ pin_hash: hash }).where('id', '=', fixtureId(index + 2))
+        .where('pin_hash', 'is', null).execute()
+    }
     await tx.insertInto('categories').values(fixtureCategories).onConflict(c => c.doNothing()).execute()
     const newChallenges = await tx.insertInto('challenges').values(fixtureChallenges.map(c => c.library))
       .onConflict(c => c.doNothing()).returning('id').execute()

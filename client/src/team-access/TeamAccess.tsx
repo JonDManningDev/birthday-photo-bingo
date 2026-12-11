@@ -1,0 +1,120 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
+import { copy, savedPreference, savePreference, type Language } from './language'
+import styles from './TeamAccess.module.css'
+
+type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
+  | { kind: 'joined', session: SessionContext }
+
+export function TeamAccess({ gameId, language }: { gameId: string, language: Language }) {
+  const words = copy[language]
+  const [view, setView] = useState<View>({ kind: 'loading' })
+  const [selected, setSelected] = useState<ListedTeam>()
+  const [reload, setReload] = useState(0)
+  const joinedKey = 'bingo.joined.' + gameId
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function restore() {
+      try {
+        let expired = false
+        try {
+          const session = await readSession(gameId, signal)
+          if (!signal.aborted) {
+            savePreference(joinedKey, 'yes')
+            setView({ kind: 'joined', session })
+            setSelected(undefined)
+          }
+          return
+        } catch (error) {
+          if (!(error instanceof TeamAccessError) || !['session_expired', 'session_required'].includes(error.message)) throw error
+          expired = error.message === 'session_expired' || savedPreference(joinedKey) === 'yes'
+        }
+        const { teams } = await listTeams(gameId, signal)
+        if (!signal.aborted) setView({ kind: 'picker', teams, expired })
+      } catch {
+        if (!signal.aborted) setView({ kind: 'unavailable' })
+      }
+    }
+    void restore()
+    return () => controller.abort()
+  }, [gameId, joinedKey, reload])
+
+  useEffect(() => {
+    if (view.kind !== 'joined') return
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setReload(value => value + 1)
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
+  }, [view.kind])
+
+  if (view.kind === 'joined') return <section className={styles.panel}>
+    <p>{words.board}</p><h2>{view.session.team.displayName}</h2>
+  </section>
+  if (view.kind === 'unavailable') return <section className={styles.panel}>
+    <p role="alert">{words.unavailable}</p>
+    <button onClick={() => { setView({ kind: 'loading' }); setReload(value => value + 1) }}>{words.retry}</button>
+  </section>
+  if (view.kind !== 'picker') return <p role="status">{words.loading}</p>
+
+  if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
+    joined={session => {
+      savePreference(joinedKey, 'yes')
+      setSelected(undefined)
+      setView({ kind: 'joined', session })
+    }} />
+
+  return <section className={styles.panel}>
+    <h2>{words.choose}</h2>
+    {view.expired && <p role="alert">{words.session_expired}</p>}
+    {view.teams.length === 0 && <p>{words.empty}</p>}
+    <div className={styles.teams}>{view.teams.map(team =>
+      <button key={team.id} className={styles.team} onClick={() => setSelected(team)}>
+        {team.displayName}{team.alreadyJoined && <small>{words.already}</small>}
+      </button>,
+    )}</div>
+  </section>
+}
+
+function PinForm({ gameId, team, language, joined, back }: {
+  gameId: string, team: ListedTeam, language: Language, joined: (session: SessionContext) => void, back: () => void,
+}) {
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<'invalid_pin' | 'too_many_guesses' | 'unavailable'>()
+  const words = copy[language]
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !/^[0-9]{4}$/.test(pin)) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      joined(await joinTeam(gameId, team.id, pin))
+    } catch (failure) {
+      const code = failure instanceof TeamAccessError ? failure.message : ''
+      setError(code === 'invalid_pin' || code === 'too_many_guesses' ? code : 'unavailable')
+      setBusy(false)
+    }
+  }
+  return <form className={styles.panel} onSubmit={submit}>
+    <h2>{team.displayName}</h2>
+    <label className={styles.label} htmlFor="team-pin">{words.pin}</label>
+    <input id="team-pin" className={styles.pin} type="password" inputMode="numeric" pattern="[0-9]{4}"
+      autoComplete="off" maxLength={4} autoFocus required value={pin} disabled={busy}
+      onChange={event => { setPin(event.target.value); setError(undefined) }} />
+    {error && <p role="alert">{words[error]}</p>}
+    <div className={styles.actions}>
+      <button className={styles.primary} disabled={busy || !/^[0-9]{4}$/.test(pin)}>{busy ? words.joining : words.join}</button>
+      <button type="button" disabled={busy} onClick={back}>{words.back}</button>
+    </div>
+  </form>
+}
