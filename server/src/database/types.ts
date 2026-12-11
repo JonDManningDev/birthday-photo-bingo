@@ -11,6 +11,11 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface BingoLines {
+  line_key: string;
+  scoring_event_id: string;
+}
+
 export interface Boards {
   generated_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -97,6 +102,11 @@ export interface Games {
   started_at: Timestamp | null;
 }
 
+export interface MilestoneBonuses {
+  bingo_count: number;
+  scoring_event_id: string;
+}
+
 export interface PhotoUploadAttempts {
   board_space_id: string;
   created_at: Generated<Timestamp>;
@@ -121,6 +131,16 @@ export interface PhotoVersions {
   upload_attempt_id: string;
 }
 
+export interface ScoringEvents {
+  event_type: string;
+  game_id: string;
+  id: Generated<string>;
+  occurred_at: Generated<Timestamp>;
+  photo_version_id: string | null;
+  sequence_number: number;
+  team_id: string;
+}
+
 export interface Teams {
   display_name: string;
   game_id: string;
@@ -139,6 +159,7 @@ export interface TeamSessions {
 }
 
 export interface DB {
+  bingo_lines: BingoLines;
   board_spaces: BoardSpaces;
   boards: Boards;
   categories: Categories;
@@ -149,8 +170,10 @@ export interface DB {
   game_challenge_exclusions: GameChallengeExclusions;
   game_challenges: GameChallenges;
   games: Games;
+  milestone_bonuses: MilestoneBonuses;
   photo_upload_attempts: PhotoUploadAttempts;
   photo_versions: PhotoVersions;
+  scoring_events: ScoringEvents;
   team_sessions: TeamSessions;
   teams: Teams;
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {emptyScore} from '../board/score.fixture'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
@@ -16,7 +17,7 @@ test('a guest can switch languages, correct their PIN and return in their chosen
   const team = { id: 'guest-id', displayName: 'Party Guests' }
   const context = { team, boardId: 'board-id', sessionId: 'session-id' }
   vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
-    if (url.endsWith('/boards/board-id')) return Response.json({...context, phase: 'playing', spaces: []})
+    if (url.endsWith('/boards/board-id')) return Response.json({...context, score: emptyScore, phase: 'playing', spaces: []})
     if (url.endsWith('/session')) return joined ? Response.json(context) : Response.json({ code: 'session_required' }, { status: 401 })
     if (url.endsWith('/teams')) return Response.json({ teams: [{ ...team, alreadyJoined: true }] })
     if (options?.body === JSON.stringify({ pin: '0123' })) {

@@ -25,7 +25,7 @@
     "local:storage": "node scripts/local-services.mjs storage",
     "test:local:storage": "npm run test:local:storage --workspace server",
     "test:local:team-access": "tsx --test scripts/test-team-access.mjs",
-    "test:local:database": "tsx --test scripts/test-local-database.mjs",
+    "test:local:database": "tsx --test scripts/test-local-database.mjs scripts/test-scoring-upgrade.mjs",
     "local:migrate": "tsx scripts/local-database.mjs migrate",
     "local:types": "tsx scripts/local-database.mjs types",
     "local:types:check": "tsx scripts/local-database.mjs types:check",

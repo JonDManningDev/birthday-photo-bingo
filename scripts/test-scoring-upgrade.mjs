@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {Migrator} from 'kysely/migration'
+import {sql} from 'kysely'
+import {createApp} from '../server/src/app.ts'
+import {connectDatabase} from '../server/src/database/connect.ts'
+import {fixtureChallenges, fixtureId, fixtureRandom} from '../server/src/database/fixture.ts'
+import {drawBoardSpaces} from '../server/src/boards/service.ts'
+import {hashPin} from '../server/src/team-access/pin.ts'
+import {createObjectStorage} from '../server/src/storage/object-storage.ts'
+import {disposableProject} from './disposable-project.mts'
+
+test('upgrade preserves the rehearsal and replays eligible first versions in database order', async t => {
+  const {run, settings, cleanup} = disposableProject()
+  t.after(cleanup)
+  run('local:services')
+  run('local:storage')
+  const env = settings('services.env')
+  const owner = connectDatabase(env.MIGRATION_DATABASE_URL)
+  const db = connectDatabase(env.DATABASE_URL)
+  const storage = createObjectStorage({...env, ...settings('storage.env')})
+  const app = createApp(db)
+  t.after(async () => { await app.close(); storage.close(); await db.destroy(); await owner.destroy() })
+  const migrations = {}
+  for (const name of ['001_game_pool', '002_boards', '003_team_sessions', '004_photo_uploads',
+    '005_worker_photo_grants', '006_pending_attempts']) {
+    migrations[name] = await import('../server/src/database/migrations/' + name + '.ts')
+  }
+  const old = new Migrator({db: owner, migrationTableSchema: 'bingo_migrations', provider: {getMigrations: async () => migrations}})
+  const {error} = await old.migrateToLatest()
+  if (error) throw error
+
+  const game = fixtureId(1)
+  const otherGame = fixtureId(4)
+  await db.insertInto('games').values({id: otherGame, name: 'All free', started_at: sql`now()`}).execute()
+  for (const team of [fixtureId(5), fixtureId(6)]) {
+    await db.insertInto('teams').values({id: team, game_id: otherGame, display_name: team, pin_hash: await hashPin('5136')}).execute()
+    const {id} = await db.insertInto('boards').values({team_id: team}).returning('id').executeTakeFirstOrThrow()
+    await db.insertInto('board_spaces').values(Array.from({length: 16}, (_, i) => ({board_id: id, position: i + 1}))).execute()
+  }
+  const guests = fixtureId(3)
+  const crew = fixtureId(2)
+  const pin = settings('team-pins.env').PARTY_GUESTS_PIN
+  await db.insertInto('games').values({id: game, name: 'Party', started_at: sql`'2026-12-01 18:00:00.123456Z'`}).execute()
+  await db.insertInto('teams').values([
+    {id: guests, game_id: game, display_name: 'Party Guests', pin_hash: await hashPin(pin)},
+    {id: crew, game_id: game, display_name: 'Birthday Crew', is_host_team: true},
+  ]).execute()
+  await db.insertInto('challenges').values(fixtureChallenges.map(c => c.library)).execute()
+  await db.insertInto('game_challenges').values(fixtureChallenges.slice(0, 16).map(({library, gameChallengeId}) => {
+    const {id, default_required, ...words} = library
+    return {...words, id: gameChallengeId, challenge_id: id, game_id: game, is_required: default_required && id === fixtureId(201)}
+  })).execute()
+  for (const key of [2, 3]) {
+    const board = await db.insertInto('boards').values({team_id: fixtureId(key)}).returning('id').executeTakeFirstOrThrow()
+    const spaces = await drawBoardSpaces(db, game, fixtureRandom(key))
+    await db.insertInto('board_spaces').values(spaces.map(space => ({...space, board_id: board.id}))).execute()
+  }
+  const base = '/api/games/' + game
+  const reply = await app.inject({method: 'POST', url: base + '/teams/' + guests + '/join', payload: {pin}})
+  assert.equal(reply.statusCode, 200)
+  const {boardId, sessionId} = reply.json()
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
+  const plays = [7, 1, 2, 3, 16, 4, 12, 15, 7, 8]
+  for (const [index, position] of plays.entries()) {
+    const {id} = await db.selectFrom('board_spaces').select('id').where('board_id', '=', boardId)
+      .where('position', '=', position).executeTakeFirstOrThrow()
+    const attempt = fixtureId(800 + index)
+    const key = 'source/' + attempt
+    await storage.writeObject(key, bytes, 'image/png')
+    await db.insertInto('photo_upload_attempts').values({id: attempt, board_space_id: id, team_session_id: sessionId,
+      staging_object_key: 'staging/' + attempt, status: 'accepted'}).execute()
+    const version = fixtureId(900 + index)
+    // Two photos share an instant. The last is late, and position 7 has a newer version on display.
+    await db.insertInto('photo_versions').values({id: version, board_space_id: id, upload_attempt_id: attempt,
+      source_object_key: key, source_media_type: 'image/png', source_size_bytes: bytes.length, is_scoring_eligible: position !== 8,
+      accepted_at: sql`'2026-12-01 19:00:00.123456Z'::timestamptz + ${index === 1 ? 0 : index} * interval '1 microsecond'`}).execute()
+    await db.updateTable('board_spaces').set({current_photo_version_id: version}).where('id', '=', id).execute()
+  }
+  const snapshot = () => Promise.all(['boards', 'board_spaces', 'team_sessions', 'photo_upload_attempts', 'photo_versions']
+    .map(table => db.selectFrom(table).selectAll().orderBy('id').execute()))
+  const before = await snapshot()
+  run('local:migrate')
+  const history = async () => (await sql`select e.id, team_id, sequence_number, event_type, photo_version_id,
+    occurred_at = coalesce(v.accepted_at, g.started_at) as original_time
+    from scoring_events e join games g on g.id = e.game_id left join photo_versions v on v.id = e.photo_version_id
+    where e.game_id = ${game} order by sequence_number`.execute(db)).rows
+  const events = await history()
+  assert.deepEqual(events.map(e => [e.team_id, e.sequence_number, e.event_type, e.photo_version_id, e.original_time]), [
+    [crew, 1, 'game_start', null, true], [guests, 2, 'game_start', null, true],
+    ...Array.from({length: 8}, (_, i) => [guests, 3 + i, 'submission', fixtureId(900 + i), true]),
+  ])
+  run('local:setup')
+  run('local:seed')
+  assert.deepEqual(await history(), events)
+  assert.deepEqual(await snapshot(), before)
+  for (const photo of before[4]) assert.deepEqual(Buffer.from(await storage.readObject(photo.source_object_key)), bytes)
+  const awards = await db.selectFrom('scoring_events as e').innerJoin('bingo_lines as b', 'b.scoring_event_id', 'e.id')
+    .innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id').where('e.game_id', '=', game)
+    .select(['e.photo_version_id', 'b.line_key', 'm.bingo_count']).execute()
+  assert.deepEqual(awards, [{photo_version_id: fixtureId(905), line_key: 'row_1', bingo_count: 1}])
+  const readBoard = async (gameId, session) => {
+    assert.equal(session.statusCode, 200)
+    const board = await app.inject({url: '/api/games/' + gameId + '/boards/' + session.json().boardId,
+      headers: {cookie: session.headers['set-cookie'].split(';')[0]}})
+    assert.equal(board.statusCode, 200)
+    return board.json()
+  }
+  const partyBoard = await readBoard(game, reply)
+  assert.deepEqual(partyBoard.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})
+  assert.deepEqual(partyBoard.spaces[0].bingoLineKeys, ['row_1'])
+  assert.deepEqual(partyBoard.spaces[7].bingoLineKeys, [])
+  const host = await app.inject({method: 'POST', url: base + '/teams/' + crew + '/join',
+    payload: {pin: settings('team-pins.env').BIRTHDAY_CREW_PIN}})
+  assert.deepEqual((await readBoard(game, host)).score, {lineKeys: [], bingoCount: 0, bonusPoints: 0, totalPoints: 0})
+  for (const team of [fixtureId(5), fixtureId(6)]) {
+    const session = await app.inject({method: 'POST', url: '/api/games/' + otherGame + '/teams/' + team + '/join', payload: {pin: '5136'}})
+    const fullBoard = await readBoard(otherGame, session)
+    assert.deepEqual(fullBoard.score, {
+      lineKeys: ['row_1', 'row_2', 'row_3', 'row_4', 'column_1', 'column_2', 'column_3', 'column_4', 'diagonal_down', 'diagonal_up'],
+      bingoCount: 10, bonusPoints: 10, totalPoints: 20,
+    })
+    assert.deepEqual(fullBoard.spaces[6].bingoLineKeys, ['row_2', 'column_3', 'diagonal_up'])
+    const bonuses = await db.selectFrom('scoring_events as e').innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id')
+      .where('e.team_id', '=', team).select('bingo_count').orderBy('bingo_count').execute()
+    assert.deepEqual(bonuses.map(m => m.bingo_count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  }
+})

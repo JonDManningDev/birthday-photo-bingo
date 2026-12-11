@@ -6,6 +6,8 @@ import * as sessions from './migrations/003_team_sessions.js'
 import * as uploads from './migrations/004_photo_uploads.js'
 import * as workerPhotoGrants from './migrations/005_worker_photo_grants.js'
 import * as pendingAttempts from './migrations/006_pending_attempts.js'
+import * as scoringHistory from './migrations/007_scoring_history.js'
+import * as replayScores from './migrations/008_replay_scores.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
@@ -18,6 +20,8 @@ export async function migrateDatabase(db: Kysely<unknown>) {
       '004_photo_uploads': uploads,
       '005_worker_photo_grants': workerPhotoGrants,
       '006_pending_attempts': pendingAttempts,
+      '007_scoring_history': scoringHistory,
+      '008_replay_scores': replayScores,
     })},
   })
   const { results, error } = await migrator.migrateToLatest()

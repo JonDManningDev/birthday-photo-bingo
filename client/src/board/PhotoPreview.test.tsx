@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {emptyScore} from './score.fixture'
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {afterEach, expect, test, vi} from 'vitest'
 import { App } from '../App'
@@ -17,7 +18,7 @@ test('opens the accepted thumbnail in both languages and renews a failed large-i
     if (url.endsWith('/session')) return Response.json(session)
     if (url.endsWith('/photos/version/thumbnail')) return Response.json({url: '/image/small'})
     if (url.endsWith('/photos/version/large')) return Response.json({url: '/image/large-' + ++grants})
-    return Response.json({...session, phase: 'playing', spaces: [{id: 'one', position: 1,
+    return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{id: 'one', bingoLineKeys: [], position: 1,
       challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose!', es: '¡Posa!'}, artworkKey: 'balloon'},
       currentPhotoVersionId: 'version', processingStatus: 'ready', isScoringEligible: true}]})
   })

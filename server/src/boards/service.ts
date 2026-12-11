@@ -1,6 +1,7 @@
-import { jsonBuildObject, jsonObjectFrom } from 'kysely/helpers/postgres'
+import { jsonArrayFrom, jsonBuildObject, jsonObjectFrom } from 'kysely/helpers/postgres'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
+import { boardLines, boardPositions } from './geometry.js'
 
 function shuffle<T>(values: T[], random: () => number) {
   for (let end = values.length - 1; end > 0; end--) {
@@ -12,18 +13,11 @@ function shuffle<T>(values: T[], random: () => number) {
   return values
 }
 
-const positions = Array.from({ length: 16 }, (_, index) => index)
-const lines = [
-  [0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15],
-  [0, 4, 8, 12], [1, 5, 9, 13], [2, 6, 10, 14], [3, 7, 11, 15],
-  [0, 5, 10, 15], [3, 6, 9, 12],
-]
-
 function arrangeSpaces(challenges: string[], random: () => number): (string | null)[] {
   shuffle(challenges, random)
   if (challenges.length >= 16) return challenges
 
-  const candidates = shuffle([...positions], random)
+  const candidates = shuffle([...boardPositions], random)
   const free = new Set<number>()
   const freeCount = 16 - challenges.length
 
@@ -34,7 +28,7 @@ function arrangeSpaces(challenges: string[], random: () => number): (string | nu
     for (let index = start; index <= candidates.length - remaining; index++) {
       const position = candidates[index]!
       free.add(position)
-      if ((freeCount >= 13 || !lines.some(line => line.every(p => free.has(p)))) &&
+      if ((freeCount >= 13 || !boardLines.some(line => line.positions.every(p => free.has(p)))) &&
           placeFreeSpaces(index + 1)) return true
       free.delete(position)
     }
@@ -42,7 +36,7 @@ function arrangeSpaces(challenges: string[], random: () => number): (string | nu
   }
 
   placeFreeSpaces(0)
-  return positions.map(position => free.has(position) ? null : challenges.pop()!)
+  return boardPositions.map(position => free.has(position) ? null : challenges.pop()!)
 }
 
 export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.random) {
@@ -75,12 +69,9 @@ export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: ()
 }
 
 export async function readBoard(db: Kysely<DB>, boardId: string, sessionId: string) {
-  const rows = await db.selectFrom('board_spaces as s')
-    .innerJoin('boards as b', 'b.id', 's.board_id')
-    .innerJoin('teams as t', 't.id', 'b.team_id')
-    .innerJoin('games as g', 'g.id', 't.game_id')
+  const spaces = db.selectFrom('board_spaces as s')
     .leftJoin('photo_versions as v', 'v.id', 's.current_photo_version_id')
-    .select(['v.is_scoring_eligible as isScoringEligible', 'v.processing_status as processingStatus', 's.id', 's.position', 's.current_photo_version_id as currentPhotoVersionId', 'g.started_at', 'g.ended_at'])
+    .select(['v.is_scoring_eligible as isScoringEligible', 'v.processing_status as processingStatus', 's.id', 's.position', 's.current_photo_version_id as currentPhotoVersionId'])
     .select(eb => eb.selectFrom('photo_upload_attempts as a')
       .select('a.id').whereRef('a.board_space_id', '=', 's.id')
       .where('a.team_session_id', '=', sessionId).where('a.status', '=', 'pending')
@@ -94,12 +85,28 @@ export async function readBoard(db: Kysely<DB>, boardId: string, sessionId: stri
           jsonBuildObject({en: eb.ref('c.description_en'), es: eb.ref('c.description_es')}).as('description'),
         ]),
     ).as('challenge'))
-    .where('s.board_id', '=', boardId).orderBy('s.position').execute()
-  const game = rows[0]
-  if (!game) return null
+    .where('s.board_id', '=', boardId).orderBy('s.position')
+
+  // Use one snapshot for the board and both award sets. Joining the awards together multiplies points.
+  const game = await db.selectFrom('boards as b')
+    .innerJoin('teams as t', 't.id', 'b.team_id')
+    .innerJoin('games as g', 'g.id', 't.game_id')
+    .select(['g.started_at', 'g.ended_at'])
+    .select(eb => [
+      jsonArrayFrom(spaces).as('spaces'),
+      jsonArrayFrom(eb.selectFrom('scoring_events as e').innerJoin('bingo_lines as l', 'l.scoring_event_id', 'e.id')
+        .whereRef('e.game_id', '=', 'g.id').whereRef('e.team_id', '=', 't.id').select('l.line_key')).as('lines'),
+      eb.selectFrom('scoring_events as e').innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id')
+        .whereRef('e.game_id', '=', 'g.id').whereRef('e.team_id', '=', 't.id')
+        .select(eb => eb.fn.countAll().as('count')).as('bonuses'),
+    ])
+    .where('b.id', '=', boardId).executeTakeFirst()
+  if (!game?.spaces.length) return null
   const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
-  return {boardId, phase, spaces: rows.map(row => ({
-    id: row.id, pendingAttemptId: row.pendingAttemptId, position: row.position, challenge: row.challenge, currentPhotoVersionId: row.currentPhotoVersionId,
-    isScoringEligible: row.isScoringEligible, processingStatus: row.processingStatus,
+  const lines = boardLines.filter(line => game.lines.some(award => award.line_key === line.key))
+  const bonusPoints = Number(game.bonuses)
+  const score = {lineKeys: lines.map(line => line.key), bingoCount: lines.length, bonusPoints, totalPoints: lines.length + bonusPoints}
+  return {boardId, phase, score, spaces: game.spaces.map(space => ({
+    ...space, bingoLineKeys: lines.filter(line => line.positions.includes(space.position)).map(line => line.key),
   }))}
 }
