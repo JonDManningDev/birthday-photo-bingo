@@ -246,7 +246,7 @@ The host used the front camera, rear camera and photo library, and exercised bot
 
 The host confirmed that the team session returned in both Safari tests. First, the host closed the tab and opened the party link again. Then the host closed both the tab and Safari before reopening the link.
 
-For a second run, the local gateway limited uploads to 256 KB/s. On **Gift hunt**, Safari showed acceptance at 13.37 s and both images ready at 16.56 s after tapping Upload. The board refresh interval contributes to the observed Ready time. The 3.49 s navigation sample included accidentally reopening Gift hunt before opening another challenge. Exclude it from the one-second comparison and collect a clean sample.
+For a second run, the local gateway limited uploads to 256 KB/s. On **Gift hunt**, Safari showed acceptance at 13.37 s and both images ready at 16.56 s after tapping Upload. The board refresh interval contributes to the observed Ready time. We excluded the 3.49 s navigation sample from the one-second comparison because the host accidentally reopened Gift hunt before opening another challenge.
 
 For **Big smiles**, the host locked the iPhone during the upload. The thumbnail was visible on unlock and the board showed the space as complete. The test confirmed a successful return without manual retry. Whether the underlying transfer paused or continued while locked is unknown.
 
@@ -256,6 +256,16 @@ For **Big smiles**, the host locked the iPhone during the upload. The thumbnail 
 | Big smiles | JPEG | 1,424,188 | 6.141 s |
 
 Each space had one attempt and one accepted version. Garage confirmed the source, thumbnail and large image existed for each. The gateway returned to normal speed after the tests.
+
+At normal speed, **New friends** received a 2,053,917-byte JPEG. PostgreSQL recorded 1.125 s from attempt creation to acceptance, with both rendition keys present and processing marked ready. The iPhone timer measured these intervals from the final Upload tap.
+
+| Observation in Safari | Elapsed |
+| --- | ---: |
+| Original space marked complete | 1.22 s |
+| Another challenge opened with a visible Upload action | 1.88 s |
+| Board first showed the display images were ready | 4.35 s |
+
+The single valid navigation sample exceeded the provisional one-second target by 0.88 s. This interval includes the guest's taps through the board. It cannot establish whether acceptance delayed navigation. The Ready observation includes the board's three-second refresh cycle. The 95% target will be evaluated over repeated 20-team bursts in the [hosted rehearsal](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13).
 
 ### Desktop submission rehearsal, December 10, 2026
 
