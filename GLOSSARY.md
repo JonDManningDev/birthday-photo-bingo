@@ -31,3 +31,7 @@ Guests meet through a shared photo game and take home a collection of their part
 **Bingo**: A complete row, column or full diagonal on a **board**.
 
 **Milestone bonus**: One additional point for being first to reach a particular **bingo** count, from one through ten. Each **team** tied for first at Start earns the full bonus.
+
+**Walk-in start**: The moment a new **team** receives its first **board** during play. Its starting **bingos** earn line points and any **milestone bonuses** still available at that moment.
+
+**Scoring event**: A **team**’s initial evaluation at Start, a **walk-in start**, or the first eligible **submission** for a space. One event can earn zero or more **bingos** and **milestone bonuses**.
