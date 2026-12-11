@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Birthday Photo Bingo · Wi-Fi check</title>
+<main>
+<h1>Wi-Fi upload check</h1>
+<p>Send the 33-byte rehearsal file to private storage and compare the saved bytes.</p>
+<button id="run" type="button">Run upload check</button>
+<p id="status" role="status"></p>
+</main>
+<script type="module">
+const button = document.querySelector('#run')
+const status = document.querySelector('#status')
+async function checked(url, options) {
+  const response = await fetch(url, options)
+  if (!response.ok) throw new Error('HTTP ' + response.status)
+  return response
+}
+button.addEventListener('click', async () => {
+  button.disabled = true
+  try {
+    status.textContent = 'Getting a signed upload…'
+    const { id, url } = await (await checked('/phone-check/begin', { method: 'POST' })).json()
+    const file = new File(['Birthday Photo Bingo Wi-Fi check\n'], 'bingo-check.txt', { type: 'application/octet-stream' })
+    status.textContent = 'Uploading…'
+    await checked(url, { method: 'PUT', body: file, credentials: 'omit' })
+    status.textContent = 'Checking the saved bytes and anonymous access…'
+    const result = await (await checked('/phone-check/verify/' + id, { method: 'POST' })).json()
+    if (!result.matched || result.unsignedStatus !== 403) throw new Error('Verification failed')
+    status.textContent = 'Passed. ' + result.bytes + ' bytes matched. Unsigned read returned 403.'
+  } catch (error) {
+    status.textContent = 'Check failed. ' + error.message + '. You can run it again.'
+  } finally {
+    button.disabled = false
+  }
+})
+</script>
+</html>

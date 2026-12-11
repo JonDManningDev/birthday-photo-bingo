@@ -95,6 +95,9 @@ switch (process.argv[2]) {
   case 'up':
     start()
     break
+  case 'phone-cors':
+    await (await import('./phone-cors.mjs')).configurePhoneCors(garage)
+    break
   case 'storage':
     provisionStorage()
     break
@@ -106,5 +109,5 @@ switch (process.argv[2]) {
     compose(['down'], { stdio: 'inherit' })
     break
   default:
-    throw new Error('Expected up, storage, down or destroy-volumes.')
+    throw new Error('Expected up, storage, phone-cors, down or destroy-volumes.')
 }

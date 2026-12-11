@@ -140,6 +140,51 @@ If a fixture team is playing in another started game, issuance and repair both d
 
 On December 10, 2026, the Windows database check migrated empty PostgreSQL 18.3 twice, verified the generated types, and seeded and reseeded the game with the application credentials. Direct comparison of all eleven application tables confirmed stable rows and IDs. After editing game wording, deleting a chapter assignment and removing an exclusion, reseeding restored a missing library record and preserved the changes. The board migration preserved a game and team created on the preceding schema. The board checks verify both fixture assignments, concurrent and repeated issuance, rollback and retry after a failed space insert, and draws from two games sharing library originals. They exercise every Free-space count from 0 through 16, including zero starting bingos with 12 and unavoidable starting bingos with 13. The test creates and removes its own Compose project.
 
+## Rehearse over home Wi-Fi from iPhone Safari
+
+Use a trusted home network with the PC and phone on the same LAN. The gateway serves the built client and forwards `/api` to the normal Fastify process. A second HTTPS port forwards signed requests to Garage's S3 service with the original Host, port, path and query. PostgreSQL, Fastify and Garage's native ports stay on loopback. The Garage admin API stays inside its container.
+
+### Start the Windows rehearsal
+
+Install Git for Windows with its bundled OpenSSL 3, Node and Docker Desktop. In PowerShell at the repository root, use `ipconfig` to find the Wi-Fi or Ethernet IPv4 address on the network shared by the iPhone. Substitute that address for the example below. An adapter with a home gateway usually identifies the right LAN. Use the same checkout and named rehearsal project on subsequent runs.
+
+```powershell
+npm.cmd ci
+$env:BINGO_LOCAL_PROJECT = 'birthday-photo-bingo-test-iphone26'
+$env:BINGO_PHONE_HOST = '192.168.1.20'
+npm.cmd run local:setup
+npm.cmd run local:phone
+```
+
+The named project gets separate volumes, credentials and Docker-assigned loopback ports. Setup preserves the game on repeated runs. The phone command builds the client, applies the exact app origin to bucket CORS, signs against the LAN storage origin and starts all three public listeners on the selected interface. Its runtime storage reader uses the internal loopback endpoint. A temporary bucket-owner credential applies CORS and is deleted afterward. The application key keeps its ordinary bucket permissions.
+
+| Address for the example host | Purpose |
+| --- | --- |
+| `http://192.168.1.20:24442/bingo-root.cer` | Download the public root certificate. This listener serves only that file. |
+| `https://192.168.1.20:24443/` | Open the app. `/api/health` on this origin returns `{"status":"ok"}`. |
+| `https://192.168.1.20:24443/phone-check/` | Run the browser upload probe. |
+| `https://192.168.1.20:24444` | Exact signing origin for the browser PUT. The app supplies the complete short-lived URL. |
+
+The terminal prints the active addresses and root certificate fingerprint. If a port is occupied, set `BINGO_PHONE_CERT_PORT`, `BINGO_PHONE_APP_PORT`, `BINGO_PHONE_STORAGE_PORT` or the loopback API's `PORT` before starting. Set `BINGO_OPENSSL` to an OpenSSL 3 executable if Git is installed in a nonstandard location.
+
+### Trust and run the check on the iPhone
+
+1. Open the printed **public root certificate** HTTP address in Safari and allow the profile download. In Settings open **Profile Downloaded**, or **General → VPN & Device Management**, and select the downloaded Birthday Photo Bingo Home certificate. Inspect its details and compare the SHA-256 fingerprint with the Windows terminal before installing.
+2. In **Settings → General → About → Certificate Trust Settings**, enable full trust for that Birthday Photo Bingo Home root. [Apple's certificate trust instructions](https://support.apple.com/en-us/102390)
+3. Open the printed HTTPS phone probe in Safari. Tap **Run upload check**. Safari constructs a known 33-byte file and uses the signed URL directly. The cross-origin PUT with `application/octet-stream` requires a browser OPTIONS preflight. Each tap uploads to a fresh object under `checks/phone/` in the bucket.
+4. Record the iPhone model, iOS version, Wi-Fi network description and displayed result. Success reads **Passed. 33 bytes matched. Unsigned read returned 403.** The server compared the full stored object through its authenticated reader and tried an anonymous GET of the same existing object. A failed check can be repeated immediately.
+5. Open the app on the same HTTPS app origin. Keep the gateway running for the guest journey. Press Ctrl+C in its terminal to stop. Run `npm.cmd run local:down` with the same project setting when finished. Its named volumes retain the game and files.
+
+If the phone cannot download the certificate or load the app, confirm the PC's current LAN address, the listener ports, and that the phone is on the shared home LAN with client isolation disabled. Windows Firewall must allow inbound TCP to the three printed ports from that LAN. If an inbound rule is needed, scope it to those ports, the Node executable, the selected LAN interface and local subnet. The API and database ports do not need inbound rules. A certificate warning on either HTTPS origin calls for checking full trust, the host IP and the certificate dates.
+
+Only the public root certificate belongs on the iPhone. The phone command creates a host-specific certificate valid for 90 days, discards the root signing key, and keeps the leaf private key under the project's ignored `.local/` directory. For a different IP, restart with the new value and trust the newly printed root. To renew an expired certificate, stop the gateway, move the matching `phone-tls-<IP>` directory to a private backup location, restart and install the new root. Remove old profiles from the iPhone in **General → VPN & Device Management** when rehearsal is over.
+
+### Verify the phone gateway on Windows
+
+Run `npm.cmd run test:local:phone` with Docker running. The disposable checks cover exact-origin bucket CORS, HTTPS with certificate and IP verification, the app and health route, a signed cross-origin preflight and PUT through the storage proxy, authenticated byte comparison and denial of the unsigned read. They provision their own projects. The normal `npm.cmd run verify` and compiled API health check above remain Docker-independent.
+
+On December 10, 2026, the disposable tests passed on Windows using real Garage. A desktop Chromium run on the LAN IP exercised the button and reported **33 bytes matched** and **403**. That run allowed the local test certificate in an isolated browser context. Node separately validated the TLS chain and IP address against the exported root. Physical Safari requires its own result.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
@@ -158,7 +203,7 @@ Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify che
 
 ## Planned device and hosted testing
 
-The next stage adds the guest submission path, phone connectivity and media processing. The development PC has BlueStacks available for Android browser checks.
+The guest submission path and media processing use the phone gateway above. The development PC has BlueStacks available for Android browser checks.
 
 Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use Android Chrome in BlueStacks on the same home network for a separate browser check. Record device, browser and network with results. Reserve the cellular run for the hosted rehearsal.
 
@@ -169,7 +214,7 @@ Use two physical iPhones in Safari on home Wi-Fi for local device tests. Use And
 | Game database and jobs | Use the local PostgreSQL database for Graphile Worker. Match its major version to the intended Render database. | Restart the stack and find the same team, pending attempt and queued work. |
 | Private files | Use the provisioned Garage bucket and signing code for phone uploads. Configure the internal endpoint and browser-facing signing endpoint for that network. | A phone completes a signed upload. The API reads the same object. An anonymous request for the private file is denied. |
 | API and media | Run Fastify and the worker from the Linux image intended for Render. Include Sharp/libvips with HEIC decoding, FFmpeg and ffprobe in that image. For contention tests, limit the combined service to 1 CPU and 2 GB RAM. | Decode an actual HEIC source to an upright large JPEG and thumbnail. Confirm the bytes received from the picker because a phone can supply JPEG. |
-| Phone access | Serve the client and API over trusted local HTTPS. Give storage an HTTPS address reachable from the phones and BlueStacks. Sign that exact host and port, preserve them through the proxy, and configure bucket CORS for the app origin. Keep local credentials and certificate private keys out of Git. | Open the board and upload directly from Safari. Check the browser preflight and signed request from the device, as well as the API response. |
+| Phone access | Use the [home Wi-Fi setup](#rehearse-over-home-wi-fi-from-iphone-safari) for the client, API and browser-facing signing origin. | Open the board and upload directly from Safari. Check the browser preflight and signed request from the device, as well as the API response. |
 | Google Photos | Use simulated upstream responses for repeatable export failures. Separately, run the real host authorization flow from a desktop browser with a registered localhost callback, a test album and a few sample images. | Verify partial failures, retry progress and the destination album. This account test can run before deploying the app. |
 
 Phone access to Garage requires a trusted, LAN-reachable HTTPS endpoint. Cloudflare's experimental local S3 endpoint restricts request hosts and browser origins to loopback. A real R2 smoke test will check production signing, bucket privacy, CORS and multipart behavior. [Garage quick start](https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md) · [R2 local development](https://developers.cloudflare.com/r2/local-development/) · [Mobile photo research](../research/mobile-uploads.md) · [Google Photos research](../research/google-photos.md)
