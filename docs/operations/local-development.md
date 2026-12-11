@@ -234,7 +234,9 @@ Press Ctrl+C to end the watch. For a single read after the run, omit `\watch 0.2
 
 ### Physical iPhone submissions, December 11, 2026
 
-On the home Wi-Fi rehearsal of build `35f4201`, the host reported successful submissions to multiple spaces, visible board updates on upload and photo availability, and both thumbnail and large photo views. PostgreSQL confirmed three current Party Guests photos. Each reached `ready` with both rendition keys present.
+The host tested build `35f4201` in Safari on an iPhone 14 running iOS 27.2.1 over home Wi-Fi. The phone's upload check matched all 33 bytes and returned HTTP 403 for the unsigned read of the same object.
+
+The host used the front camera, rear camera and photo library, and exercised both English and Spanish. The board updated on upload and again when the photos became available. Both the thumbnail and large photo were visible. PostgreSQL confirmed three current Party Guests photos. Each reached `ready` with both rendition keys present.
 
 | Challenge | Received format | Source bytes | Attempt created to accepted, server clock |
 | --- | --- | ---: | ---: |
@@ -242,7 +244,7 @@ On the home Wi-Fi rehearsal of build `35f4201`, the host reported successful sub
 | Wish star | JPEG | 2,708,222 | 0.352 s |
 | Mirror pose | JPEG | 3,355,394 | 0.457 s |
 
-The uploads finished too quickly for manual timing. Tap-to-next-challenge and tap-to-preview timings remain unmeasured on the handset. The iPhone model, iOS version, exact probe result, picker and language used, and observations after suspension and reopening remain to be recorded.
+The uploads finished too quickly for manual timing. The remaining handset checks are to time the next usable challenge, acceptance and image readiness from the Upload tap, switch apps or lock the phone during a transfer, and verify that reopening Safari restores the team, language, board and photos.
 
 ### Desktop submission rehearsal, December 10, 2026
 
@@ -265,7 +267,7 @@ The independent `npm.cmd run verify` gate passed type checking, lint, two Compos
 
 Run `npm.cmd run test:local:phone` with Docker running. The disposable checks cover exact-origin bucket CORS, HTTPS with certificate and IP verification, the app and health route, a signed cross-origin preflight and PUT through the storage proxy, authenticated byte comparison and denial of the unsigned read. They provision their own projects. The normal `npm.cmd run verify` and compiled API health check above remain Docker-independent.
 
-On December 10, 2026, the disposable tests passed on Windows using real Garage. A desktop Chromium run on the LAN IP exercised the button and reported **33 bytes matched** and **403**. That run allowed the local test certificate in an isolated browser context. Node separately validated the TLS chain and IP address against the exported root. Physical Safari requires its own result.
+On December 10, 2026, the disposable tests passed on Windows using real Garage. A desktop Chromium run on the LAN IP exercised the button and reported **33 bytes matched** and **403**. That run allowed the local test certificate in an isolated browser context. Node separately validated the TLS chain and IP address against the exported root. The [physical iPhone rehearsal](#physical-iphone-submissions-december-11-2026) confirmed the same upload check in Safari.
 
 ### Join a team from a local browser
 
