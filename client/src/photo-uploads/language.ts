@@ -1,8 +1,16 @@
 export const uploadCopy = {
   en: {upload: 'Upload', title: 'Upload a photo', camera: 'Take a photo', library: 'Choose from library',
     back: 'Go back', uploading: 'Uploading', processing: 'Complete · Processing', after_end: 'Photo added after game end',
-    failed: 'Upload failed. Choose your photo and try again.', occupied: 'A teammate has added a photo.'},
+    retry: 'Retry upload', choose: 'Select or retake photo',
+    failed: 'The transfer was interrupted. Check your connection and retry.',
+    invalid: 'This image could not be opened. Select or take another photo.',
+    too_large: 'This photo is too large. Select a smaller photo.',
+    reselect: 'Select or retake your photo to finish uploading.', occupied: 'A teammate has added a photo.'},
   es: {upload: 'Subir', title: 'Subir una foto', camera: 'Tomar una foto', library: 'Elegir de la galería',
     back: 'Volver', uploading: 'Subiendo', processing: 'Completa · Procesando', after_end: 'Foto agregada después de terminar el juego',
-    failed: 'No se pudo subir la foto. Elígela y vuelve a intentarlo.', occupied: 'Tu equipo ya agregó una foto.'},
+    retry: 'Reintentar subida', choose: 'Elegir o tomar otra foto',
+    failed: 'Se interrumpió la transferencia. Comprueba tu conexión y vuelve a intentarlo.',
+    invalid: 'No se pudo abrir la imagen. Elige o toma otra foto.',
+    too_large: 'La foto es demasiado grande. Elige una foto más pequeña.',
+    reselect: 'Elige o toma la foto de nuevo para terminar de subirla.', occupied: 'Tu equipo ya agregó una foto.'},
 }

@@ -37,13 +37,27 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string
 
 type Session = {boardId: string, sessionId: string}
 
-export async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: Session) {
+async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: Session) {
   const version = await db.selectFrom('photo_versions as v')
     .innerJoin('photo_upload_attempts as a', 'a.id', 'v.upload_attempt_id')
     .where('a.team_session_id', '=', session.sessionId).where('a.id', '=', attemptId)
     .select(['v.id as photoVersionId', 'v.board_space_id as boardSpaceId', 'v.upload_attempt_id as attemptId',
       'v.accepted_at as acceptedAt', 'v.is_scoring_eligible as isScoringEligible']).executeTakeFirst()
   return version && {state: 'accepted' as const, ...version, acceptedAt: version.acceptedAt.toISOString()}
+}
+
+export async function readPhotoUpload(db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,
+  session: Session, attemptId: string) {
+  const attempt = await db.selectFrom('photo_upload_attempts as a').innerJoin('board_spaces as s', 's.id', 'a.board_space_id')
+    .select(['a.staging_object_key', 's.current_photo_version_id'])
+    .where('a.id', '=', attemptId).where('a.team_session_id', '=', session.sessionId)
+    .where('s.board_id', '=', session.boardId).executeTakeFirst()
+  if (!attempt) return null
+  if (attempt.current_photo_version_id) {
+    return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: attempt.current_photo_version_id} as const
+  }
+  const staged = await storage.hasObject(attempt.staging_object_key)
+  return {state: staged ? 'staged' : 'upload_required', attemptId} as const
 }
 
 export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,

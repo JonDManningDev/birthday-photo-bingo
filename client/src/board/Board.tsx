@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { GameShell, type LanguageControls } from '../GameShell'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
@@ -23,14 +23,22 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
   const [route, setRoute] = useState(currentRoute)
-  const {uploads, submit} = usePhotoUploads(gameId, session, restoreSession)
+  const [reading, setReading] = useState(false)
+  const [visible, setVisible] = useState(document.visibilityState === 'visible')
+  const refreshBoard = useCallback(() => {
+    if (document.visibilityState === 'visible') setReload(value => value + 1)
+  }, [])
+  const {uploads, submit, recoverBoard} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
+  const cachedBoard = useRef<TeamBoard | undefined>(undefined)
+  const lastSession = useRef<SessionContext | undefined>(undefined)
   const lastTile = useRef<string | null>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const words = boardCopy[language]
   const selected = board?.spaces.find(space => space.id === route.spaceId)
   const upload = selected && photoStatus(selected, uploads[selected.id])
   const eligible = selected?.challenge && !selected.currentPhotoVersionId && board?.phase !== 'before_start'
-  const canPick = eligible && (!upload || upload === 'failed')
+  const needsFile = upload === 'reselect' || upload === 'invalid' || upload === 'too_large' || upload === 'failed'
+  const canPick = eligible && (!upload || needsFile)
   const showPicker = route.picker && canPick
   const uploadWords = uploadCopy[language]
   const complete = board?.spaces.filter(space => isComplete(space, uploads[space.id])).length ?? 0
@@ -38,13 +46,19 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   useEffect(() => {
     const controller = new AbortController()
     async function refresh() {
+      setReading(true)
       try {
         const result = await readBoard(gameId, session, controller.signal, etag.current)
         if (controller.signal.aborted) return
         setFailed(false)
         if (result) {
+          cachedBoard.current = result.board
           etag.current = result.etag
           setBoard(result.board)
+        }
+        if (cachedBoard.current && document.visibilityState === 'visible') {
+          recoverBoard(cachedBoard.current, lastSession.current !== session)
+          lastSession.current = session
         }
       } catch (error) {
         if (controller.signal.aborted) return
@@ -53,11 +67,27 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         } else {
           setFailed(true)
         }
+      } finally {
+        if (!controller.signal.aborted) setReading(false)
       }
     }
     void refresh()
     return () => controller.abort()
-  }, [gameId, session, restoreSession, reload])
+  }, [gameId, session, restoreSession, reload, recoverBoard])
+
+  const pendingPreview = board?.spaces.some(space => space.processingStatus === 'pending' ||
+    (!space.currentPhotoVersionId && ['processing', 'after_end', 'occupied'].includes(uploads[space.id] ?? '')))
+  useEffect(() => {
+    if (!visible || !pendingPreview || reading) return
+    const timer = window.setTimeout(refreshBoard, 3000)
+    return () => window.clearTimeout(timer)
+  }, [visible, pendingPreview, reading, refreshBoard])
+
+  useEffect(() => {
+    const onVisibility = () => setVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
 
   useEffect(() => {
     const followHistory = () => setRoute(currentRoute())
@@ -126,8 +156,9 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       </div>
       <h2 id="challenge-title" className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <p>{selected.challenge?.description[language] ?? words.freeDescription}</p>
-      {upload && <p role={upload === 'failed' ? 'alert' : 'status'}>{uploadWords[upload]}</p>}
-      {canPick && <button onClick={openPicker}>{uploadWords.upload}</button>}
+      {upload && <p role={needsFile ? 'alert' : 'status'}>{uploadWords[upload]}</p>}
+      {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
+      {canPick && <button onClick={openPicker}>{needsFile ? uploadWords.choose : uploadWords.upload}</button>}
       <button onClick={closeDetail}>{words.back}</button>
     </section>}
   </GameShell>

@@ -5,13 +5,24 @@ import type { createObjectStorage } from '../storage/object-storage.js'
 import { teamSessionToken } from '../team-access/cookie.js'
 import { errorSchema } from '../team-access/json-schema.js'
 import { readTeamSession } from '../team-access/service.js'
-import { acceptResponse, attemptParams, beginBody, beginResponse } from './json-schema.js'
+import { acceptResponse, attemptParams, beginBody, beginResponse, statusResponse } from './json-schema.js'
 import type { PhotoLimits } from './verify-photo.js'
-import { acceptPhotoUpload, beginPhotoUpload } from './service.js'
+import { acceptPhotoUpload, beginPhotoUpload, readPhotoUpload } from './service.js'
 
 export async function registerPhotoUploads(app: FastifyInstance, { db, storage, limits }: {
   limits: PhotoLimits, db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,
 }) {
+  app.get<{Params: {gameId: string, attemptId: string}}>('/api/games/:gameId/photo-upload-attempts/:attemptId', {
+    schema: {params: attemptParams, response: {200: statusResponse, 401: errorSchema, 404: errorSchema}},
+  }, async (request, reply) => {
+    const token = teamSessionToken(request.headers.cookie)
+    const session = await readTeamSession(db, request.params.gameId, token)
+    if (!session) return reply.code(401).send({code: token ? 'session_expired' : 'session_required', requestId: request.id})
+    const attempt = await readPhotoUpload(db, storage, session, request.params.attemptId.toLowerCase())
+    if (!attempt) return reply.code(404).send({code: 'attempt_not_found', requestId: request.id})
+    return attempt
+  })
+
   app.put<{Params: {gameId: string, attemptId: string}, Body: {boardSpaceId: string}}>(
     '/api/games/:gameId/photo-upload-attempts/:attemptId', {
       schema: {params: attemptParams, body: beginBody, response: {

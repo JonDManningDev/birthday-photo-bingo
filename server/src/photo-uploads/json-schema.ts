@@ -15,6 +15,10 @@ const accepted = {
 const occupied = {type: 'object', required: ['state', 'photoVersionId'],
   properties: {state: {const: 'occupied'}, photoVersionId: uuid}} as const
 export const acceptResponse = {anyOf: [accepted, occupied]} as const
+export const statusResponse = {
+  anyOf: [accepted, occupied, {type: 'object', required: ['state', 'attemptId'],
+    properties: {state: {enum: ['upload_required', 'staged']}, attemptId: uuid}}],
+} as const
 export const beginResponse = {
   anyOf: [
     {type: 'object', required: ['state', 'attemptId', 'uploadUrl'],

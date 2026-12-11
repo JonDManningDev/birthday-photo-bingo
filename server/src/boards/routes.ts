@@ -16,7 +16,7 @@ export async function registerBoards(app: FastifyInstance, { db }: { db: Kysely<
     const session = await readTeamSession(db, request.params.gameId, token)
     if (!session) return reply.code(401).send({code: token ? 'session_expired' : 'session_required', requestId: request.id})
     if (session.boardId !== request.params.boardId.toLowerCase()) return reply.code(403).send({code: 'board_forbidden', requestId: request.id})
-    const board = await readBoard(db, session.boardId)
+    const board = await readBoard(db, session.boardId, session.sessionId)
     if (!board) return reply.code(404).send({code: 'board_unavailable', requestId: request.id})
     const result = {...board, sessionId: session.sessionId}
     const etag = '"' + createHash('sha256').update(JSON.stringify(result)).digest('base64url') + '"'

@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 export class PhotoTooLarge extends Error {}
@@ -28,6 +28,15 @@ export function createObjectStorage(settings: Record<string, string | undefined>
   return {
     signUpload(key: string) {
       return getSignedUrl(signer, new PutObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 300 })
+    },
+    async hasObject(key: string) {
+      try {
+        await reader.send(new HeadObjectCommand({Bucket: bucket, Key: key}))
+        return true
+      } catch (error) {
+        if (error instanceof Error && error.name === 'NotFound') return false
+        throw error
+      }
     },
     async readObject(key: string, maxBytes?: number): Promise<Uint8Array> {
       const object = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
