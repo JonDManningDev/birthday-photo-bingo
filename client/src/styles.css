@@ -20,7 +20,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1, h2 { font-family: var(--font-heading); font-weight: normal; }
-button {
+button, :where(a[href]) {
   min-height: 44px; padding: .55em .8em; border: 2px solid #514933; border-bottom-width: 4px;
   background: var(--button); color: var(--ink); font: inherit; cursor: pointer;
 }
@@ -29,5 +29,7 @@ button:disabled { opacity: .65; cursor: default; }
 [role='alert'] { line-height: 1.5; color: #7b301a; }
 
 .accented-label { font-family: var(--font-body); }
-button { box-shadow: inset 2px 2px #fff5da80, inset -2px -2px #67563255; }
+button, :where(a[href]) { box-shadow: inset 2px 2px #fff5da80, inset -2px -2px #67563255; }
 body { background: repeating-linear-gradient(45deg, #143f35 0 14px, #18463a 14px 28px); }
+
+:where(a[href]) { display: inline-grid; place-items: center; text-decoration: none; text-align: center; }

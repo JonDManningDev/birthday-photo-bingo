@@ -1,8 +1,9 @@
+import {readStoredValue, storeValue} from '../storage'
 import { Board } from '../board/Board'
 import { GameShell, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
-import { copy, savedPreference, savePreference, type Language } from './language'
+import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
 
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
@@ -28,7 +29,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
         try {
           const session = await readSession(gameId, signal)
           if (!signal.aborted) {
-            savePreference(joinedKey, 'yes')
+            storeValue(joinedKey, 'yes')
             setView({ kind: 'joined', session })
             setSelected(undefined)
           }
@@ -37,7 +38,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           if (!(error instanceof TeamAccessError) || !['session_expired', 'session_required'].includes(error.message)) throw error
           if (signal.aborted) return
           setView({kind: 'loading'})
-          expired = error.message === 'session_expired' || savedPreference(joinedKey) === 'yes'
+          expired = error.message === 'session_expired' || readStoredValue(joinedKey) === 'yes'
         }
         const { teams } = await listTeams(gameId, signal)
         if (!signal.aborted) setView({ kind: 'picker', teams, expired })
@@ -78,7 +79,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
     if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
       joined={session => {
-        savePreference(joinedKey, 'yes')
+        storeValue(joinedKey, 'yes')
         setSelected(undefined)
         setView({ kind: 'joined', session })
       }} />

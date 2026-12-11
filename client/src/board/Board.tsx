@@ -9,12 +9,8 @@ import { ChallengeArt } from './ChallengeArt'
 import { PhotoPicker } from '../photo-uploads/PhotoPicker'
 import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
 import { uploadCopy } from '../photo-uploads/language'
+import {BoardRouteLink, detailHref, useBoardNavigation} from './navigation'
 import styles from './Board.module.css'
-
-function currentRoute() {
-  const hash = new URLSearchParams(window.location.hash.slice(1))
-  return {spaceId: hash.get('space'), picker: hash.get('view') === 'upload'}
-}
 
 export function Board({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
   gameId: string, session: SessionContext, restoreSession: () => void,
@@ -23,7 +19,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const [route, setRoute] = useState(currentRoute)
+  const {route, boardHref, open, returnToBoard, returnToDetail} = useBoardNavigation()
   const [reading, setReading] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState === 'visible')
   const refreshBoard = useCallback(() => {
@@ -90,12 +86,6 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
-  useEffect(() => {
-    const followHistory = () => setRoute(currentRoute())
-    window.addEventListener('hashchange', followHistory)
-    return () => window.removeEventListener('hashchange', followHistory)
-  }, [])
-
   const selectedId = selected?.id
   useLayoutEffect(() => {
     if (selectedId) {
@@ -107,30 +97,9 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     }
   }, [selectedId, showPicker])
 
-  function openSpace(space: BoardSpace) {
-    window.history.pushState({fromBoard: true}, '', '#space=' + encodeURIComponent(space.id))
-    setRoute(currentRoute())
-  }
-  function closeDetail() {
-    if (window.history.state?.fromDetail || route.picker) window.history.pushState(null, '', window.location.pathname + window.location.search)
-    else if (window.history.state?.fromBoard) window.history.back()
-    else window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    setRoute({spaceId: null, picker: false})
-  }
-  function openPicker() {
-    window.history.pushState({fromDetail: true}, '', '#space=' + encodeURIComponent(selected!.id) + '&view=upload')
-    setRoute(currentRoute())
-  }
-  function closePicker() {
-    if (window.history.state?.fromDetail) window.history.back()
-    else window.history.replaceState(null, '', '#space=' + encodeURIComponent(selected!.id))
-    setRoute({spaceId: selected!.id, picker: false})
-  }
-
   const title = selected?.challenge?.title[language] ?? words.free
   return <GameShell language={language} changeLanguage={changeLanguage} title={showPicker ? uploadWords.title : selected ? words.detail : words.board}
-    footer={<><button className={styles.boardLink} aria-current={selected ? undefined : 'page'} onClick={closeDetail}
-      disabled={!selected}>{words.boardLink}</button><span>{session.team.displayName}</span></>}>
+    footer={<><BoardRouteLink href={boardHref} className={styles.boardLink} aria-current={selected ? undefined : 'page'} navigate={returnToBoard}>{words.boardLink}</BoardRouteLink><span>{session.team.displayName}</span></>}>
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {board && <section className={styles.board} hidden={!!selected} aria-label={words.board}>
@@ -139,21 +108,20 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
       <div className={styles.grid}>{board.spaces.map(space =>
-        <BoardTile key={space.id} space={space} language={language} upload={photoStatus(space, uploads[space.id])} open={() => openSpace(space)} />,
+        <BoardTile key={space.id} space={space} language={language} upload={photoStatus(space, uploads[space.id])} open={open} />,
       )}</div>
     </section>}
     {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
-      back={closePicker} submit={file => {
-        window.history.replaceState(window.history.state, '', '#space=' + encodeURIComponent(selected.id))
-        setRoute(currentRoute())
+      detailHref={detailHref(selected.id)} back={returnToDetail} submit={file => {
+        returnToDetail()
         void submit(selected.id, file)
       }} />}
     {selected && !showPicker && <section className={styles.detail} aria-labelledby="challenge-title" onKeyDown={event => {
-      if (event.key === 'Escape') closeDetail()
+      if (event.key === 'Escape') returnToBoard()
     }}>
       <div className={styles.detailTop}>
         <span className={styles.status}>{isComplete(selected, upload) ? '✓ ' + words.complete : words.incomplete}</span>
-        <button ref={closeButton} aria-label={words.close} onClick={closeDetail}>×</button>
+        <button ref={closeButton} aria-label={words.close} onClick={returnToBoard}>×</button>
       </div>
       <h2 id="challenge-title" className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <p>{selected.challenge?.description[language] ?? words.freeDescription}</p>
@@ -162,8 +130,8 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
         title={title} language={language} restoreSession={restoreSession} />}
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
-      {canPick && <button onClick={openPicker}>{needsFile ? uploadWords.choose : uploadWords.upload}</button>}
-      <button onClick={closeDetail}>{words.back}</button>
+      {canPick && <BoardRouteLink href={detailHref(selected.id) + '&view=upload'} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</BoardRouteLink>}
+      <BoardRouteLink href={boardHref} navigate={returnToBoard}>{words.back}</BoardRouteLink>
     </section>}
   </GameShell>
 }
@@ -180,17 +148,17 @@ function isComplete(space: BoardSpace, upload?: UploadState) {
 }
 
 function BoardTile({space, language, open, upload}: {
-  space: BoardSpace, language: Language, open: () => void, upload: UploadState | undefined,
+  space: BoardSpace, language: Language, open: (href: string) => void, upload: UploadState | undefined,
 }) {
   const completed = isComplete(space, upload)
   const words = boardCopy[language]
   const title = space.challenge?.title[language] ?? words.free
-  return <button id={'tile-' + space.id} className={styles.tile} data-complete={completed}
-    aria-label={title + ', ' + (upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete)} onClick={open}>
+  return <BoardRouteLink href={detailHref(space.id)} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
+    aria-label={title + ', ' + (upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete)} navigate={open}>
     <ChallengeArt artworkKey={space.challenge?.artworkKey ?? 'star'} className={styles.art} />
     <span>{title}</span>
     {upload && <small>{uploadCopy[language][upload]}</small>}
     {completed && !upload && <small>{words.complete}</small>}
     {completed && <span className={styles.mark} aria-hidden="true">✓</span>}
-  </button>
+  </BoardRouteLink>
 }

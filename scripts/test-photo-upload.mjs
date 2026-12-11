@@ -65,7 +65,9 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
   assert.deepEqual((await status()).json(), {state: 'staged', attemptId})
   assert.deepEqual(Buffer.from(await storage.readObject(key)), bytes)
   assert.equal((await fetch(url.origin + url.pathname)).status, 403)
-  assert.equal(new URL((await begin()).json().uploadUrl).pathname, url.pathname)
+  const repeated = (await begin()).json()
+  assert.equal(repeated.state, 'staged')
+  assert.deepEqual(repeated, {state: 'staged', attemptId})
   assert.equal((await read()).json().spaces[0].currentPhotoVersionId, null)
 
   await t.test('denies another team, device-bound attempt collisions, Free spaces and pre-Start requests', async () => {
@@ -87,6 +89,45 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal((await begin()).json().code, 'before_start')
     await db.updateTable('games').set({started_at: new Date(), ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
     assert.equal((await begin()).statusCode, 200)
+  })
+
+  await t.test('revoking a phone while begin waits prevents a new upload grant', async () => {
+    const second = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
+    const locker = new pg.Client({connectionString: env.DATABASE_URL})
+    await locker.connect()
+    try {
+      await locker.query('begin')
+      await locker.query('select id from games where id = $1 for update', [fixtureId(1)])
+      const granting = begin(second.cookie, spaces[2].id, randomUUID()).then(reply => reply)
+      let waiting = false
+      for (let tries = 0; tries < 100 && !waiting; tries++) {
+        const blocked = await locker.query('select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting')
+        waiting = blocked.rows[0].waiting
+        if (!waiting) await delay(20)
+      }
+      assert.ok(waiting, 'begin must have reached the locked game')
+      await locker.query('update team_sessions set revoked_at = clock_timestamp() where id = $1', [second.sessionId])
+      await locker.query('commit')
+      const response = await granting
+      assert.equal(response.statusCode, 401)
+      assert.equal(response.json().code, 'session_expired')
+    } finally {
+      await locker.end()
+    }
+  })
+
+  await t.test('invalid bodies retain their HTTP status and translated error code', async () => {
+    for (const [type, payload, status, code] of [
+      ['application/json', '{', 400, 'invalid_request'],
+      ['application/octet-stream', 'abc', 415, 'unsupported_media_type'],
+      ['application/json', JSON.stringify('a'.repeat(1024 * 1024)), 413, 'request_too_large'],
+    ]) {
+      const response = await app.inject({method: 'PUT', url: base + '/photo-upload-attempts/' + randomUUID(),
+        headers: {cookie: guest.cookie, 'content-type': type}, payload})
+      assert.equal(response.statusCode, status)
+      assert.equal(response.json().code, code)
+      assert.ok(response.json().requestId)
+    }
   })
 
   await t.test('an absent upload receives a recoverable error from the acceptance route', async () => {

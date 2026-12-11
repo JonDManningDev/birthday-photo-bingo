@@ -11,6 +11,7 @@ interface AcceptedReceipt {
 
 type Receipt = AcceptedReceipt | {state: 'occupied', photoVersionId: string}
 type Grant = {state: 'upload_required', attemptId: string, uploadUrl: string}
+type Staged = {state: 'staged', attemptId: string}
 type Status = Receipt | {state: 'upload_required' | 'staged', attemptId: string}
 
 export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptId: string,
@@ -46,10 +47,11 @@ export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptI
   // Garage and S3 can reject an expired signature with either 400 or 403.
   // Check whether bytes already arrived before renewing the first rejected grant.
   for (let grant = 0; grant < 2; grant++) {
-    const begin = await request<Grant | Receipt>('', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+    const begin = await request<Grant | Staged | Receipt>('', {method: 'PUT', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({boardSpaceId})})
-    if (begin.state !== 'upload_required') return completed(begin)
+    if (begin.state === 'accepted' || begin.state === 'occupied') return completed(begin)
     if (begin.attemptId !== attemptId) throw new Error('Attempt mismatch')
+    if (begin.state === 'staged') return completed(await request<Receipt>('/accept', {method: 'POST'}))
     const put = await fetch(begin.uploadUrl, {method: 'PUT', body: file, credentials: 'omit', signal})
     if (put.ok) return completed(await request<Receipt>('/accept', {method: 'POST'}))
     if (grant || ![400, 403].includes(put.status)) break

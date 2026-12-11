@@ -24,7 +24,7 @@ test('opens the accepted thumbnail in both languages and renews a failed large-i
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', {name: /Balloon pals.*Complete/}))
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Complete/}))
   const thumb = await screen.findByRole('button', {name: 'Enlarge photo'})
   await waitFor(() => expect(thumb.querySelector('img')?.getAttribute('src')).toBe('/image/small'))
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))

@@ -1,3 +1,5 @@
+import {readStoredValue} from '../storage'
+
 export const copy = {
   en: {
     title: 'Birthday Photo Bingo', choose: 'Choose your team', already: 'Already joined',
@@ -21,14 +23,8 @@ export const copy = {
 
 export type Language = keyof typeof copy
 
-export function savedPreference(key: string) {
-  try { return localStorage.getItem(key) } catch { return null }
-}
-export function savePreference(key: string, value: string) {
-  try { localStorage.setItem(key, value) } catch { /* The current page still works without persistence. */ }
-}
 export function initialLanguage(): Language {
-  const saved = savedPreference('bingo.language')
+  const saved = readStoredValue('bingo.language')
   if (saved === 'en' || saved === 'es') return saved
   for (const locale of navigator.languages?.length ? navigator.languages : [navigator.language]) {
     const language = locale.toLowerCase().split('-')[0]

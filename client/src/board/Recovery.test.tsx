@@ -29,7 +29,7 @@ test('reopening after a lost acceptance reply recovers the original receipt with
     return Response.json(receipt)
   })
   render(<App />)
-  await screen.findByRole('button', {name: /Balloon pals.*Complete · Processing/})
+  await screen.findByRole('link', {name: /Balloon pals.*Complete · Processing/})
   expect(attempts).toEqual(['GET original'])
   expect(localStorage.getItem(key)).toBeNull()
 })
@@ -45,20 +45,21 @@ test('expiry during recovery clears the private board even when the team picker 
     return Response.json({...session, phase: 'playing', spaces: [space]})
   })
   render(<App />)
-  await screen.findByRole('button', {name: /Balloon pals/})
+  await screen.findByRole('link', {name: /Balloon pals/})
   expired = true
   fireEvent(window, new Event('online'))
   await waitFor(() => expect(calls.some(url => url.endsWith('/teams'))).toBe(true))
-  expect(screen.queryByRole('button', {name: /Balloon pals/})).toBeNull()
+  expect(screen.queryByRole('link', {name: /Balloon pals/})).toBeNull()
   expect(screen.getByRole('alert').textContent).toMatch(/reach the game/)
 })
 
 async function selectPhoto(file: File) {
   fireEvent.change(screen.getByLabelText('Choose from library'), {target: {files: [file]}})
   fireEvent.click(screen.getByRole('button', {name: 'Upload'}))
+  await waitFor(() => expect(location.hash).toBe('#space=one'))
 }
 
-test.each(['begin', 'accept', 'database rollback', 'expired URL'])(
+test.each(['begin', 'accept', 'database rollback', 'expired URL', 'already staged'])(
   'recovers from %s using the original attempt and only sends bytes when required', async fault => {
     const file = new File(['picker bytes'], 'original.jpeg', {type: 'image/jpeg'})
     const operations: string[] = []
@@ -97,6 +98,7 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL'])(
       }
       if (options.method === 'PUT') {
         operations.push('begin')
+        if (fault === 'already staged') return Response.json({state: 'staged', attemptId: id})
         if (fault === 'begin' && !interrupted) {
           interrupted = true
           throw new TypeError('Lost reply')
@@ -107,10 +109,10 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL'])(
       return Response.json(accepted ? {...receipt, attemptId: id} : {state: staged ? 'staged' : 'upload_required', attemptId: id})
     })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', {name: /Balloon pals.*Incomplete/}))
-    fireEvent.click(screen.getByRole('button', {name: 'Upload'}))
+    fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Incomplete/}))
+    fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
     await selectPhoto(file)
-    if (fault !== 'expired URL') {
+    if (fault !== 'expired URL' && fault !== 'already staged') {
       const retry = await screen.findByRole('button', {name: 'Retry upload'})
       if (fault === 'begin') fireEvent(window, new Event('online'))
       else fireEvent.click(retry)
@@ -118,6 +120,7 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL'])(
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Complete · Processing'))
     expect(ids.size).toBe(1)
     const expected = {
+      'already staged': ['begin', 'accept'],
       'begin': ['begin', 'status', 'begin', 'bytes', 'accept'],
       'accept': ['begin', 'bytes', 'accept', 'status'],
       'database rollback': ['begin', 'bytes', 'accept', 'status', 'accept'],
@@ -127,8 +130,13 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL'])(
   },
 )
 
-test('restores only this device’s pending attempt, prompts for missing bytes, and explains an invalid image', async () => {
+test.each([true, false])('restores the server attempt and accepts reselection with storage available: %s', async storageAvailable => {
   localStorage.setItem(key.replace('device', 'other-device'), 'private-to-another-device')
+  if (!storageAvailable) {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => { throw new DOMException('Storage unavailable') })
+    }
+  }
   const calls: string[] = []
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
@@ -139,14 +147,50 @@ test('restores only this device’s pending attempt, prompts for missing bytes, 
     return Response.json({state: 'upload_required', attemptId: 'original', uploadUrl: 'https://storage.test/upload'})
   })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', {name: /Balloon pals.*Select or retake/}))
-  fireEvent.click(screen.getByRole('button', {name: 'Select or retake photo'}))
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Select or retake/}))
+  fireEvent.click(screen.getByRole('link', {name: 'Select or retake photo'}))
   await selectPhoto(new File(['bad'], 'photo.jpeg'))
   expect((await screen.findByRole('alert')).textContent).toMatch(/image could not be opened/)
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))
   expect(screen.getByRole('alert').textContent).toMatch(/No se pudo abrir la imagen/)
   expect(screen.queryByRole('button', {name: 'Reintentar subida'})).toBeNull()
   expect(calls).toEqual(['GET original', 'GET original', 'PUT original', 'PUT upload', 'POST accept'])
+})
+
+test('a new selection after image rejection survives a lost begin reply', async () => {
+  const files: Blob[] = []
+  const ids: string[] = []
+  const invalid = new File(['invalid'], 'bad.jpeg')
+  const replacement = new File(['new photo'], 'valid.jpeg')
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) return Response.json({...session, phase: 'playing', spaces: [space]})
+    if (url === 'https://storage.test/photo') {
+      files.push(options.body as Blob)
+      return new Response(null)
+    }
+    const accepting = url.endsWith('/accept')
+    const id = url.split('/').at(accepting ? -2 : -1)!
+    if (accepting) return files.at(-1) === invalid
+      ? Response.json({code: 'invalid_image'}, {status: 422}) : Response.json({...receipt, attemptId: id})
+    if (options.method === 'PUT') {
+      ids.push(id)
+      if (ids.length === 2) throw new TypeError('Lost begin reply')
+      return Response.json({state: 'upload_required', attemptId: id, uploadUrl: 'https://storage.test/photo'})
+    }
+    return Response.json({state: id === ids[0] ? 'staged' : 'upload_required', attemptId: id})
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals/}))
+  fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
+  await selectPhoto(invalid)
+  fireEvent.click(await screen.findByRole('link', {name: 'Select or retake photo'}))
+  await selectPhoto(replacement)
+  fireEvent.click(await screen.findByRole('button', {name: 'Retry upload'}))
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Complete · Processing'))
+  expect(files).toEqual([invalid, replacement])
+  expect(ids[1]).not.toBe(ids[0])
+  expect(ids[2]).toBe(ids[1])
 })
 
 test('polls a pending preview while visible, checks once on return, and stops after readiness', async () => {
@@ -162,10 +206,10 @@ test('polls a pending preview while visible, checks once on return, and stops af
   })
   vi.useFakeTimers()
   await act(async () => { render(<App />) })
-  const tile = screen.getByRole('button', {name: /Balloon pals.*Processing/})
+  const tile = screen.getByRole('link', {name: /Balloon pals.*Processing/})
   await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
   expect(reads).toBe(2)
-  expect(screen.getByRole('button', {name: /Balloon pals.*Processing/})).toBe(tile)
+  expect(screen.getByRole('link', {name: /Balloon pals.*Processing/})).toBe(tile)
   await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
   expect(reads).toBe(3)
   visibility.mockReturnValue('hidden')

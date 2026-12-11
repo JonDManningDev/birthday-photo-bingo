@@ -16,8 +16,11 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
   if (db) app.register(async party => {
     party.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'private, no-store') })
     party.setErrorHandler((error, request, reply) => {
-      if (error instanceof Error && 'validation' in error) {
-        return reply.code(400).send({ code: 'invalid_request', requestId: request.id })
+      if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
+        && error.statusCode >= 400 && error.statusCode < 500) {
+        const status = error.statusCode
+        const code = status === 413 ? 'request_too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
+        return reply.code(status).send({ code, requestId: request.id })
       }
       return reply.code(503).send({ code: 'unavailable', requestId: request.id })
     })

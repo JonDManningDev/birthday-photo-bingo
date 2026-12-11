@@ -1,6 +1,7 @@
+import {storeValue} from './storage'
 import { useEffect, useState } from 'react'
 import { TeamAccess } from './team-access/TeamAccess'
-import { initialLanguage, savePreference } from './team-access/language'
+import { initialLanguage } from './team-access/language'
 
 const localGame = '00000000-0000-4000-8000-000000000001'
 
@@ -11,6 +12,6 @@ export function App() {
   return <TeamAccess key={gameId} gameId={gameId} language={language} changeLanguage={() => {
     const next = language === 'en' ? 'es' : 'en'
     setLanguage(next)
-    savePreference('bingo.language', next)
+    storeValue('bingo.language', next)
   }} />
 }

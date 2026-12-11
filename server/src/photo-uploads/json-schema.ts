@@ -23,6 +23,7 @@ export const beginResponse = {
   anyOf: [
     {type: 'object', required: ['state', 'attemptId', 'uploadUrl'],
       properties: {state: {const: 'upload_required'}, attemptId: uuid, uploadUrl: {type: 'string'}}},
+    {type: 'object', required: ['state', 'attemptId'], properties: {state: {const: 'staged'}, attemptId: uuid}},
     occupied, accepted,
   ],
 } as const

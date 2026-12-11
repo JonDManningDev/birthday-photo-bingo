@@ -1,9 +1,10 @@
+import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
-import { sessionCookie, teamSessionToken } from './cookie.js'
+import { sessionCookie } from './cookie.js'
 import { errorSchema, gameParams, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
-import { joinTeam, listTeams, readTeamSession, sessionSeconds } from './service.js'
+import { joinTeam, listTeams, sessionSeconds } from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kysely<DB> }) {
   app.get<{ Params: { gameId: string } }>('/api/games/:gameId/teams', {
@@ -43,9 +44,8 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
   app.get<{ Params: { gameId: string } }>('/api/games/:gameId/session', {
     schema: { params: gameParams, response: { 200: sessionContext, 401: errorSchema } },
   }, async (request, reply) => {
-    const token = teamSessionToken(request.headers.cookie)
-    const context = await readTeamSession(db, request.params.gameId, token)
-    if (!context) return reply.code(401).send({ code: token ? 'session_expired' : 'session_required', requestId: request.id })
+    const context = await requireTeamSession(db, request, reply)
+    if (!context) return reply
     return context
   })
 }

@@ -4,18 +4,22 @@ import { verifyPhoto, type PhotoLimits } from './verify-photo.js'
 import { PhotoTooLarge, type createObjectStorage } from '../storage/object-storage.js'
 import type { DB } from '../database/types.js'
 
-export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string, sessionId: string},
+type Session = {boardId: string, sessionId: string}
+
+function lockActiveSession(db: Kysely<DB>, sessionId: string) {
+  return db.selectFrom('team_sessions').select('id').where('id', '=', sessionId)
+    .where('revoked_at', 'is', null).where('expires_at', '>', sql<Date>`clock_timestamp()`).forShare().executeTakeFirst()
+}
+
+export async function beginPhotoUpload(db: Kysely<DB>, session: Session, gameId: string,
   boardSpaceId: string, attemptId: string) {
   return db.transaction().execute(async tx => {
-    const space = await tx.selectFrom('board_spaces as s')
-      .innerJoin('boards as b', 'b.id', 's.board_id')
-      .innerJoin('teams as t', 't.id', 'b.team_id')
-      .innerJoin('games as g', 'g.id', 't.game_id')
-      .select(['s.game_challenge_id', 's.current_photo_version_id', 'g.started_at'])
-      .where('s.board_id', '=', session.boardId).where('s.id', '=', boardSpaceId)
-      .forShare(['g', 's']).executeTakeFirst()
+    const game = await tx.selectFrom('games').select('started_at').where('id', '=', gameId).forShare().executeTakeFirstOrThrow()
+    const space = await tx.selectFrom('board_spaces').select(['game_challenge_id', 'current_photo_version_id'])
+      .where('board_id', '=', session.boardId).where('id', '=', boardSpaceId).forShare().executeTakeFirst()
+    if (!await lockActiveSession(tx, session.sessionId)) return {error: 'session_expired'} as const
     if (!space) return {error: 'space_forbidden'} as const
-    if (!space.started_at) return {error: 'before_start'} as const
+    if (!game.started_at) return {error: 'before_start'} as const
     if (!space.game_challenge_id) return {error: 'free_space'} as const
     if (space.current_photo_version_id) {
       const receipt = await readAcceptedReceipt(tx, attemptId, session)
@@ -34,8 +38,6 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string
     return {state: 'upload_required', attemptId, key: attempt.staging_object_key} as const
   })
 }
-
-type Session = {boardId: string, sessionId: string}
 
 async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: Session) {
   const version = await db.selectFrom('photo_versions as v')
@@ -90,12 +92,10 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
     const result = await db.transaction().execute(async tx => {
       const game = await tx.selectFrom('games').where('id', '=', gameId)
         .select(['started_at', 'ended_at']).forShare().executeTakeFirstOrThrow()
-      const activeSession = await tx.selectFrom('team_sessions').select('id').where('id', '=', session.sessionId)
-        .where('revoked_at', 'is', null).where('expires_at', '>', sql<Date>`clock_timestamp()`).forShare().executeTakeFirst()
-      if (!activeSession) return {error: 'session_expired'} as const
       const space = await tx.selectFrom('board_spaces').where('board_id', '=', session.boardId)
         .where('id', '=', attempt.board_space_id).select(['id', 'current_photo_version_id', 'game_challenge_id'])
         .forUpdate().executeTakeFirstOrThrow()
+      if (!await lockActiveSession(tx, session.sessionId)) return {error: 'session_expired'} as const
       if (space.current_photo_version_id) {
         return await readAcceptedReceipt(tx, attemptId, session) ?? {state: 'occupied', photoVersionId: space.current_photo_version_id} as const
       }
