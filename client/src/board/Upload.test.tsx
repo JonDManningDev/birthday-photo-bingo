@@ -7,10 +7,12 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   history.replaceState(null, '', '/')
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-test('a guest selects and explicitly uploads a photo while another challenge remains usable', async () => {
+test('a guest can continue a slow upload beyond five minutes while using another challenge', async () => {
   const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   const spaces = ['Balloon pals', 'High five'].map((title, i) => ({id: String(i + 1), position: i + 1,
     currentPhotoVersionId: null, challenge: {title: {en: title, es: i ? 'Choca esos cinco' : 'Con globos'},
@@ -35,7 +37,10 @@ test('a guest selects and explicitly uploads a photo while another challenge rem
     if (url === 'https://garage.test/staged') {
       transfers++
       expect(options.body).toBe(file)
-      await new Promise<void>(resolve => { releasePut = resolve })
+      await new Promise<void>((resolve, reject) => {
+        releasePut = resolve
+        options.signal?.addEventListener('abort', () => reject(options.signal?.reason), {once: true})
+      })
       return new Response(null, {status: 200})
     }
     return Response.json({...session, spaces, phase: 'playing'})
@@ -51,9 +56,19 @@ test('a guest selects and explicitly uploads a photo while another challenge rem
   fireEvent.change(screen.getByLabelText('Choose from library'), {target: {files: [file]}})
   expect(screen.getByText(file.name)).toBeTruthy()
   expect(begins).toBe(0)
-  fireEvent.click(screen.getByRole('button', {name: 'Upload'}))
-  expect((await screen.findByRole('status')).textContent).toBe('Uploading')
-  await waitFor(() => expect(releasePut).toBeTypeOf('function'))
+  vi.useFakeTimers()
+  // Node's native AbortSignal clock runs outside the simulated browser clock.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(milliseconds => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), milliseconds)
+    return controller.signal
+  })
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Upload'})) })
+  expect(releasePut).toBeTypeOf('function')
+  // Transferring a 30 MiB photo at 96 KiB/s takes 320 seconds.
+  await act(async () => { await vi.advanceTimersByTimeAsync(320_000) })
+  vi.useRealTimers()
+  expect(screen.getByRole('status').textContent).toBe('Uploading')
   await act(async () => { fireEvent(window, new Event('pageshow')) })
   expect(transfers).toBe(1)
   expect(begins).toBe(1)

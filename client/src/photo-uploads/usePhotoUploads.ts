@@ -36,8 +36,7 @@ export function usePhotoUploads(gameId: string, session: SessionContext, restore
     show('uploading')
     try {
       storeValue(prefix + spaceId, attempt.id)
-      const state = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(5 * 60_000)]))
+      const state = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal)
       if (controller.signal.aborted) return
       show(state)
       if (state !== 'reselect') {
