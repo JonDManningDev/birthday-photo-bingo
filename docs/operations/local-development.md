@@ -244,7 +244,9 @@ The host used the front camera, rear camera and photo library, and exercised bot
 | Wish star | JPEG | 2,708,222 | 0.352 s |
 | Mirror pose | JPEG | 3,355,394 | 0.457 s |
 
-The uploads finished too quickly for manual timing. The remaining handset checks are to time the next usable challenge, acceptance and image readiness from the Upload tap, switch apps or lock the phone during a transfer, and verify that reopening Safari restores the team, language, board and photos.
+The host confirmed that the team session returned in both Safari tests. First, the host closed the tab and opened the party link again. Then the host closed both the tab and Safari before reopening the link.
+
+The uploads finished too quickly for manual timing. Two handset checks remain. Switch apps or lock the phone during an active transfer and observe recovery. Separately, time the intervals from tapping Upload to opening another usable challenge, seeing acceptance and seeing both images ready.
 
 ### Desktop submission rehearsal, December 10, 2026
 
