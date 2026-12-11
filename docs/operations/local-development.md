@@ -70,7 +70,7 @@ On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8
 
 ### Verify isolation and reset the fixture
 
-Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database, storage and team-access checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All five projects are removed at the end.
+Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service lifecycle, database, storage, team access, board, upload, Linux media and HTTPS phone gateway suites run in disposable projects with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within its own project.
 
 To deliberately erase **all PostgreSQL records and Garage files in the selected project** and restore the starter game, run the following command. The default project is `birthday-photo-bingo`. Set `BINGO_LOCAL_PROJECT` to the intended disposable project name to reset that project instead. Reset keeps the local credential files and rebuilds the three volumes.
 
@@ -204,6 +204,50 @@ npm.cmd run local:retry-photo -- <photo-version-uuid>
 The command reschedules the exhausted job and marks this version pending in one transaction. The worker regenerates both files from the accepted source. Refresh or reopen the challenge to view the recovered photo. A graceful shutdown drains work. After a forced kill, Graphile reclaims the stale lock after its timeout (approximately four hours). The disposable restart check confirms the killed worker exited before explicitly unlocking its recorded worker ID to resume immediately.
 
 `npm.cmd run test:local:photo-processing` submits three real formats through the Linux API, Garage and Graphile Worker. The synthetic HEIC encodes a red-left, blue-right 96 × 64 image with a clockwise quarter-turn in the container. Both JPEGs must be 64 × 96 with red above blue. The EXIF-rotated 2400 × 1200 JPEG must yield 1024 × 2048 and 160 × 320. The 700 × 350 PNG must yield 700 × 350 and 320 × 160. The suite also checks access from both teams and an anonymous client, kills the worker between durable writes, repairs a terminal storage failure using the command above, and checks reads after setup and restart. The device rehearsal records the format Safari actually supplies.
+
+### Record the physical iPhone rehearsal
+
+Use an empty **Balloon pals / Con globos** on Party Guests’ board and one other empty challenge. Record the tested Git commit (`git rev-parse --short HEAD`), iPhone model, iOS version and home Wi-Fi connection description. Record the result and byte count of **Run upload check** on that iPhone. Keep the team PIN out of the recording.
+
+1. Join Party Guests in English. Start a recording after PIN entry. On Balloon pals, use **Take a photo** to capture a portrait with a recognizable top and bottom. Time from the final **Upload** tap to opening another challenge whose description and Upload control are usable. Return to Balloon pals, watch for **Complete · Processing**, then open the thumbnail and large image and check the same top and bottom in both.
+2. Switch to Español. On another empty challenge choose **Elegir de la galería**, then **Subir**. For each photo, record three elapsed times from the tap. Capture when the next challenge becomes usable, when acceptance is first observed and when both images are first ready. Compare each navigation sample with one second. Opening the large image also checks its separate private read.
+3. Lock the iPhone or switch apps while an additional transfer is in flight. On return record whether the original attempt completes, resumes, or prompts to select the file again. If bytes are missing, use the offered action. Close the Safari tab, reopen the party link and confirm the same Party Guests board, saved language and accepted photos. If the transfer completed before suspension, repeat on an empty space with a larger file within the upload limit.
+4. In PowerShell, use the same named project as the phone gateway. Run the read-only query below while filming the phone and the Windows result together if you need to observe acceptance while another challenge is open. The query returns source format and exact bytes from the server’s verified file, regardless of the picker filename. It lists the database acceptance instant and first displays `ready` once both files are durable. The `sampled_at` column timestamps each observation on the database clock. Allow one poll interval of uncertainty for first observed Ready. Record an upper bound if a transition happened while the phone was away.
+
+```powershell
+$photoEvidence = @'
+select statement_timestamp() as sampled_at, s.position, c.title_en, c.title_es, v.source_media_type, v.source_size_bytes,
+       v.accepted_at, v.processing_status
+from teams t
+join boards b on b.team_id = t.id
+join board_spaces s on s.board_id = b.id
+join game_challenges c on c.id = s.game_challenge_id
+join photo_versions v on v.id = s.current_photo_version_id
+where t.id = '00000000-0000-4000-8000-000000000003'
+order by s.position;
+\watch 0.25
+'@
+$photoEvidence | docker compose -p $env:BINGO_LOCAL_PROJECT exec -T postgres psql -X -v ON_ERROR_STOP=1 -U bingo_app -d birthday_photo_bingo
+```
+
+Press Ctrl+C to end the watch. For a single read after the run, omit `\watch 0.25`. Record the phone results with the measured build. The physical Safari probe, camera and library output, suspension, reopen and timing samples for issue #34 are pending.
+
+### Desktop submission rehearsal, December 10, 2026
+
+Build `5abe77a` ran on Windows with Chrome 158.0.8127.108, a 390 × 740 viewport, a disposable seeded game, Linux Fastify and Graphile Worker, and separate loopback HTTPS app and Garage origins. The isolated Chrome context allowed the local certificate. The HTTPS integration check independently validated the chain and IP. Chrome’s probe compared 33 stored bytes and received 403 for an unsigned read. Chrome then joined Party Guests through the PIN screen and loaded all 16 spaces.
+
+A 256 KiB/s Chrome upload limit and 10 ms emulated latency kept each real signed PUT in flight as the guest opened another challenge. The tap timestamp came from the visible confirmation button. The navigation endpoint was the next challenge’s visible title and enabled upload control. The acceptance endpoint was the HTTP receipt. Ready was the first board response reporting both renditions durable, which includes board polling delay. The last column includes opening and decoding the large image after the thumbnail. Times are elapsed seconds from the same tap.
+
+| Desktop picker input | Verified source | Next challenge | Receipt | Ready observed | Both viewed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| English, Balloon pals, generated EXIF-rotated JPEG through the camera file control | image/jpeg · 478,741 bytes | 0.066 | 2.065 | 5.158 | 5.654 |
+| Spanish, Un regalo, generated portrait PNG through the library file control | image/png · 1,623,843 bytes | 0.080 | 6.349 | 9.430 | 9.778 |
+
+Both desktop navigation samples fell below the provisional one-second target and preceded acceptance. The board reported processing before Ready for each submission. Chrome decoded both 213 × 320 thumbnails and 600 × 900 large JPEGs through private grants. Unsigned requests for those same objects returned 403. Reload and reopening the party link in another tab restored Party Guests, its two completed spaces, Español and the **Con globos** large viewer.
+
+On **Amistades**, interrupting the signed PUT before any bytes arrived showed the Spanish retry action. Reload requested the file again. Reselecting completed the same attempt and advanced progress to 3 of 16. The database query above confirmed the format and byte size of all three accepted files.
+
+The independent `npm.cmd run verify` gate passed type checking, lint, two Compose isolation checks, 15 client tests, the Fastify health check and both builds. `npm.cmd run verify:local` passed all eight disposable suites (30 reported test cases including nested suites, zero skipped) and the edited-fixture reset. The registered-route checks covered team/session boundaries, staged-byte reuse, upload validation, cutoff ordering, acceptance rollback, competing submissions and immutable source replay. The Linux suite decoded the rotated HEIC, recovered a worker interrupted between rendition writes, and repaired a failed preview. After `local:down`, `local:setup` and `local:media`, the original cookie restored the same session, board and current photo version, and both authorized reads returned upright JPEGs. The HTTPS suite verified app-origin CORS, the certificate, the signed PUT and anonymous denial.
 
 ### Verify the phone gateway on Windows
 
