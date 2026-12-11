@@ -2,12 +2,13 @@ import { Migrator } from 'kysely/migration'
 import type { Kysely } from 'kysely'
 import * as gamePool from './migrations/001_game_pool.js'
 import * as boards from './migrations/002_boards.js'
+import * as sessions from './migrations/003_team_sessions.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
     db,
     migrationTableSchema: 'bingo_migrations',
-    provider: { getMigrations: async () => ({ '001_game_pool': gamePool, '002_boards': boards }) },
+    provider: { getMigrations: async () => ({ '001_game_pool': gamePool, '002_boards': boards, '003_team_sessions': sessions }) },
   })
   const { results, error } = await migrator.migrateToLatest()
   if (error) throw error

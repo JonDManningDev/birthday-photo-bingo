@@ -4,6 +4,7 @@ import pg from 'pg'
 import { Migrator } from 'kysely/migration'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import * as gamePool from '../server/src/database/migrations/001_game_pool.ts'
+import * as boardsMigration from '../server/src/database/migrations/002_boards.ts'
 import { verifyBoardIssuance } from './verify-board-issuance.mjs'
 import { disposableProject } from './disposable-project.mts'
 
@@ -16,32 +17,41 @@ test('database commands migrate and seed an isolated game', async (t) => {
   await db.connect()
   try {
     const query = async (sql, params = []) => (await db.query(sql, params)).rows
-    await t.test('board migration preserves an existing game and its team', async () => {
+    await t.test('board and team-session migrations preserve an existing game, team and issued space', async () => {
       const owner = connectDatabase(settings.MIGRATION_DATABASE_URL)
       try {
         const previous = new Migrator({
           db: owner, migrationTableSchema: 'bingo_migrations',
-          provider: { getMigrations: async () => ({ '001_game_pool': gamePool }) },
+          provider: { getMigrations: async () => ({ '001_game_pool': gamePool, '002_boards': boardsMigration }) },
         })
-        const { error } = await previous.migrateToLatest()
-        if (error) throw error
+        const initial = await previous.migrateTo('001_game_pool')
+        if (initial.error) throw initial.error
+        const [game] = await query("insert into games (name, started_at) values ('Our family party', now()) returning *")
+        const [team] = await query("insert into teams (game_id, display_name) values ($1, 'Cousins') returning *", [game.id])
+        const upgraded = await previous.migrateToLatest()
+        if (upgraded.error) throw upgraded.error
+        assert.deepEqual(await query('select * from teams'), [team])
+        assert.deepEqual(await query('select * from boards'), [])
+        const [board] = await query('insert into boards (team_id) values ($1) returning *', [team.id])
+        const [space] = await query('insert into board_spaces (board_id, position) values ($1, 1) returning *', [board.id])
+        run('local:migrate')
+        assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null }])
+        assert.deepEqual(await query('select * from games'), [game])
+        assert.deepEqual(await query('select * from boards'), [board])
+        assert.deepEqual(await query('select * from board_spaces'), [space])
+        await db.query('delete from board_spaces where id = $1', [space.id])
+        await db.query('delete from boards where id = $1', [board.id])
+        await db.query('delete from teams where id = $1', [team.id])
+        await db.query('delete from games where id = $1', [game.id])
       } finally {
         await owner.destroy()
       }
-      const [game] = await query("insert into games (name, started_at) values ('Our family party', now()) returning *")
-      const [team] = await query("insert into teams (game_id, display_name) values ($1, 'Cousins') returning *", [game.id])
-      run('local:migrate')
-      assert.deepEqual(await query('select * from teams'), [team])
-      assert.deepEqual(await query('select * from games'), [game])
-      assert.deepEqual(await query('select * from boards'), [])
-      await db.query('delete from teams where id = $1', [team.id])
-      await db.query('delete from games where id = $1', [game.id])
     })
     run('local:migrate')
     assert.deepEqual(await query('select count(*)::int as games from games'), [{ games: 0 }])
     assert.deepEqual((await query("select table_name from information_schema.tables where table_schema = 'public' order by table_name")).map(row => row.table_name), [
       'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
-      'game_challenge_exclusions', 'game_challenges', 'games', 'teams',
+      'game_challenge_exclusions', 'game_challenges', 'games', 'team_sessions', 'teams',
     ])
     await assert.rejects(db.query('create table runtime_ddl (id int)'), { code: '42501' })
     run('local:types:check')

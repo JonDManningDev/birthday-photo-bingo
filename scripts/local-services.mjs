@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -30,6 +30,8 @@ function start() {
   for (const name of ['postgres_password', 'migration_password', 'runtime_password']) {
     prepareSecret(join(directory, 'secrets', name), randomBytes(32).toString('hex'))
   }
+  const pin = () => String(randomInt(10000)).padStart(4, '0')
+  prepareSecret(join(directory, 'team-pins.env'), `BIRTHDAY_CREW_PIN=${pin()}\nPARTY_GUESTS_PIN=${pin()}\n`)
   prepareSecret(join(directory, 'secrets', 'garage.env'), 'GARAGE_RPC_SECRET=' + randomBytes(32).toString('hex'))
   compose(['up', '-d', '--wait', '--wait-timeout', '120'], { stdio: 'inherit' })
   compose(['exec', '-T', 'postgres', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'birthday_photo_bingo'], {

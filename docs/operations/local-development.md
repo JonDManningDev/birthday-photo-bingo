@@ -70,7 +70,7 @@ On December 10, 2026, the Windows lifecycle check passed with Docker Compose 5.8
 
 ### Verify isolation and reset the fixture
 
-Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database and storage checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All four projects are removed at the end.
+Run `npm.cmd run verify:local` from the repository root with Docker Desktop running. The command creates an edited development fixture in its own disposable Compose project. The service, database, storage and team-access checks each use another project with independent volumes, credentials and loopback ports. The command then verifies the edited fixture and exercises reset within the disposable project. All five projects are removed at the end.
 
 To deliberately erase **all PostgreSQL records and Garage files in the selected project** and restore the starter game, run the following command. The default project is `birthday-photo-bingo`. Set `BINGO_LOCAL_PROJECT` to the intended disposable project name to reset that project instead. Reset keeps the local credential files and rebuilds the three volumes.
 
@@ -184,6 +184,16 @@ Only the public root certificate belongs on the iPhone. The phone command create
 Run `npm.cmd run test:local:phone` with Docker running. The disposable checks cover exact-origin bucket CORS, HTTPS with certificate and IP verification, the app and health route, a signed cross-origin preflight and PUT through the storage proxy, authenticated byte comparison and denial of the unsigned read. They provision their own projects. The normal `npm.cmd run verify` and compiled API health check above remain Docker-independent.
 
 On December 10, 2026, the disposable tests passed on Windows using real Garage. A desktop Chromium run on the LAN IP exercised the button and reported **33 bytes matched** and **403**. That run allowed the local test certificate in an isolated browser context. Node separately validated the TLS chain and IP address against the exported root. Physical Safari requires its own result.
+
+### Join a team from a local browser
+
+After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
+
+The server development command reads the default project's runtime database URL. For a disposable project, pass its `DATABASE_URL` from its own `services.env` in the server environment. A compiled server without `DATABASE_URL` still serves the health endpoint. The HTTP-only Secure cookie needs trusted HTTPS on a phone. Loopback localhost works for desktop development.
+
+A join creates a separate 30-day device session on the team's existing board. Five wrong guesses from one client address against a team pause further guesses for a minute in the local API process. To revoke a device, set its `team_sessions.revoked_at` to the current timestamp using authorized database access. The next session read prompts the guest to rejoin. Only language choice and a prior-join indicator are stored in browser local storage.
+
+Run `npm.cmd run test:local:team-access` for registered Fastify route checks using its own disposable PostgreSQL project. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
 
 ## Planned device and hosted testing
 

@@ -1,0 +1,13 @@
+.shell {
+  display: flex; flex-direction: column;
+  width: min(100%, 480px); min-height: 100dvh; margin: auto;
+  background: var(--page); box-shadow: 0 0 30px #102c26;
+}
+.header {
+  padding: max(12px, env(safe-area-inset-top)) 20px 18px;
+  background: var(--header); color: var(--light-ink); border-bottom: 5px solid var(--trim);
+}
+.header button { display: block; margin-inline-start: auto; }
+.header h1 { font-size: clamp(1.65rem, 7vw, 2.2rem); margin: 0.4em 0 0; line-height: 1.2; }
+.header .accented { font-family: var(--font-body); }
+.main { flex: 1; padding: 1.25rem; }

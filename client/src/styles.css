@@ -3,12 +3,26 @@
   src: url('../../prototype-assets/minecraft-css/MinecraftTen.ttf') format('truetype');
   font-display: swap;
 }
-
+@font-face {
+  font-family: 'Minecraft Regular';
+  src: url('../../prototype-assets/minecraft-css/Minecraft-Regular.otf') format('opentype');
+  font-display: swap;
+}
 :root {
-  --font-family-heading: 'Minecraft Ten', sans-serif;
+  --font-body: 'Minecraft Regular', system-ui, sans-serif;
+  --font-heading: 'Minecraft Ten', var(--font-body);
+  --page: #fbf3dd; --surface: #fffaf0; --header: #124d3c; --trim: #a7c357;
+  --ink: #20382d; --light-ink: #fff3ce; --border: #b5a787;
+  --button: #f3e8c8; --primary: #157050; --badge: #d7efb5;
+  font-family: var(--font-body); color: var(--ink); background: #173d33;
 }
-
-h1 {
-  font-family: var(--font-family-heading);
-  font-weight: normal;
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2 { font-family: var(--font-heading); font-weight: normal; }
+button {
+  min-height: 44px; padding: .55em .8em; border: 2px solid #514933; border-bottom-width: 4px;
+  background: var(--button); color: var(--ink); font: inherit; cursor: pointer;
 }
+button:disabled { opacity: .65; cursor: default; }
+:focus-visible { outline: 3px solid #007597; outline-offset: 2px; }
+[role='alert'] { line-height: 1.5; color: #7b301a; }
