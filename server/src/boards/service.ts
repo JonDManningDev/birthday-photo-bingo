@@ -1,3 +1,4 @@
+import { jsonBuildObject, jsonObjectFrom } from 'kysely/helpers/postgres'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 
@@ -71,4 +72,25 @@ export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: ()
   return arrangeSpaces(challenges, random).map((challenge, index) => ({
     position: index + 1, game_challenge_id: challenge,
   }))
+}
+
+export async function readBoard(db: Kysely<DB>, boardId: string) {
+  const rows = await db.selectFrom('board_spaces as s')
+    .innerJoin('boards as b', 'b.id', 's.board_id')
+    .innerJoin('teams as t', 't.id', 'b.team_id')
+    .innerJoin('games as g', 'g.id', 't.game_id')
+    .select(['s.id', 's.position', 'g.started_at', 'g.ended_at'])
+    .select(eb => jsonObjectFrom(
+      eb.selectFrom('game_challenges as c').whereRef('c.id', '=', 's.game_challenge_id')
+        .select(['c.artwork_key as artworkKey'])
+        .select(eb => [
+          jsonBuildObject({en: eb.ref('c.title_en'), es: eb.ref('c.title_es')}).as('title'),
+          jsonBuildObject({en: eb.ref('c.description_en'), es: eb.ref('c.description_es')}).as('description'),
+        ]),
+    ).as('challenge'))
+    .where('s.board_id', '=', boardId).orderBy('s.position').execute()
+  const game = rows[0]
+  if (!game) return null
+  const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
+  return { boardId, phase, spaces: rows.map(({ id, position, challenge }) => ({ id, position, challenge })) }
 }

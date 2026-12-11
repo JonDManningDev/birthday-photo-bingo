@@ -7,7 +7,6 @@ export const copy = {
     too_many_guesses: 'Too many guesses. Wait one minute and try again.',
     session_expired: 'Your session has ended. Join your team again.',
     unavailable: 'Couldn’t reach the game. Check your connection and try again.',
-    board: 'Your team board',
   },
   es: {
     title: 'Bingo de fotos de cumpleaños', choose: 'Elige tu equipo', already: 'Ya se unieron',
@@ -17,7 +16,6 @@ export const copy = {
     too_many_guesses: 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.',
     session_expired: 'Tu sesión terminó. Vuelve a unirte a tu equipo.',
     unavailable: 'No se pudo conectar con el juego. Revisa tu conexión y vuelve a intentarlo.',
-    board: 'El tablero de tu equipo',
   },
 }
 

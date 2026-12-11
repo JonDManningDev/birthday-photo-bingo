@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Board } from '../board/Board'
+import { GameShell, type LanguageControls } from '../GameShell'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
 import { copy, savedPreference, savePreference, type Language } from './language'
 import styles from './TeamAccess.module.css'
@@ -6,11 +8,15 @@ import styles from './TeamAccess.module.css'
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
   | { kind: 'joined', session: SessionContext }
 
-export function TeamAccess({ gameId, language }: { gameId: string, language: Language }) {
+export function TeamAccess({ gameId, language, changeLanguage }: { gameId: string } & LanguageControls) {
   const words = copy[language]
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [selected, setSelected] = useState<ListedTeam>()
   const [reload, setReload] = useState(0)
+  const restoreSession = useCallback(() => {
+    setView({ kind: 'loading' })
+    setReload(value => value + 1)
+  }, [])
   const joinedKey = 'bingo.joined.' + gameId
 
   useEffect(() => {
@@ -56,32 +62,36 @@ export function TeamAccess({ gameId, language }: { gameId: string, language: Lan
     }
   }, [view.kind])
 
-  if (view.kind === 'joined') return <section className={styles.panel}>
-    <p>{words.board}</p><h2>{view.session.team.displayName}</h2>
-  </section>
-  if (view.kind === 'unavailable') return <section className={styles.panel}>
-    <p role="alert">{words.unavailable}</p>
-    <button onClick={() => { setView({ kind: 'loading' }); setReload(value => value + 1) }}>{words.retry}</button>
-  </section>
-  if (view.kind !== 'picker') return <p role="status">{words.loading}</p>
+  if (view.kind === 'joined') return <Board key={view.session.sessionId} gameId={gameId} session={view.session}
+    language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
 
-  if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
-    joined={session => {
-      savePreference(joinedKey, 'yes')
-      setSelected(undefined)
-      setView({ kind: 'joined', session })
-    }} />
+  return <GameShell language={language} changeLanguage={changeLanguage} title={words.title}>{accessPage()}</GameShell>
 
-  return <section className={styles.panel}>
-    <h2>{words.choose}</h2>
-    {view.expired && <p role="alert">{words.session_expired}</p>}
-    {view.teams.length === 0 && <p>{words.empty}</p>}
-    <div className={styles.teams}>{view.teams.map(team =>
-      <button key={team.id} className={styles.team} onClick={() => setSelected(team)}>
-        {team.displayName}{team.alreadyJoined && <small>{words.already}</small>}
-      </button>,
-    )}</div>
-  </section>
+  function accessPage() {
+    if (view.kind === 'unavailable') return <section className={styles.panel}>
+      <p role="alert">{words.unavailable}</p>
+      <button onClick={() => { setView({ kind: 'loading' }); setReload(value => value + 1) }}>{words.retry}</button>
+    </section>
+    if (view.kind !== 'picker') return <p role="status">{words.loading}</p>
+
+    if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
+      joined={session => {
+        savePreference(joinedKey, 'yes')
+        setSelected(undefined)
+        setView({ kind: 'joined', session })
+      }} />
+
+    return <section className={styles.panel}>
+      <h2>{words.choose}</h2>
+      {view.expired && <p role="alert">{words.session_expired}</p>}
+      {view.teams.length === 0 && <p>{words.empty}</p>}
+      <div className={styles.teams}>{view.teams.map(team =>
+        <button key={team.id} className={styles.team} onClick={() => setSelected(team)}>
+          {team.displayName}{team.alreadyJoined && <small>{words.already}</small>}
+        </button>,
+      )}</div>
+    </section>
+  }
 }
 
 function PinForm({ gameId, team, language, joined, back }: {

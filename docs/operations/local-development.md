@@ -150,6 +150,12 @@ A join creates a separate 30-day device session on the team's existing board. Fi
 
 Run `npm.cmd run test:local:team-access` for registered Fastify route checks using its own disposable PostgreSQL project. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
 
+### Read the saved team board
+
+Open **Balloon pals** on Party Guests' board, switch to Español, and read **Con globos**. Close or Go back returns focus to the same tile. Reloading a challenge restores it through the team's session. The API returns the game-specific wording and artwork for all 16 saved spaces in position order. A Free space starts complete.
+
+Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify checks covering both teams, access denial, conditional reads, game phase and edited wording. The Windows Chrome walkthrough verified a centered four-row board with both fonts loaded at 390 × 740, unchanged challenge detail after revalidation, browser Back and Forward, and the last row at 320 × 430 with text enlarged to 150%.
+
 ## Planned device and hosted testing
 
 The next stage adds the guest submission path, phone connectivity and media processing. The development PC has BlueStacks available for Android browser checks.

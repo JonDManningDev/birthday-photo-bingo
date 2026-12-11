@@ -1,0 +1,32 @@
+.board:not([hidden]) {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 1fr) auto minmax(0, 1fr);
+}
+.summary { align-self: end; margin-bottom: clamp(6px, calc(8dvh - 36px), 24px); }
+.summary > div, .detailTop { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.summary > div { font-size: .85rem; }
+.phase, .status { padding: .25rem .45rem; }
+.phase { background: var(--badge); border: 1px solid #7f9d59; text-align: center; }
+.summary progress { display: block; appearance: none; width: 100%; height: 7px; margin-top: 7px; border: 0; background: #dfd5b8; }
+.summary progress::-webkit-progress-bar { background: #dfd5b8; }
+.summary progress::-webkit-progress-value { background: var(--progress-fill); }
+.summary progress::-moz-progress-bar { background: var(--progress-fill); }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-width: 0; min-height: 83px; padding: 8px 3px 4px; overflow-wrap: anywhere;
+  border: 1px solid #c8b999; border-bottom: 3px solid var(--border); border-radius: 3px;
+  background: linear-gradient(155deg, #fffdf4, #fbf1d7); box-shadow: none;
+  font-size: clamp(.75rem, 3.3vw, .94rem); line-height: 1.22;
+}
+.tile[data-complete=true] { background: var(--complete-surface); border-color: #8aab56; }
+.art { width: clamp(25px, 8.5vw, 39px); aspect-ratio: 1; filter: drop-shadow(0 2px 0 #c8bd97); }
+.mark { position: absolute; top: 3px; right: 3px; color: white; background: var(--completion-mark); padding: 1px 3px; }
+.detail { background: var(--surface); padding: 14px; border: 1px solid var(--border); border-bottom-width: 4px; border-radius: 8px; }
+.status { background: #e7dfc8; font-size: .83rem; }
+.detail h2 { margin: .3rem 0; font-size: 1.4rem; }
+.detail p { line-height: 1.55; }
+.detailTop button { min-width: 44px; font-size: 1.25rem; }
+.boardLink, .boardLink:disabled { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); opacity: 1; }

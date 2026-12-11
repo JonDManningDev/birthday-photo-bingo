@@ -14,6 +14,7 @@
   --page: #fbf3dd; --surface: #fffaf0; --header: #124d3c; --trim: #a7c357;
   --ink: #20382d; --light-ink: #fff3ce; --border: #b5a787;
   --button: #f3e8c8; --primary: #157050; --badge: #d7efb5;
+  --progress-fill: #609139; --complete-surface: #edf3cc; --completion-mark: #387741;
   font-family: var(--font-body); color: var(--ink); background: #173d33;
 }
 * { box-sizing: border-box; }
@@ -26,3 +27,7 @@ button {
 button:disabled { opacity: .65; cursor: default; }
 :focus-visible { outline: 3px solid #007597; outline-offset: 2px; }
 [role='alert'] { line-height: 1.5; color: #7b301a; }
+
+.accented-label { font-family: var(--font-body); }
+button { box-shadow: inset 2px 2px #fff5da80, inset -2px -2px #67563255; }
+body { background: repeating-linear-gradient(45deg, #143f35 0 14px, #18463a 14px 28px); }

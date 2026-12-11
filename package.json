@@ -31,7 +31,8 @@
     "local:types:check": "tsx scripts/local-database.mjs types:check",
     "local:seed": "tsx scripts/local-database.mjs seed",
     "verify:local": "tsx scripts/verify-local.mjs",
-    "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup"
+    "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup",
+    "test:local:board": "tsx --test scripts/test-board-read.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

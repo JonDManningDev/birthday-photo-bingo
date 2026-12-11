@@ -1,0 +1,25 @@
+import { gameParams } from '../team-access/json-schema.js'
+
+const uuid = {type: 'string', format: 'uuid'} as const
+const localized = {
+  type: 'object', required: ['en', 'es'], properties: {en: {type: 'string'}, es: {type: 'string'}},
+} as const
+export const boardParams = {
+  ...gameParams, required: ['gameId', 'boardId'], properties: {...gameParams.properties, boardId: uuid},
+} as const
+export const boardResponse = {
+  type: 'object', required: ['boardId', 'sessionId', 'phase', 'spaces'],
+  properties: {
+    boardId: uuid, sessionId: uuid, phase: {type: 'string', enum: ['before_start', 'playing', 'ended']},
+    spaces: {type: 'array', items: {
+      type: 'object', required: ['id', 'position', 'challenge'],
+      properties: {
+        id: uuid, position: {type: 'integer'},
+        challenge: {anyOf: [{type: 'null'}, {
+          type: 'object', required: ['title', 'description', 'artworkKey'],
+          properties: {title: localized, description: localized, artworkKey: {type: 'string'}},
+        }]},
+      },
+    }},
+  },
+} as const

@@ -6,13 +6,6 @@ import { errorSchema, gameParams, joinBody, joinParams, sessionContext, teamList
 import { joinTeam, listTeams, readTeamSession, sessionSeconds } from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kysely<DB> }) {
-  app.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'private, no-store') })
-  app.setErrorHandler((error, request, reply) => {
-    if (error instanceof Error && 'validation' in error) {
-      return reply.code(400).send({ code: 'invalid_request', requestId: request.id })
-    }
-    return reply.code(503).send({ code: 'unavailable', requestId: request.id })
-  })
   app.get<{ Params: { gameId: string } }>('/api/games/:gameId/teams', {
     schema: { params: gameParams, response: { 200: teamList } },
   }, async request => ({ teams: await listTeams(db, request.params.gameId) }))
