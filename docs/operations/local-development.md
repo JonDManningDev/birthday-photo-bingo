@@ -230,7 +230,19 @@ order by s.position;
 $photoEvidence | docker compose -p $env:BINGO_LOCAL_PROJECT exec -T postgres psql -X -v ON_ERROR_STOP=1 -U bingo_app -d birthday_photo_bingo
 ```
 
-Press Ctrl+C to end the watch. For a single read after the run, omit `\watch 0.25`. Record the phone results with the measured build. The physical Safari probe, camera and library output, suspension, reopen and timing samples for issue #34 are pending.
+Press Ctrl+C to end the watch. For a single read after the run, omit `\watch 0.25`. Record the phone results with the measured build.
+
+### Physical iPhone submissions, December 11, 2026
+
+On the home Wi-Fi rehearsal of build `35f4201`, the host reported successful submissions to multiple spaces, visible board updates on upload and photo availability, and both thumbnail and large photo views. PostgreSQL confirmed three current Party Guests photos. Each reached `ready` with both rendition keys present.
+
+| Challenge | Received format | Source bytes | Attempt created to accepted, server clock |
+| --- | --- | ---: | ---: |
+| Balloon pals | JPEG | 1,494,068 | 0.376 s |
+| Wish star | JPEG | 2,708,222 | 0.352 s |
+| Mirror pose | JPEG | 3,355,394 | 0.457 s |
+
+The uploads finished too quickly for manual timing. Tap-to-next-challenge and tap-to-preview timings remain unmeasured on the handset. The iPhone model, iOS version, exact probe result, picker and language used, and observations after suspension and reopening remain to be recorded.
 
 ### Desktop submission rehearsal, December 10, 2026
 
