@@ -27,7 +27,7 @@ function publishedPort(service, port) {
 
 function start() {
   mkdirSync(join(directory, 'secrets'), { recursive: true, mode: 0o700 })
-  for (const name of ['postgres_password', 'migration_password', 'runtime_password']) {
+  for (const name of ['postgres_password', 'migration_password', 'runtime_password', 'worker_password']) {
     prepareSecret(join(directory, 'secrets', name), randomBytes(32).toString('hex'))
   }
   const pin = () => String(randomInt(10000)).padStart(4, '0')
@@ -42,9 +42,11 @@ function start() {
   const storagePort = publishedPort('garage', '3900')
   const migrationPassword = readFileSync(join(directory, 'secrets', 'migration_password'), 'utf8')
   const runtimePassword = readFileSync(join(directory, 'secrets', 'runtime_password'), 'utf8')
+  const workerPassword = readFileSync(join(directory, 'secrets', 'worker_password'), 'utf8')
   const localEndpoint = `http://127.0.0.1:${storagePort}`
   const settings = [
     `MIGRATION_DATABASE_URL=postgresql://bingo_migrator:${migrationPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
+    `WORKER_DATABASE_URL=postgresql://bingo_worker:${workerPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
     `DATABASE_URL=postgresql://bingo_app:${runtimePassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
     `S3_ENDPOINT=${env.BINGO_S3_ENDPOINT ?? localEndpoint}`,
     `S3_SIGNING_ENDPOINT=${env.BINGO_S3_SIGNING_ENDPOINT ?? localEndpoint}`,

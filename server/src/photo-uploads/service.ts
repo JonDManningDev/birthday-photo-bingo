@@ -1,4 +1,7 @@
-import type { Kysely } from 'kysely'
+import { randomUUID } from 'node:crypto'
+import { sql, type Kysely } from 'kysely'
+import { verifyPhoto, type PhotoLimits } from './verify-photo.js'
+import { PhotoTooLarge, type createObjectStorage } from '../storage/object-storage.js'
 import type { DB } from '../database/types.js'
 
 export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string, sessionId: string},
@@ -14,7 +17,11 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string
     if (!space) return {error: 'space_forbidden'} as const
     if (!space.started_at) return {error: 'before_start'} as const
     if (!space.game_challenge_id) return {error: 'free_space'} as const
-    if (space.current_photo_version_id) return {state: 'occupied', photoVersionId: space.current_photo_version_id} as const
+    if (space.current_photo_version_id) {
+      const receipt = await readAcceptedReceipt(tx, attemptId, session)
+      if (receipt?.boardSpaceId === boardSpaceId) return receipt
+      return {state: 'occupied', photoVersionId: space.current_photo_version_id} as const
+    }
 
     await tx.insertInto('photo_upload_attempts').values({
       id: attemptId, board_space_id: boardSpaceId, team_session_id: session.sessionId,
@@ -26,4 +33,81 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: {boardId: string
     if (!attempt) return {error: 'attempt_conflict'} as const
     return {state: 'upload_required', attemptId, key: attempt.staging_object_key} as const
   })
+}
+
+type Session = {boardId: string, sessionId: string}
+
+export async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: Session) {
+  const version = await db.selectFrom('photo_versions as v')
+    .innerJoin('photo_upload_attempts as a', 'a.id', 'v.upload_attempt_id')
+    .where('a.team_session_id', '=', session.sessionId).where('a.id', '=', attemptId)
+    .select(['v.id as photoVersionId', 'v.board_space_id as boardSpaceId', 'v.upload_attempt_id as attemptId',
+      'v.accepted_at as acceptedAt', 'v.is_scoring_eligible as isScoringEligible']).executeTakeFirst()
+  return version && {state: 'accepted' as const, ...version, acceptedAt: version.acceptedAt.toISOString()}
+}
+
+export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,
+  limits: PhotoLimits, session: Session, gameId: string, attemptId: string) {
+  const receipt = await readAcceptedReceipt(db, attemptId, session)
+  if (receipt) return receipt
+  const attempt = await db.selectFrom('photo_upload_attempts as a').innerJoin('board_spaces as s', 's.id', 'a.board_space_id')
+    .select(['a.staging_object_key', 'a.board_space_id', 's.current_photo_version_id']).where('a.id', '=', attemptId)
+    .where('a.team_session_id', '=', session.sessionId).where('s.board_id', '=', session.boardId).executeTakeFirst()
+  if (!attempt) return {error: 'attempt_not_found'} as const
+  if (attempt.current_photo_version_id) {
+    return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: attempt.current_photo_version_id} as const
+  }
+
+  let bytes: Uint8Array
+  try {
+    bytes = await storage.readObject(attempt.staging_object_key, limits.maxBytes)
+  } catch (error) {
+    if (error instanceof PhotoTooLarge) return {error: 'image_too_large'} as const
+    if (error instanceof Error && error.name === 'NoSuchKey') return {error: 'upload_missing'} as const
+    throw error
+  }
+  const verified = await verifyPhoto(bytes, limits.maxPixels)
+  if ('error' in verified) return verified
+  const versionId = randomUUID()
+  const sourceKey = 'source/' + versionId
+  await storage.writeObject(sourceKey, bytes, verified.mediaType)
+
+  try {
+    const result = await db.transaction().execute(async tx => {
+      const game = await tx.selectFrom('games').where('id', '=', gameId)
+        .select(['started_at', 'ended_at']).forShare().executeTakeFirstOrThrow()
+      const activeSession = await tx.selectFrom('team_sessions').select('id').where('id', '=', session.sessionId)
+        .where('revoked_at', 'is', null).where('expires_at', '>', sql<Date>`clock_timestamp()`).forShare().executeTakeFirst()
+      if (!activeSession) return {error: 'session_expired'} as const
+      const space = await tx.selectFrom('board_spaces').where('board_id', '=', session.boardId)
+        .where('id', '=', attempt.board_space_id).select(['id', 'current_photo_version_id', 'game_challenge_id'])
+        .forUpdate().executeTakeFirstOrThrow()
+      if (space.current_photo_version_id) {
+        return await readAcceptedReceipt(tx, attemptId, session) ?? {state: 'occupied', photoVersionId: space.current_photo_version_id} as const
+      }
+      if (!game.started_at) return {error: 'before_start'} as const
+      if (!space.game_challenge_id) return {error: 'free_space'} as const
+      const version = await tx.insertInto('photo_versions').values({
+        id: versionId, upload_attempt_id: attemptId, board_space_id: space.id, source_object_key: sourceKey,
+        source_size_bytes: bytes.byteLength, source_media_type: verified.mediaType,
+        accepted_at: sql<Date>`clock_timestamp()`, is_scoring_eligible: !game.ended_at,
+      }).returning(['accepted_at', 'is_scoring_eligible']).executeTakeFirstOrThrow()
+      await tx.updateTable('board_spaces').set({current_photo_version_id: versionId}).where('id', '=', space.id).execute()
+      await tx.updateTable('photo_upload_attempts').set({status: 'accepted', failure_code: null}).where('id', '=', attemptId).execute()
+      await sql`select jobs_api.enqueue_photo_processing(${versionId}::uuid)`.execute(tx)
+      return {state: 'accepted', attemptId, boardSpaceId: space.id, photoVersionId: versionId,
+        acceptedAt: version.accepted_at.toISOString(), isScoringEligible: version.is_scoring_eligible} as const
+    })
+    if (!('photoVersionId' in result) || result.photoVersionId !== versionId) await storage.deleteObject(sourceKey)
+    return result
+  } catch (error) {
+    // A connection loss during COMMIT can hide a successful acceptance. Wait for its
+    // space lock before deciding whether the private candidate is safe to remove.
+    const installed = await db.transaction().execute(async tx => {
+      await tx.selectFrom('board_spaces').where('id', '=', attempt.board_space_id).select('id').forUpdate().execute()
+      return tx.selectFrom('photo_versions').where('id', '=', versionId).select('id').executeTakeFirst()
+    })
+    if (!installed) await storage.deleteObject(sourceKey)
+    throw error
+  }
 }

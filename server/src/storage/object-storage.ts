@@ -1,5 +1,8 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import type { Readable } from 'node:stream'
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+
+export class PhotoTooLarge extends Error {}
 
 /** The server reads private objects and signs short-lived PUT requests for the browser. */
 export function createObjectStorage(settings: Record<string, string | undefined>) {
@@ -26,10 +29,31 @@ export function createObjectStorage(settings: Record<string, string | undefined>
     signUpload(key: string) {
       return getSignedUrl(signer, new PutObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 300 })
     },
-    async readObject(key: string): Promise<Uint8Array> {
+    async readObject(key: string, maxBytes?: number): Promise<Uint8Array> {
       const object = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
       if (!object.Body) throw new Error('Storage returned no object body.')
-      return object.Body.transformToByteArray()
+      if (maxBytes === undefined) return object.Body.transformToByteArray()
+      const stream = object.Body as Readable
+      try {
+        if ((object.ContentLength ?? 0) > maxBytes) throw new PhotoTooLarge()
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const chunk of stream) {
+          const bytes = Buffer.from(chunk)
+          size += bytes.length
+          if (size > maxBytes) throw new PhotoTooLarge()
+          chunks.push(bytes)
+        }
+        return Buffer.concat(chunks, size)
+      } finally {
+        stream.destroy()
+      }
+    },
+    async writeObject(key: string, body: Uint8Array, contentType: string) {
+      await reader.send(new PutObjectCommand({Bucket: bucket, Key: key, Body: body, ContentType: contentType}))
+    },
+    async deleteObject(key: string) {
+      await reader.send(new DeleteObjectCommand({Bucket: bucket, Key: key}))
     },
     close() {
       reader.destroy()

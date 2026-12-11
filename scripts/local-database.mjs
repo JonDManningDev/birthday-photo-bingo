@@ -1,3 +1,4 @@
+import { runMigrations } from 'graphile-worker'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -21,8 +22,10 @@ if (operation === 'types' || operation === 'types:check') {
 } else if (operation === 'migrate' || operation === 'seed') {
   const db = connectDatabase(operation === 'migrate' ? settings.MIGRATION_DATABASE_URL : settings.DATABASE_URL)
   try {
-    if (operation === 'migrate') await migrateDatabase(db)
-    else {
+    if (operation === 'migrate') {
+      await migrateDatabase(db)
+      await runMigrations({connectionString: settings.WORKER_DATABASE_URL})
+    } else {
       const pins = parseEnv(readFileSync(join('.local', project, 'team-pins.env'), 'utf8'))
       await seedLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN])
     }

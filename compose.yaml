@@ -10,6 +10,7 @@ services:
       - postgres_password
       - migration_password
       - runtime_password
+      - worker_password
     volumes:
       - postgres_data:/var/lib/postgresql
     ports:
@@ -45,6 +46,8 @@ secrets:
     file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/migration_password
   runtime_password:
     file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/runtime_password
+  worker_password:
+    file: ./.local/${COMPOSE_PROJECT_NAME}/secrets/worker_password
 
 volumes:
   postgres_data:

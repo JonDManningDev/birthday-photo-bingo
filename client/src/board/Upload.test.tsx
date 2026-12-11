@@ -20,6 +20,11 @@ test('a guest selects and explicitly uploads a photo while another challenge rem
   const file = new File(['image'], 'balloons.heic', {type: 'image/heic'})
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/accept')) {
+      expect(options.method).toBe('POST')
+      return Response.json({state: 'accepted', photoVersionId: 'version', boardSpaceId: '1',
+        attemptId: url.split('/').at(-2), acceptedAt: '2026-12-10T20:00:00Z', isScoringEligible: true})
+    }
     if (url.includes('/photo-upload-attempts/')) {
       begins++
       const id = url.split('/').at(-1)
@@ -54,6 +59,18 @@ test('a guest selects and explicitly uploads a photo while another challenge rem
   fireEvent.click(screen.getByRole('button', {name: 'Volver'}))
   fireEvent.click(await screen.findByRole('button', {name: /Con globos.*Subiendo/}))
   releasePut()
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Foto enviada. Esperando confirmación.'))
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Completa · Procesando'))
   expect(begins).toBe(1)
+})
+
+test('a returning guest sees a late photo on the board and in challenge detail', async () => {
+  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/session') ? Response.json(session)
+    : Response.json({...session, phase: 'ended', spaces: [{id: 'one', position: 1, currentPhotoVersionId: 'accepted',
+      processingStatus: 'pending', isScoringEligible: false, challenge: {title: {en: 'Balloon pals', es: 'Con globos'},
+        description: {en: 'Meet a guest', es: 'Conoce a alguien'}, artworkKey: 'balloon'}}]}))
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', {name: /Balloon pals.*Photo added after game end/}))
+  expect(screen.getByRole('status').textContent).toBe('Photo added after game end')
+  expect(screen.queryByRole('button', {name: 'Upload'})).toBeNull()
 })

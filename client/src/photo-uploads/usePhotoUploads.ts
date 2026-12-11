@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { uploadPhoto } from './api'
 
-export type UploadState = 'uploading' | 'staged' | 'failed' | 'occupied'
+export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied'
 
 export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({})

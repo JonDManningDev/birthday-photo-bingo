@@ -1,3 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import pg from 'pg'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -7,15 +10,25 @@ import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
 
-test('an authorized attempt stages private bytes and leaves its board space empty', async t => {
+test('a joined phone stages a private photo and receives a durable acceptance', async t => {
   const {run, settings, cleanup} = disposableProject()
-  t.after(cleanup)
+  const closeClients = []
+  t.after(async () => {
+    try {
+      for (const close of closeClients.reverse()) await close()
+    } finally {
+      cleanup()
+    }
+  })
   run('local:setup')
   const env = {...settings('services.env'), ...settings('storage.env')}
   const storage = createObjectStorage(env)
   const db = connectDatabase(env.DATABASE_URL)
-  const app = createApp(db, storage)
-  t.after(async () => { await app.close(); storage.close(); await db.destroy() })
+  const queue = new pg.Client({connectionString: env.WORKER_DATABASE_URL})
+  await queue.connect()
+  closeClients.push(() => queue.end())
+  const app = createApp(db, storage, {maxBytes: 4096, maxPixels: 1000})
+  closeClients.push(async () => { await app.close(); storage.close(); await db.destroy() })
   const base = '/api/games/' + fixtureId(1)
   const pins = settings('team-pins.env')
   const join = async (id, pin) => {
@@ -35,7 +48,7 @@ test('an authorized attempt stages private bytes and leaves its board space empt
   assert.equal(first.json().attemptId, attemptId)
   const url = new URL(first.json().uploadUrl)
   const key = url.pathname.slice(('/' + env.S3_BUCKET + '/').length)
-  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh1sAAAAASUVORK5CYII=', 'base64')
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
   assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
   assert.deepEqual(Buffer.from(await storage.readObject(key)), bytes)
   assert.equal((await fetch(url.origin + url.pathname)).status, 403)
@@ -57,11 +70,131 @@ test('an authorized attempt stages private bytes and leaves its board space empt
     assert.equal((await begin()).statusCode, 200)
   })
 
+  await t.test('an absent upload receives a recoverable error from the acceptance route', async () => {
+    const id = randomUUID()
+    assert.equal((await begin(guest.cookie, spaces[2].id, id)).statusCode, 200)
+    const response = await app.inject({method: 'POST', url: base + '/photo-upload-attempts/' + id + '/accept', headers: {cookie: guest.cookie}})
+    assert.equal(response.json().code, 'upload_missing')
+    assert.equal(response.statusCode, 404)
+  })
+
+  const accept = (id, cookie = guest.cookie) => app.inject({method: 'POST',
+    url: base + '/photo-upload-attempts/' + id + '/accept', headers: {cookie}})
+  await t.test('accepts verified bytes and returns their durable cutoff receipt on retry', async () => {
+    await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
+    const response = await accept(attemptId)
+    assert.equal(response.statusCode, 200)
+    const receipt = response.json()
+    assert.equal(receipt.state, 'accepted')
+    assert.equal(receipt.attemptId, attemptId)
+    assert.equal(receipt.boardSpaceId, spaces[0].id)
+    assert.equal(receipt.isScoringEligible, true)
+    assert.ok(Number.isFinite(Date.parse(receipt.acceptedAt)))
+    const acceptedSpace = (await read()).json().spaces[0]
+    assert.equal(acceptedSpace.currentPhotoVersionId, receipt.photoVersionId)
+    assert.equal(acceptedSpace.processingStatus, 'pending')
+    assert.equal(acceptedSpace.isScoringEligible, true)
+    await db.updateTable('games').set({ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
+    assert.ok((await fetch(url, {method: 'PUT', body: 'different bytes'})).ok)
+    assert.deepEqual((await accept(attemptId)).json(), receipt)
+    const source = await db.selectFrom('photo_versions').select('source_object_key')
+      .where('id', '=', receipt.photoVersionId).executeTakeFirstOrThrow()
+    assert.deepEqual(Buffer.from(await storage.readObject(source.source_object_key)), bytes)
+  })
+
+  async function stage(space, cookie = guest.cookie) {
+    const id = randomUUID()
+    const response = await begin(cookie, space.id, id)
+    assert.equal(response.json().state, 'upload_required')
+    const url = response.json().uploadUrl
+    assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
+    return {id, url, cookie}
+  }
+
+  await t.test('rejects invalid or oversized bytes and preserves an empty space', async () => {
+    const staged = await stage(spaces[3])
+    const jpeg = await sharp(bytes).jpeg().toBuffer()
+    const wide = await sharp({create: {width: 40, height: 40, channels: 3, background: 'blue'}}).png().toBuffer()
+    for (const [image, code, status] of [
+      [bytes.subarray(0, bytes.length - 12), 'invalid_image', 422],
+      [jpeg.subarray(0, jpeg.length - 12), 'invalid_image', 422],
+      [await sharp(bytes).gif().toBuffer(), 'invalid_image', 422],
+      [Buffer.alloc(4097), 'image_too_large', 413],
+      [wide, 'image_too_large', 413],
+    ]) {
+      assert.ok((await fetch(staged.url, {method: 'PUT', body: image})).ok)
+      const response = await accept(staged.id)
+      assert.equal(response.json().code, code)
+      assert.equal(response.statusCode, status)
+      assert.equal((await read()).json().spaces[3].currentPhotoVersionId, null)
+    }
+    assert.ok((await fetch(staged.url, {method: 'PUT', body: jpeg})).ok)
+    assert.equal((await accept(staged.id)).json().state, 'accepted')
+  })
+
+  await t.test('first of two teammates wins one queued version after End', async () => {
+    const teammate = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
+    const [one, two] = await Promise.all([stage(spaces[4]), stage(spaces[4], teammate.cookie)])
+    assert.equal((await accept(one.id, two.cookie)).json().code, 'attempt_not_found')
+    assert.equal((await accept(one.id, '')).statusCode, 401)
+    const responses = await Promise.all([accept(one.id), accept(two.id, two.cookie)])
+    const winners = responses.map(r => r.json()).filter(r => r.state === 'accepted')
+    const losers = responses.map(r => r.json()).filter(r => r.state === 'occupied')
+    assert.equal(winners.length, 1)
+    assert.deepEqual(losers, [{state: 'occupied', photoVersionId: winners[0].photoVersionId}])
+    assert.equal(winners[0].isScoringEligible, false)
+    assert.equal((await read()).json().spaces[4].isScoringEligible, false)
+    const jobs = await queue.query("select key, task_identifier from graphile_worker.jobs where key = $1",
+      ['process_photo:' + winners[0].photoVersionId])
+    assert.deepEqual(jobs.rows, [{key: 'process_photo:' + winners[0].photoVersionId, task_identifier: 'process_photo'}])
+    const versions = await db.selectFrom('photo_versions').where('board_space_id', '=', spaces[4].id).select('id').execute()
+    assert.deepEqual(versions, [{id: winners[0].photoVersionId}])
+  })
+
+  await t.test('queue failure rolls back acceptance and a retry uses the staged bytes', async () => {
+    const staged = await stage(spaces[5])
+    await queue.query('revoke execute on function jobs_api.enqueue_photo_processing(uuid) from bingo_app')
+    try {
+      assert.equal((await accept(staged.id)).statusCode, 503)
+      assert.equal((await read()).json().spaces[5].currentPhotoVersionId, null)
+      assert.equal((await db.selectFrom('photo_versions').where('upload_attempt_id', '=', staged.id).select('id').execute()).length, 0)
+    } finally {
+      await queue.query('grant execute on function jobs_api.enqueue_photo_processing(uuid) to bingo_app')
+    }
+    const replies = await Promise.all([accept(staged.id), accept(staged.id)])
+    assert.equal(replies[0].json().state, 'accepted')
+    assert.deepEqual(replies[1].json(), replies[0].json())
+  })
+
+  await t.test('an acceptance waiting on End records the committed cutoff', async () => {
+    await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
+    const staged = await stage(spaces[6])
+    const end = new pg.Client({connectionString: env.DATABASE_URL})
+    await end.connect()
+    try {
+      await end.query('begin')
+      const ended = await end.query('update games set ended_at = clock_timestamp() where id = $1 returning ended_at', [fixtureId(1)])
+      const accepting = accept(staged.id).then(response => response.json())
+      let waiting = false
+      for (let i = 0; i < 100 && !waiting; i++) {
+        const blocked = await end.query('select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting')
+        waiting = blocked.rows[0].waiting
+        if (!waiting) await delay(20)
+      }
+      assert.ok(waiting, 'acceptance should wait for the End transaction')
+      await end.query('commit')
+      const receipt = await accepting
+      assert.equal(receipt.state, 'accepted')
+      assert.equal(receipt.isScoringEligible, false)
+      assert.ok(Date.parse(receipt.acceptedAt) >= ended.rows[0].ended_at.getTime())
+      assert.deepEqual((await accept(staged.id)).json(), receipt)
+    } finally {
+      await end.end()
+    }
+  })
+
   await t.test('returns the version occupying the space without another upload grant', async () => {
-    const version = await db.insertInto('photo_versions').values({upload_attempt_id: attemptId,
-      board_space_id: spaces[0].id, source_object_key: 'source/fixture', source_media_type: 'image/png',
-      source_size_bytes: bytes.length, is_scoring_eligible: true}).returning('id').executeTakeFirstOrThrow()
-    await db.updateTable('board_spaces').set({current_photo_version_id: version.id}).where('id', '=', spaces[0].id).execute()
+    const version = {id: (await read()).json().spaces[0].currentPhotoVersionId}
     const occupied = await begin(guest.cookie, spaces[0].id, randomUUID())
     assert.equal(occupied.statusCode, 200)
     assert.deepEqual(occupied.json(), {state: 'occupied', photoVersionId: version.id})

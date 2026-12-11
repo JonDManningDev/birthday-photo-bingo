@@ -1,3 +1,4 @@
+import { photoLimits } from './photo-uploads/verify-photo.js'
 import { registerBoards } from './boards/routes.js'
 import Fastify from 'fastify'
 import type { Kysely } from 'kysely'
@@ -8,7 +9,7 @@ import { registerTeamAccess } from './team-access/routes.js'
 import { registerPhotoUploads } from './photo-uploads/routes.js'
 import type { createObjectStorage } from './storage/object-storage.js'
 
-export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>) {
+export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>, limits = photoLimits(process.env)) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } })
   app.register(registerHealthRoutes)
   if (db) app.register(async party => {
@@ -21,7 +22,7 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
     })
     party.register(registerTeamAccess, { db })
     party.register(registerBoards, { db })
-    if (storage) party.register(registerPhotoUploads, { db, storage })
+    if (storage) party.register(registerPhotoUploads, { db, storage, limits })
   })
   return app
 }
