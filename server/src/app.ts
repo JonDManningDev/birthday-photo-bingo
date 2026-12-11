@@ -5,7 +5,10 @@ import type { DB } from './database/types.js'
 import { registerHealthRoutes } from './health/routes.js'
 import { registerTeamAccess } from './team-access/routes.js'
 
-export function createApp(db?: Kysely<DB>) {
+import { registerPhotoUploads } from './photo-uploads/routes.js'
+import type { createObjectStorage } from './storage/object-storage.js'
+
+export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } })
   app.register(registerHealthRoutes)
   if (db) app.register(async party => {
@@ -18,6 +21,7 @@ export function createApp(db?: Kysely<DB>) {
     })
     party.register(registerTeamAccess, { db })
     party.register(registerBoards, { db })
+    if (storage) party.register(registerPhotoUploads, { db, storage })
   })
   return app
 }

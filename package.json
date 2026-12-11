@@ -32,6 +32,7 @@
     "local:seed": "tsx scripts/local-database.mjs seed",
     "verify:local": "tsx scripts/verify-local.mjs",
     "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup",
+    "test:local:photo-upload": "tsx --test scripts/test-photo-upload.mjs",
     "test:local:board": "tsx --test scripts/test-board-read.mjs",
     "local:phone:cors": "node scripts/local-services.mjs phone-cors",
     "local:phone": "npm run build --workspace client && npm run local:phone:cors && tsx scripts/local-phone.mjs",

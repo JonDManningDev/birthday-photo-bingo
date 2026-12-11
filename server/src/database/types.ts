@@ -19,6 +19,7 @@ export interface Boards {
 
 export interface BoardSpaces {
   board_id: string;
+  current_photo_version_id: string | null;
   game_challenge_id: string | null;
   id: Generated<string>;
   position: number;
@@ -96,6 +97,30 @@ export interface Games {
   started_at: Timestamp | null;
 }
 
+export interface PhotoUploadAttempts {
+  board_space_id: string;
+  created_at: Generated<Timestamp>;
+  failure_code: string | null;
+  id: string;
+  staging_object_key: string;
+  status: Generated<string>;
+  team_session_id: string;
+}
+
+export interface PhotoVersions {
+  accepted_at: Generated<Timestamp>;
+  board_space_id: string;
+  id: Generated<string>;
+  is_scoring_eligible: boolean;
+  large_object_key: string | null;
+  processing_status: Generated<string>;
+  source_media_type: string;
+  source_object_key: string;
+  source_size_bytes: number;
+  thumbnail_object_key: string | null;
+  upload_attempt_id: string;
+}
+
 export interface Teams {
   display_name: string;
   game_id: string;
@@ -124,6 +149,8 @@ export interface DB {
   game_challenge_exclusions: GameChallengeExclusions;
   game_challenges: GameChallenges;
   games: Games;
+  photo_upload_attempts: PhotoUploadAttempts;
+  photo_versions: PhotoVersions;
   team_sessions: TeamSessions;
   teams: Teams;
 }

@@ -179,6 +179,14 @@ If the phone cannot download the certificate or load the app, confirm the PC's c
 
 Only the public root certificate belongs on the iPhone. The phone command creates a host-specific certificate valid for 90 days, discards the root signing key, and keeps the leaf private key under the project's ignored `.local/` directory. For a different IP, restart with the new value and trust the newly printed root. To renew an expired certificate, stop the gateway, move the matching `phone-tls-<IP>` directory to a private backup location, restart and install the new root. Remove old profiles from the iPhone in **General → VPN & Device Management** when rehearsal is over.
 
+### Stage a guest photo
+
+Join Party Guests, open **Balloon pals** and select **Upload**. Choose the camera or photo library, check the filename and tap **Upload** to send the file. **Go back** before confirmation discards the selection. During transfer, tap **Board** and open another challenge. The original space shows **Uploading**, then **Photo sent. Waiting for confirmation.** after Garage receives the file. Staging alone leaves the space incomplete.
+
+Run `npm.cmd run test:local:photo-upload` to exercise the registered Fastify route and verify the staged bytes on disposable PostgreSQL and Garage services. The five-minute PUT is restricted to one private staging key. The local database stores the attempt ID with its creating device session and board space.
+
+A desktop Chrome run through the loopback HTTPS gateway exercised camera cancellation in English and library selection in Spanish. While the signed PUT was held in flight, the guest opened a different challenge and returned to the original. After the PUT completed, the authenticated storage read matched the selected PNG. Physical camera capture and Safari suspension require the iPhone rehearsal.
+
 ### Verify the phone gateway on Windows
 
 Run `npm.cmd run test:local:phone` with Docker running. The disposable checks cover exact-origin bucket CORS, HTTPS with certificate and IP verification, the app and health route, a signed cross-origin preflight and PUT through the storage proxy, authenticated byte comparison and denial of the unsigned read. They provision their own projects. The normal `npm.cmd run verify` and compiled API health check above remain Docker-independent.

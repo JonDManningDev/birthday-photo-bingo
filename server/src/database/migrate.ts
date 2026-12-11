@@ -4,11 +4,13 @@ import * as gamePool from './migrations/001_game_pool.js'
 import * as boards from './migrations/002_boards.js'
 import * as sessions from './migrations/003_team_sessions.js'
 
+import * as uploads from './migrations/004_photo_uploads.js'
+
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
     db,
     migrationTableSchema: 'bingo_migrations',
-    provider: { getMigrations: async () => ({ '001_game_pool': gamePool, '002_boards': boards, '003_team_sessions': sessions }) },
+    provider: { getMigrations: async () => ({ '001_game_pool': gamePool, '002_boards': boards, '003_team_sessions': sessions, '004_photo_uploads': uploads }) },
   })
   const { results, error } = await migrator.migrateToLatest()
   if (error) throw error

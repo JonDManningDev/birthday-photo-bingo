@@ -5,10 +5,14 @@ import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
 import { boardCopy } from './language'
 import { ChallengeArt } from './ChallengeArt'
+import { PhotoPicker } from '../photo-uploads/PhotoPicker'
+import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
+import { uploadCopy } from '../photo-uploads/language'
 import styles from './Board.module.css'
 
-function currentSpaceId() {
-  return new URLSearchParams(window.location.hash.slice(1)).get('space')
+function currentRoute() {
+  const hash = new URLSearchParams(window.location.hash.slice(1))
+  return {spaceId: hash.get('space'), picker: hash.get('view') === 'upload'}
 }
 
 export function Board({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
@@ -18,12 +22,18 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const [spaceId, setSpaceId] = useState(currentSpaceId)
+  const [route, setRoute] = useState(currentRoute)
+  const {uploads, submit} = usePhotoUploads(gameId, session, restoreSession)
   const lastTile = useRef<string | null>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const words = boardCopy[language]
-  const selected = board?.spaces.find(space => space.id === spaceId)
-  const complete = board?.spaces.filter(space => !space.challenge).length ?? 0
+  const selected = board?.spaces.find(space => space.id === route.spaceId)
+  const upload = selected && uploads[selected.id]
+  const eligible = selected?.challenge && !selected.currentPhotoVersionId && board?.phase !== 'before_start'
+  const canPick = eligible && (!upload || upload === 'failed')
+  const showPicker = route.picker && canPick
+  const uploadWords = uploadCopy[language]
+  const complete = board?.spaces.filter(space => !space.challenge || space.currentPhotoVersionId || uploads[space.id] === 'occupied').length ?? 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -50,7 +60,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   }, [gameId, session, restoreSession, reload])
 
   useEffect(() => {
-    const followHistory = () => setSpaceId(currentSpaceId())
+    const followHistory = () => setRoute(currentRoute())
     window.addEventListener('hashchange', followHistory)
     return () => window.removeEventListener('hashchange', followHistory)
   }, [])
@@ -64,20 +74,30 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       document.getElementById('tile-' + lastTile.current)?.focus()
       lastTile.current = null
     }
-  }, [selectedId])
+  }, [selectedId, showPicker])
 
   function openSpace(space: BoardSpace) {
     window.history.pushState({fromBoard: true}, '', '#space=' + encodeURIComponent(space.id))
-    setSpaceId(space.id)
+    setRoute(currentRoute())
   }
   function closeDetail() {
-    if (window.history.state?.fromBoard) window.history.back()
+    if (window.history.state?.fromDetail || route.picker) window.history.pushState(null, '', window.location.pathname + window.location.search)
+    else if (window.history.state?.fromBoard) window.history.back()
     else window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    setSpaceId(null)
+    setRoute({spaceId: null, picker: false})
+  }
+  function openPicker() {
+    window.history.pushState({fromDetail: true}, '', '#space=' + encodeURIComponent(selected!.id) + '&view=upload')
+    setRoute(currentRoute())
+  }
+  function closePicker() {
+    if (window.history.state?.fromDetail) window.history.back()
+    else window.history.replaceState(null, '', '#space=' + encodeURIComponent(selected!.id))
+    setRoute({spaceId: selected!.id, picker: false})
   }
 
   const title = selected?.challenge?.title[language] ?? words.free
-  return <GameShell language={language} changeLanguage={changeLanguage} title={selected ? words.detail : words.board}
+  return <GameShell language={language} changeLanguage={changeLanguage} title={showPicker ? uploadWords.title : selected ? words.detail : words.board}
     footer={<><button className={styles.boardLink} aria-current={selected ? undefined : 'page'} onClick={closeDetail}
       disabled={!selected}>{words.boardLink}</button><span>{session.team.displayName}</span></>}>
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
@@ -88,31 +108,43 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
       <div className={styles.grid}>{board.spaces.map(space =>
-        <BoardTile key={space.id} space={space} language={language} open={() => openSpace(space)} />,
+        <BoardTile key={space.id} space={space} language={language} upload={uploads[space.id]} open={() => openSpace(space)} />,
       )}</div>
     </section>}
-    {selected && <section className={styles.detail} aria-labelledby="challenge-title" onKeyDown={event => {
+    {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
+      back={closePicker} submit={file => {
+        window.history.replaceState(window.history.state, '', '#space=' + encodeURIComponent(selected.id))
+        setRoute(currentRoute())
+        void submit(selected.id, file)
+      }} />}
+    {selected && !showPicker && <section className={styles.detail} aria-labelledby="challenge-title" onKeyDown={event => {
       if (event.key === 'Escape') closeDetail()
     }}>
       <div className={styles.detailTop}>
-        <span className={styles.status}>{selected.challenge ? words.incomplete : '✓ ' + words.complete}</span>
+        <span className={styles.status}>{selected.challenge && !selected.currentPhotoVersionId && upload !== 'occupied' ? words.incomplete : '✓ ' + words.complete}</span>
         <button ref={closeButton} aria-label={words.close} onClick={closeDetail}>×</button>
       </div>
       <h2 id="challenge-title" className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <p>{selected.challenge?.description[language] ?? words.freeDescription}</p>
+      {upload && <p role={upload === 'failed' ? 'alert' : 'status'}>{uploadWords[upload]}</p>}
+      {canPick && <button onClick={openPicker}>{uploadWords.upload}</button>}
       <button onClick={closeDetail}>{words.back}</button>
     </section>}
   </GameShell>
 }
 
-function BoardTile({space, language, open}: {space: BoardSpace, language: Language, open: () => void}) {
+function BoardTile({space, language, open, upload}: {
+  space: BoardSpace, language: Language, open: () => void, upload: UploadState | undefined,
+}) {
+  const completed = !space.challenge || !!space.currentPhotoVersionId || upload === 'occupied'
   const words = boardCopy[language]
   const title = space.challenge?.title[language] ?? words.free
-  return <button id={'tile-' + space.id} className={styles.tile} data-complete={!space.challenge}
-    aria-label={title + ', ' + (space.challenge ? words.incomplete : words.complete)} onClick={open}>
+  return <button id={'tile-' + space.id} className={styles.tile} data-complete={completed}
+    aria-label={title + ', ' + (completed ? words.complete : upload ? uploadCopy[language][upload] : words.incomplete)} onClick={open}>
     <ChallengeArt artworkKey={space.challenge?.artworkKey ?? 'star'} className={styles.art} />
     <span>{title}</span>
-    {!space.challenge && <small>{words.complete}</small>}
-    {!space.challenge && <span className={styles.mark} aria-hidden="true">✓</span>}
+    {upload && !completed && <small>{uploadCopy[language][upload]}</small>}
+    {completed && <small>{words.complete}</small>}
+    {completed && <span className={styles.mark} aria-hidden="true">✓</span>}
   </button>
 }

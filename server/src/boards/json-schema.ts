@@ -12,9 +12,9 @@ export const boardResponse = {
   properties: {
     boardId: uuid, sessionId: uuid, phase: {type: 'string', enum: ['before_start', 'playing', 'ended']},
     spaces: {type: 'array', items: {
-      type: 'object', required: ['id', 'position', 'challenge'],
+      type: 'object', required: ['id', 'position', 'challenge', 'currentPhotoVersionId'],
       properties: {
-        id: uuid, position: {type: 'integer'},
+        currentPhotoVersionId: {anyOf: [uuid, {type: 'null'}]}, id: uuid, position: {type: 'integer'},
         challenge: {anyOf: [{type: 'null'}, {
           type: 'object', required: ['title', 'description', 'artworkKey'],
           properties: {title: localized, description: localized, artworkKey: {type: 'string'}},

@@ -79,7 +79,7 @@ export async function readBoard(db: Kysely<DB>, boardId: string) {
     .innerJoin('boards as b', 'b.id', 's.board_id')
     .innerJoin('teams as t', 't.id', 'b.team_id')
     .innerJoin('games as g', 'g.id', 't.game_id')
-    .select(['s.id', 's.position', 'g.started_at', 'g.ended_at'])
+    .select(['s.id', 's.position', 's.current_photo_version_id as currentPhotoVersionId', 'g.started_at', 'g.ended_at'])
     .select(eb => jsonObjectFrom(
       eb.selectFrom('game_challenges as c').whereRef('c.id', '=', 's.game_challenge_id')
         .select(['c.artwork_key as artworkKey'])
@@ -92,5 +92,5 @@ export async function readBoard(db: Kysely<DB>, boardId: string) {
   const game = rows[0]
   if (!game) return null
   const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
-  return { boardId, phase, spaces: rows.map(({ id, position, challenge }) => ({ id, position, challenge })) }
+  return { boardId, phase, spaces: rows.map(({ id, position, challenge, currentPhotoVersionId }) => ({ id, position, challenge, currentPhotoVersionId })) }
 }

@@ -1,0 +1,6 @@
+.panel { display: grid; gap: .75rem; background: var(--surface); padding: 1rem; border: 1px solid var(--border); border-bottom-width: 4px; border-radius: 8px; }
+.panel h2, .panel p { margin: 0; overflow-wrap: anywhere; }
+.picker { position: relative; cursor: pointer; text-align: center; padding: .65em; min-height: 44px; background: var(--button); border: 2px solid var(--border); border-bottom-width: 4px; }
+.picker input { cursor: pointer; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.picker:focus-within { outline: 3px solid #007597; outline-offset: 2px; }
+.primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }

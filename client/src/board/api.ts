@@ -8,6 +8,7 @@ export interface Challenge {
 }
 export interface BoardSpace {
   id: string
+  currentPhotoVersionId: string | null
   position: number
   challenge: Challenge | null
 }
