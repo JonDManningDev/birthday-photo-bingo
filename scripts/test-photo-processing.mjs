@@ -177,13 +177,17 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     await assert.rejects(queue.query('update board_spaces set current_photo_version_id = null where false'), {code: '42501'})
   })
 
-  await t.test('setup and a media restart preserve the saved board and previews', async () => {
+  await t.test('ordinary shutdown and setup preserve the session, board, current version and previews', async () => {
+    await queue.end()
+    run('local:down')
     run('local:setup')
-    compose(['restart', 'api', 'worker'])
+    run('local:media')
     base = apiBase()
-    await until(async () => {
-      try {return (await board()).spaces[0].currentPhotoVersionId === firstVersion} catch {return false}
-    }, 'saved board after restart')
+    const saved = await board()
+    assert.equal(saved.sessionId, guest.sessionId)
+    assert.equal(saved.boardId, guest.boardId)
+    assert.equal(saved.spaces[0].currentPhotoVersionId, firstVersion)
+    assert.equal(saved.spaces[0].processingStatus, 'ready')
     await checkJpeg(firstVersion, 'large', 64, 96, true)
     await checkJpeg(firstVersion, 'thumbnail', 64, 96, true)
   })

@@ -9,6 +9,7 @@ export function disposableProject() {
   const { compose, directory, env } = localComposeProject({
     ...process.env,
     BINGO_LOCAL_PROJECT: 'birthday-photo-bingo-test-' + randomUUID(),
+    BINGO_MEDIA_PORT: '0',
     BINGO_POSTGRES_PORT: '0',
     BINGO_S3_PORT: '0',
   })

@@ -76,7 +76,16 @@ try {
   await assertDeveloperData()
 
   // The suites inherit the edited project's environment, just as they would in a developer's shell.
-  for (const command of ['test:local:services', 'test:local:database', 'test:local:storage', 'test:local:team-access', 'test:local:board', 'test:local:photo-upload', 'test:local:photo-processing']) {
+  for (const command of [
+    'test:local:services',
+    'test:local:database',
+    'test:local:storage',
+    'test:local:team-access',
+    'test:local:board',
+    'test:local:photo-upload',
+    'test:local:photo-processing',
+    'test:local:phone',
+  ]) {
     run(command)
   }
   await assertDeveloperData()
