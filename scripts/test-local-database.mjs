@@ -34,8 +34,13 @@ test('database commands migrate and seed an isolated game', async (t) => {
         assert.deepEqual(await query('select * from boards'), [])
         const [board] = await query('insert into boards (team_id) values ($1) returning *', [team.id])
         const [space] = await query('insert into board_spaces (board_id, position) values ($1, 1) returning *', [board.id])
+        const [duplicate] = await query("insert into teams (game_id, display_name) values ($1, ' COUSINS ') returning *", [game.id])
+        assert.throws(() => run('local:migrate', 'pipe'), error => error.stderr.toString().includes('Resolve duplicate team names'))
+        assert.deepEqual(await query('select * from teams where id = $1', [duplicate.id]), [duplicate])
+        await query('delete from teams where id = $1', [duplicate.id])
         run('local:migrate')
         assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null, pin_ciphertext: null }])
+        await assert.rejects(query("insert into teams (game_id, display_name) values ($1, ' COUSINS ')", [game.id]), {code: '23505'})
         assert.deepEqual(await query('select * from games'), [{
           ...game, is_current: false, host_team_competes: true, started_by_host_session_id: null, ended_by_host_session_id: null,
         }])

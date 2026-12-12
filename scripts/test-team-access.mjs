@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
+import {existsSync, renameSync} from 'node:fs'
+import {join as path} from 'node:path'
 import {sql} from 'kysely'
 import { test } from 'node:test'
 import { createApp } from '../server/src/app.ts'
@@ -9,7 +11,7 @@ import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
 
 test('the current lobby creates a guest team and its creator membership together', async t => {
-  const {run, settings, cleanup} = disposableProject()
+  const {run, settings, cleanup, env: project} = disposableProject()
   t.after(cleanup)
   run('local:services')
   run('local:migrate')
@@ -92,6 +94,14 @@ test('the current lobby creates a guest team and its creator membership together
     } finally {
       await admin.destroy()
     }
+  })
+  await t.test('local setup cannot replace a missing key when regenerating services.env', async () => {
+    const directory = path('.local', project.BINGO_LOCAL_PROJECT)
+    const key = path(directory, 'secrets', 'guest-pin-key')
+    renameSync(key, key + '.backup')
+    renameSync(path(directory, 'services.env'), path(directory, 'services.env.backup'))
+    assert.throws(() => run('local:services', 'pipe'), error => error.stderr.toString().includes('Restore the original'))
+    assert.equal(existsSync(key), false)
   })
 })
 
