@@ -1,0 +1,20 @@
+.popup {
+  width: min(90%, 23rem); max-height: 90dvh; overflow: auto; overscroll-behavior: contain;
+  padding: 1.25rem; text-align: center; overflow-wrap: anywhere; line-height: 1.4;
+  color: var(--ink); background: var(--surface); border: 4px solid var(--bingo-mark);
+  box-shadow: inset 0 0 0 5px var(--bingo-surface), 0 6px var(--bingo-mark);
+}
+.popup::backdrop { background: rgb(10 38 30 / 65%); }
+.popup svg { width: 2.5rem; filter: drop-shadow(0 3px var(--bingo-mark)); }
+.popup h2 { margin: .4rem 0; font-size: 1.6rem; line-height: 1.2; color: var(--bingo-mark); }
+.popup p { margin: .6rem 0; }
+.popup button {
+  margin-top: .5rem; font-family: var(--font-heading); font-size: 1.15rem;
+  color: var(--light-ink); background: var(--primary);
+}
+@media (max-height: 520px) {
+  .popup { padding: .8rem; }
+  .popup svg { width: 1.5rem; }
+  .popup h2 { font-size: 1.32rem; }
+  .popup button { font-size: 1rem; }
+}
