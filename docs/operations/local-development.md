@@ -475,6 +475,57 @@ The host accepted the iPhone and BlueStacks results for [the scoring rehearsal](
 
 To repeat the double bingo, use an isolated game with positions 1–4, 7, 12, 15 and 16 eligible and milestones 2 and 3 open. Fill 5 and 6, then 8. Verify one celebration on the sender, the preserved draft on another space, six points on both phones and no replay after reopening. Use a fresh race fixture for the head-to-head test because both teams in the retained game have already claimed their bonuses.
 
+## Host lifecycle rehearsal
+
+### Windows checks, December 11, 2026
+
+[Host rehearsal #54](https://github.com/JonDManningDev/birthday-photo-bingo/issues/54) used build `17c0a16`, Node 22.22.2 and npm 12.2.1 in a separate worktree. The saved phone and scoring-race games stayed untouched.
+
+- `npm.cmd run verify` passed type checking, lint, 43 client tests, three server and Compose tests, and both builds.
+- `npm.cmd run verify:local` passed 72 tests in disposable projects. Fresh migration, generated types, populated upgrade, repeated setup and restart preserved the expected sessions, assignments, scoring history, photo links and private files. The upgraded Start retained its unknown actor.
+- Registered Fastify routes with PostgreSQL covered lobby denials, conditional reads, changed or revoked access during writes, repeated recovery, code replacement, a failed second board, concurrent Starts with tied opening bonuses and two hosts confirming End on either side of photo acceptance. Signed Garage transfers and the Linux worker covered credit through delayed previews, failure, retry, replay and restart. The log retained the earlier failure after repair.
+
+### Desktop Chrome walkthrough
+
+Headless Chrome 158.0.8127.109 ran the production client at 320 × 480 CSS pixels over loopback HTTPS, with certificate verification bypassed in the test contexts. Each run used `local:prepare` for a fresh game, `local:host-setup` with a simulated interactive terminal and separate browser contexts for Party Guests, a Birthday Crew teammate and the host. Repeating preparation and credential setup left the original password and code usable. The client used the running Linux API, Garage and worker. The file picker supplied the repository’s sample JPEG.
+
+| Check | Host and play | Host only |
+| --- | --- | --- |
+| English lobby, Spanish review and Start | Both teams reached a 16-space board automatically. | Party Guests reached a 16-space board. Birthday Crew reached status with no board. |
+| Host sign-out, two recoveries with one code, then sign-in | Sign-out returned to the board. The teammate could view both ranked teams. | Sign-out returned to status. Only Party Guests appeared in standings. |
+| Photos and monitoring | A host draft survived switching to the dashboard and back. The host submitted it and saw the preview. | The host could monitor the guest without submitting or ranking. |
+| Final scores after a late photo | Party Guests 2, Birthday Crew 0 | Party Guests 2 |
+
+In both games the Spanish guest completed row 1 and dismissed the celebration. Filtering the English log by team and accepted photos showed four plays. The fourth showed a preview, row 1 and milestone 1. Each game had one Start, one opening per competitor and one End. The host canceled End in English, then confirmed in Spanish. The Start and End session labels differed after host sign-out and recovery. The fifth guest photo showed the late message and preview with no celebration. Refreshing the log showed one late entry. Repeating `local:prepare -- <uuid>` and reloading all three contexts preserved their access, completed spaces and final scores. Neither ordinary context requested readiness, dashboard or log data.
+
+Polling intervals measure gaps between browser request starts across repeated runs. The Start measurement includes the time to display both views.
+
+| Visible view or action | Observed in both modes |
+| --- | --- |
+| Waiting lobby and signed-in review, 15.7 s sample | Three phase reads per waiting session and three readiness reads for the host, about 5.01 s apart |
+| Start click to both ordinary views visible | 3.38–4.40 s across runs |
+| Playing dashboard and leaderboard, 46.5 s sample | About 5.01 s between reads, with no extra phase timer |
+| Idle board or status in the same window | Three phase reads about 15.01 s apart, zero board reads |
+| Simulated hidden state, 36 s | Zero session, readiness, phase, dashboard, board, leaderboard or log reads |
+| First two seconds after simulated return | One session read per context, one board read per context with a board and one dashboard read for the host |
+| Settled views after End, 32.5 s | No periodic reads of those resources |
+
+A headless browser freeze request alone left polling active. The hidden and return samples explicitly changed the page visibility signal. Actual browser suspension and foreground behavior still need the device check.
+
+### Pending home Wi-Fi walkthrough · Prueba pendiente por wifi en casa
+
+Use Safari on a physical iPhone and Chrome on emulated Android in BlueStacks. Swap English and Spanish for the second game. Record the build, device and OS versions, browser versions, screen size, language, network, timings and any failed step for each game. Keep credentials, identifiers, addresses, photos and signed URLs out of the evidence.
+
+1. **Prepare / Preparar.** In a separate checkout use a fresh `BINGO_LOCAL_PROJECT` and unused gateway ports per game. Follow [fresh preparation](#prepare-a-fresh-game-before-start) and [private host setup](#set-up-host-access). Start `npm.cmd run local:phone` with the [home Wi-Fi settings](#start-the-windows-rehearsal). On each browser verify the root fingerprint and run `/phone-check/` for 33 matching bytes and unsigned 403.
+2. **Join team / Unirme al equipo.** Use the saved game link in two fresh Safari profiles for Birthday Crew and a clean BlueStacks context for Party Guests. Cookies can span ports. Leave earlier sessions alone. Check the waiting message, switch languages and reopen each link. The guest has no host navigation. Only one Birthday Crew profile signs in via **Host controls / Anfitrión**.
+3. **Review & start / Revisar e iniciar.** Check teams, readiness and saved participation. Choose **Host and play / Organizar y jugar** in one game and **Host only / Solo organizar** in the other. Tap **Start game / Iniciar juego**. Time automatic lobby exit. Verify the teammate’s board or status and whether Birthday Crew appears in **Leaderboard / Posiciones**.
+4. **Upload / Subir.** Submit camera and library photos. While competing, switch from a selected file to the dashboard and return to the same challenge. Check the draft, transfer, preview and any queued award. Sign out of host controls, check that ordinary play or status continues, then use **Recover password / Recuperar contraseña** twice with the same code and sign in again.
+5. **Game log / Registro del juego.** Compare outstanding attempts with accepted photos waiting for previews. Filter by team and event, expand a scoring play and check its lines, bonuses and preview. Check reachability on a short screen and confirm the teammate cannot see private data.
+6. **End game / Terminar juego.** Review counts and select **Keep playing / Seguir jugando**. Reopen and choose **End scoring / Cerrar puntuación**. Submit another photo, check the late message, refresh standings and log, and verify unchanged totals plus one attributed Start and End.
+7. **Measure / Medir.** Count only the GET classes above, anonymous role, UTC arrival and response status including 304. Use separate time windows if profiles share an address. Compare several visible intervals per view against the desktop table, hide settled views for over 35 seconds, return and count revalidations. Check again after End. Record visible changes separately from request timing. Stop only the new gateways and run `local:down` per project.
+
+[Party rehearsal #13](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13) retains the second physical iPhone, physical Android, cellular interruption and load checks.
+
 ## Planned device and hosted testing
 
 The guest submission path and media processing use the phone gateway above. The development PC has BlueStacks available for Android browser checks.
