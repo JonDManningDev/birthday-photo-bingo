@@ -30,11 +30,15 @@ function start() {
   const workerPassword = readFileSync(join(directory, 'secrets', 'worker_password'), 'utf8')
   const localEndpoint = `http://127.0.0.1:${storagePort}`
   const keyPath = join(directory, 'secrets', 'guest-pin-key')
+  const provisioned = join(directory, 'guest-pin-key.provisioned')
   const previous = join(directory, 'services.env')
-  if (!existsSync(keyPath) && existsSync(previous) && parseEnv(readFileSync(previous, 'utf8')).GUEST_PIN_KEY) {
+  const previouslyConfigured = existsSync(provisioned) || (existsSync(previous) && parseEnv(readFileSync(previous, 'utf8')).GUEST_PIN_KEY)
+  if (previouslyConfigured && !existsSync(keyPath)) {
     throw new Error('Restore the original secrets/guest-pin-key before restarting local services.')
   }
   prepareSecret(keyPath, randomBytes(32).toString('base64'))
+  // Keep the record of initial provisioning separate from the generated environment and the key itself.
+  prepareSecret(provisioned, 'Restore the original secrets/guest-pin-key if it is missing.\n')
   const hostFile = join(directory, 'secrets', 'host.env')
   prepareSecret(hostFile, 'HOST_PIN=' + String(randomInt(10000)).padStart(4, '0'))
   const hostPin = parseEnv(readFileSync(hostFile, 'utf8')).HOST_PIN

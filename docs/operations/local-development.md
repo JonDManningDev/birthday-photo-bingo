@@ -369,6 +369,14 @@ Run `npm.cmd run test:local:readiness` for host access, conditional reads, compe
 
 The Windows desktop Chrome 158 walkthrough used separate host and guest sessions with disposable local services. At 320 × 540 the host saw one outstanding attempt and three accepted photos awaiting previews, canceled in both languages, then confirmed in Spanish with text enlarged to 125%. A simulated connection failure allowed a retry. At 320 × 480 the returning guest’s staged fourth photo completed the row after End and showed a late status with zero points and no celebration. The host could refresh the final standings and open the log. Safari and BlueStacks remain separate rehearsal checks.
 
+### Create a guest team and protect its PIN
+
+After `npm.cmd run local:setup` and `npm.cmd run dev`, open the [party lobby](http://localhost:5173/) before Start. Choose **Create a team / Crear un equipo**, enter a name of 2–30 characters and type the four-digit PIN twice. A second browser can select that name, confirm the team and enter its PIN. Each device gets its own 30-day membership. Selecting the same team again with a valid membership keeps its original expiry.
+
+Local services provision a random 32-byte key in the ignored `.local/<project>/secrets/guest-pin-key` file and supply it to the server as `GUEST_PIN_KEY` through `services.env`. Keep a private backup with your recovery materials. A hosted server needs its own persistent, randomly generated 32-byte key encoded in standard base64. Never send this key to the client. If the key is missing or the server cannot decrypt an existing PIN, restore the original key before restarting.
+
+Migration 015 stops if two existing teams in one game share a name after trimming spaces and ignoring case. Resolve those names deliberately and rerun the migration. Existing guest hashes stay in place until a successful PIN entry converts the credential to encrypted storage in the same transaction as the membership. Repeating setup preserves existing credentials.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run local:seed`, then `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
