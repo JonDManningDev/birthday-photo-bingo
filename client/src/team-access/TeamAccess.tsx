@@ -131,6 +131,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     return () => controller.abort()
   }, [gameId, joinedKey, reload, rememberJoin])
 
+  const refreshLobby = useRef<() => void>(undefined)
   const lobby = view.kind === 'picker' ? view.lobby : undefined
   useEffect(() => {
     if (!lobby) return
@@ -164,6 +165,12 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
         }
       }
     }
+    refreshLobby.current = () => {
+      // A poll started before the conflict can still carry the older roster.
+      request?.abort()
+      request = undefined
+      void refresh()
+    }
     schedule()
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
@@ -172,6 +179,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
       window.removeEventListener('pageshow', refresh)
+      refreshLobby.current = undefined
       window.clearTimeout(timer)
       request?.abort()
     }
@@ -222,17 +230,20 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     const back = () => setForm(undefined)
 
     const {teams, canCreateTeam, canClaimHost} = view.lobby
+    const refresh = () => refreshLobby.current?.()
     if (form?.kind === 'host') return <HostClaim gameId={gameId} language={language} joined={joined}
-      back={() => { back(); setReload(value => value + 1) }} />
+      back={back} refresh={refresh} closed={canClaimHost ? undefined : teams.some(team => team.isHostTeam) ? 'host_claimed' : 'claim_closed'} />
+    const removed = form && 'team' in form && !teams.some(team => team.id === form.team.id)
     if (form?.kind === 'confirm') return <section className={styles.panel}>
       <h2>{words.joinQuestion(form.team.displayName)}</h2>
+      {removed && <p role="alert">{words.team_unavailable}</p>}
       <div className={styles.actions}>
-        <button autoFocus className={styles.primary} onClick={() => setForm({kind: 'join', team: form.team})}>{words.continue}</button>
+        <button autoFocus disabled={removed} className={styles.primary} onClick={() => setForm({kind: 'join', team: form.team})}>{words.continue}</button>
         <button className={styles.back} onClick={back}>{words.cancel}</button>
       </div>
     </section>
     if (form) return <PinForm gameId={gameId} team={form.kind === 'join' ? form.team : undefined}
-      language={language} back={back} joined={joined} />
+      language={language} back={back} joined={joined} refresh={refresh} available={form.kind === 'join' ? !removed : canCreateTeam} />
 
     return <section className={styles.panel}>
       <h2>{words.choose}</h2>
@@ -255,19 +266,22 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 type PinError = 'invalid_pin' | 'invalid_name' | 'name_taken' | 'pin_mismatch' | 'invalid_format' |
   'creation_closed' | 'already_joined' | 'team_unavailable' | 'too_many_guesses' | 'unavailable'
 
-function PinForm({gameId, team, language, joined, back}: {
+function PinForm({gameId, team, language, joined, back, available, refresh}: {
+  available: boolean, refresh: () => void
   gameId: string, team: ListedTeam | undefined, language: Language, joined: (session: SessionContext) => void, back: () => void,
 }) {
   const [displayName, setDisplayName] = useState('')
   const [pin, setPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<PinError>()
+  const [failureCode, setError] = useState<PinError>()
+  const error = available ? failureCode : team ? 'team_unavailable' : 'creation_closed'
+  const closed = error === 'creation_closed' || error === 'team_unavailable'
   const words = copy[language]
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || closed) return
     const name = displayName.trim()
     if (!team && ([...name].length < 2 || [...name].length > 30)) return setError('invalid_name')
     if (!/^[0-9]{4}$/.test(pin)) return setError('invalid_format')
@@ -278,6 +292,7 @@ function PinForm({gameId, team, language, joined, back}: {
       joined(team ? await joinTeam(gameId, team.id, pin) : await createTeam(gameId, name, pin, confirmPin))
     } catch (failure) {
       const code = failure instanceof TeamAccessError ? failure.message : ''
+      if (['team_unavailable', 'creation_closed', 'name_taken'].includes(code)) refresh()
       switch (code) {
         case 'invalid_pin': case 'too_many_guesses': case 'invalid_name': case 'name_taken':
         case 'pin_mismatch': case 'creation_closed': case 'team_unavailable': case 'already_joined':
@@ -288,7 +303,7 @@ function PinForm({gameId, team, language, joined, back}: {
       setBusy(false)
     }
   }
-  return <form className={styles.panel} onSubmit={submit} noValidate onChange={() => setError(undefined)}>
+  return <form className={styles.panel} onSubmit={submit} noValidate onChange={() => { if (!closed) setError(undefined) }}>
     <h2>{team ? team.displayName : words.create}</h2>
     {!team && <>
       <label className={styles.label} htmlFor="team-name">{words.teamName}</label>
@@ -307,7 +322,7 @@ function PinForm({gameId, team, language, joined, back}: {
     </>}
     {error && <p role="alert">{team?.isHostTeam && error === 'invalid_pin' ? hostCopy[language].invalid_pin : words[error]}</p>}
     <div className={styles.actions}>
-      <button className={styles.primary} disabled={busy}>
+      <button className={styles.primary} disabled={busy || closed}>
         {team ? busy ? words.joining : words.join : busy ? words.creating : words.submit}
       </button>
       <button className={styles.back} type="button" disabled={busy} onClick={back}>{team ? words.back : words.cancel}</button>

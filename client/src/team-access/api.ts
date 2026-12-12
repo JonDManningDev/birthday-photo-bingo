@@ -22,7 +22,7 @@ export interface Lobby {
   phase: Phase
   canCreateTeam: boolean
   canClaimHost: boolean
-  etag?: string
+  etag: string | undefined
 }
 
 export class TeamAccessError extends Error {}
@@ -62,7 +62,7 @@ export async function readLobby(gameId: string, signal: AbortSignal, previous?: 
     headers: previous?.etag ? {'If-None-Match': previous.etag} : {},
   })
   if (response.status === 304 && previous?.etag) return previous
-  return {...await readJson<Lobby>(response), etag: response.headers.get('ETag') ?? undefined}
+  return {...await readJson<Omit<Lobby, 'etag'>>(response), etag: response.headers.get('ETag') ?? undefined}
 }
 export const createTeam = (gameId: string, displayName: string, pin: string, confirmPin: string) =>
   request<SessionContext>(base(gameId) + '/teams', {

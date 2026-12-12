@@ -77,6 +77,17 @@ test('the current lobby creates a guest team and its creator membership together
     assert.equal(again.headers['set-cookie'], undefined)
     assert.equal((await db.selectFrom('team_sessions').select('id').execute()).length, 2)
   })
+  await t.test('host registration reopens after removal and stale joins fail', async () => {
+    const host = await db.insertInto('teams').values({game_id: id, display_name: 'Family', is_host_team: true})
+      .returning(['id', 'display_name as displayName', 'is_host_team as isHostTeam']).executeTakeFirstOrThrow()
+    const claimed = await lobby(arrived.headers.etag)
+    assert.deepEqual(claimed.json(), {...arrived.json(), teams: [team, host], canClaimHost: false})
+    await db.deleteFrom('teams').where('id', '=', host.id).execute()
+    assert.deepEqual((await lobby(claimed.headers.etag)).json(), arrived.json())
+    const stale = await app.inject({method: 'POST', url: base + '/teams/' + host.id + '/join', payload: {pin: env.HOST_PIN}})
+    assert.equal(stale.json().code, 'team_unavailable')
+    assert.equal(stale.headers['set-cookie'], undefined)
+  })
   await t.test('the server refuses missing, malformed and incorrect keys without disclosing them', async () => {
     for (const key of [undefined, 'wrong', randomBytes(32).toString('base64')]) {
       const invalid = createApp(db, undefined, undefined, {...env, GUEST_PIN_KEY: key})
@@ -122,6 +133,16 @@ test('the current lobby creates a guest team and its creator membership together
     } finally {
       await admin.destroy()
     }
+  })
+  await t.test('End updates the lobby even without roster changes and closes stale creation', async () => {
+    const before = await lobby()
+    await db.updateTable('games').set({started_at: new Date(), ended_at: new Date()}).where('id', '=', id).execute()
+    const after = await lobby(before.headers.etag)
+    assert.deepEqual(after.json(), {...before.json(), phase: 'ended', canCreateTeam: false, canClaimHost: false})
+    const rejected = await create({...payload, displayName: 'Late guests'})
+    assert.equal(rejected.json().code, 'creation_closed')
+    assert.equal(rejected.headers['set-cookie'], undefined)
+    assert.equal((await lobby(after.headers.etag)).statusCode, 304)
   })
   await t.test('local setup cannot replace a missing key when regenerating services.env', async () => {
     const directory = path('.local', project.BINGO_LOCAL_PROJECT)

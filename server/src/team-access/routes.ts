@@ -1,7 +1,7 @@
 import type {Access} from '../access.js'
 import {hostSessionCookie} from '../host-access/session.js'
 import {readHostSession} from '../host-access/policies.js'
-import { conditionalResponse } from '../conditional-response.js'
+import { conditionalPublicResponse, conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
@@ -28,7 +28,7 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
   }, async (request, reply) => {
     const lobby = await readLobby(db, request.params.gameId)
     if (!lobby) return reply.code(404).send({code: 'game_unavailable', requestId: request.id})
-    return conditionalResponse(reply, lobby)
+    return conditionalPublicResponse(reply, lobby)
   })
 
   app.get<{Params: {gameId: string}}>('/api/games/:gameId/phase', {
