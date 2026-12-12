@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import {ResetTeamPin} from '../host-access/ResetTeamPin'
 import {useHostRead, type HostView} from '../host-access/useHostRead'
 import {TeamAccessError} from '../team-access/api'
 import {copy} from '../team-access/language'
@@ -96,6 +97,7 @@ export function GameReadiness(view: HostView) {
         <ul>{data.teams.map(team => <li key={team.id}>
           {team.displayName}{team.isHostTeam && ' · ' + words.participation}
           {!team.isHostTeam && !team.hasPin && ' · ' + words.missing}
+          {!team.isHostTeam && <ResetTeamPin team={team} scope={scope} language={language} handleAccessError={handleAccessError} />}
         </li>)}</ul>
         <p>{words.competing} · <span className={styles.count} aria-busy={saving}>{data.competitorCount}</span></p>
       </div>

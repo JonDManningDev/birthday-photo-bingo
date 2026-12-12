@@ -2,13 +2,13 @@ import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import type {Kysely} from 'kysely'
 import type {DB} from '../database/types.js'
 import type {Access} from '../access.js'
-import {errorSchema, gameParams, joinBody, sessionContext} from '../team-access/json-schema.js'
+import {errorSchema, gameParams, joinBody, joinParams, sessionContext} from '../team-access/json-schema.js'
 import {requireTeamSession} from '../team-access/session.js'
 import {readCurrentGame} from '../team-access/service.js'
 import {teamCookie, teamSessionToken} from '../team-access/cookie.js'
 import {hostSessionCookie, requireHostSession} from './session.js'
-import {claimHost, signInHost, signOutHost} from './service.js'
-import {claimBody, invitation} from './json-schema.js'
+import {claimHost, resetGuestPin, signInHost, signOutHost} from './service.js'
+import {claimBody, invitation, pinReset} from './json-schema.js'
 
 type Params = {gameId: string}
 const path = '/api/games/:gameId/host/'
@@ -30,6 +30,16 @@ export async function registerHostAccess(app: FastifyInstance, {db, access, appU
       return reply.code(503).send({code: 'unavailable', requestId: request.id})
     }
     return {sessionId: host.sessionId, hostSessionId: host.hostSessionId, url: appUrl}
+  })
+
+  app.post<{Params: Params & {teamId: string}, Body: {pin: string}}>(path + 'teams/:teamId/reset-pin', {
+    schema: {...schema, params: joinParams, body: joinBody, response: {...schema.response, 200: pinReset}},
+  }, async (request, reply) => {
+    const host = await requireHostSession(db, request, reply)
+    if (!host) return reply
+    const error = await resetGuestPin(db, host, access.guestPinKey, request.params.teamId, request.body.pin)
+    if (error) return reply.code(error === 'host_access_required' ? 403 : 409).send({code: error, requestId: request.id})
+    return {sessionId: host.sessionId, hostSessionId: host.hostSessionId}
   })
 
   function verify(request: FastifyRequest, reply: FastifyReply, pin: string) {

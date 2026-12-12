@@ -38,6 +38,11 @@ function post(gameId: string, operation: string, body: Record<string, string>) {
   })
 }
 
+export const resetGuestPin = (scope: HostScope, teamId: string, pin: string, signal: AbortSignal) =>
+  hostWrite(scope, 'teams/' + encodeURIComponent(teamId) + '/reset-pin', {
+    method: 'POST', signal, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin}),
+  })
+
 export const signInHost = (gameId: string, pin: string) => post(gameId, 'session', {pin})
 export const claimHost = (gameId: string, displayName: string, pin: string) => post(gameId, 'claim', {displayName, pin})
 export const signOutHost = (gameId: string) => request<SessionContext>(hostPath(gameId) + 'session', {method: 'DELETE'})

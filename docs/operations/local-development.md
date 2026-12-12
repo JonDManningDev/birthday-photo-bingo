@@ -393,7 +393,9 @@ The server development command reads the default project's runtime database URL.
 
 A join creates a separate 30-day team session on each device, even before the team receives a board. Five wrong guesses from one client address against a team pause further guesses for a minute in the local API process. To revoke a device, set its `team_sessions.revoked_at` to the current timestamp using authorized database access. The next session read prompts the guest to rejoin. The browser stores the language choice, a prior-join indicator and pending upload attempt IDs in local storage when available. Each attempt ID is scoped to the game, team, device session and space. The selected file stays in memory. After a reload the board can recover an attempt recorded by the server and ask the guest to select the photo again if its bytes are missing.
 
-Run `npm.cmd run test:local:team-access` for registered Fastify route checks using its own disposable PostgreSQL project. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
+To replace a forgotten guest PIN, open host controls, find the guest team in setup or the dashboard and choose **Reset team PIN / Restablecer PIN del equipo**. Save a new four-digit PIN, including any leading zeros. Existing members stay signed in and can reveal the replacement. Use it for new joins, including after End. For a seeded guest team, this supersedes the original PIN in the fixture file.
+
+Run `npm.cmd run test:local:team-access` for registered Fastify route checks with disposable PostgreSQL and Garage projects. The reset tests include a racing join and verify that accepted photos, pending uploads, scores and game history survive. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
 
 ### Read the saved team board
 
