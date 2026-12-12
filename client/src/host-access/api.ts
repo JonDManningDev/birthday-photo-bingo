@@ -11,9 +11,9 @@ export interface HostScope {
 type HostResponse = Pick<HostScope, 'sessionId' | 'hostSessionId'>
 
 function checkScope(scope: HostScope, response: HostResponse) {
-  if (response.sessionId !== scope.sessionId || response.hostSessionId !== scope.hostSessionId) {
-    throw new TeamAccessError('session_changed')
-  }
+  if (response.sessionId !== scope.sessionId) throw new TeamAccessError('session_changed')
+  // Another tab can renew just the host cookie. Keep the team's board and drafts mounted.
+  if (response.hostSessionId !== scope.hostSessionId) throw new TeamAccessError('host_access_required')
 }
 
 export function hostRead<T>(resource: string) {
