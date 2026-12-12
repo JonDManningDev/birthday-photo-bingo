@@ -9,7 +9,7 @@ export interface Readiness {
   challengeCount: number
   requiredCount: number
   targetSize: number
-  blockers: ('no_competitors' | 'missing_pin' | 'empty_pool' | 'too_many_required' | 'existing_boards')[]
+  blockers: ('missing_pin' | 'empty_pool' | 'too_many_required' | 'existing_boards')[]
 }
 
 export const readReadiness = hostRead<Readiness>('readiness')

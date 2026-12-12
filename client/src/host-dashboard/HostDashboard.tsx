@@ -3,6 +3,7 @@ import {boardCopy} from '../board/language'
 import {readinessCopy} from '../game-readiness/language'
 import {useHostRead, type HostView} from '../host-access/useHostRead'
 import {GameLog} from '../game-log/GameLog'
+import {leaderboardCopy} from '../leaderboard/language'
 import {copy, type Language} from '../team-access/language'
 import {confirmEnd, readDashboard, type Dashboard} from './api'
 import {dashboardCopy} from './language'
@@ -80,8 +81,11 @@ function Overview({data, language}: {data: Dashboard, language: Language}) {
   return <div className={styles.overview}>
     <h2>{words.overview}</h2>
     <p className={styles.status}>{boardCopy[language][data.phase]}</p>
+    {!competing.length && <p role="status">
+      {data.phase === 'ended' ? leaderboardCopy[language].emptyFinal : leaderboardCopy[language].empty}
+    </p>}
     <dl>
-      <dt>{words.participants}</dt><dd>{participants}/{competing.length}</dd>
+      {competing.length > 0 && <><dt>{words.participants}</dt><dd>{participants}/{competing.length}</dd></>}
       <dt>{words.accepted}</dt><dd>{counts.accepted}</dd>
       {data.phase === 'ended' && <><dt>{words.late}</dt><dd>{counts.late}</dd></>}
       <dt>{words.outstanding}</dt><dd>{counts.outstanding}</dd>

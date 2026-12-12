@@ -7,8 +7,8 @@ import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 import { cookieValue, hostCookie, teamCookie, teamSessionToken } from './cookie.js'
-import { createBody, currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
-import { createTeam, joinTeam, listTeams, readCurrentGame } from './service.js'
+import { createBody, currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, revealBody, sessionContext, teamList } from './json-schema.js'
+import { createTeam, joinTeam, listTeams, readCurrentGame, revealGuestPin } from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db, access }: { db: Kysely<DB>, access: Access }) {
   app.get('/api/games/current', {
@@ -49,6 +49,19 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
     if (!result?.token) throw new Error('Unable to establish team membership.')
     reply.header('Set-Cookie', teamCookie(result.token))
     return result.context
+  })
+
+  app.post<{Params: {gameId: string, teamId: string}, Body: {sessionId: string}}>('/api/games/:gameId/teams/:teamId/reveal-pin', {
+    schema: {params: joinParams, querystring: {type: 'object', additionalProperties: false}, body: revealBody,
+      response: {200: joinBody, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema}},
+  }, async (request, reply) => {
+    const {gameId, teamId} = request.params
+    const result = await revealGuestPin(db, access.guestPinKey, gameId, teamId, request.body.sessionId, teamSessionToken(request.headers.cookie))
+    if (typeof result === 'string') {
+      const status = result === 'forbidden' ? 403 : result === 'pin_unavailable' ? 409 : 401
+      return reply.code(status).send({code: result, requestId: request.id})
+    }
+    return result
   })
 
   // Reserve guesses before PIN verification so simultaneous requests share the same limit.

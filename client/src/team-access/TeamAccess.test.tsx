@@ -88,7 +88,7 @@ test('a guest joins and resumes the bilingual lobby without requesting a board',
   fireEvent.change(screen.getByLabelText('4-digit team PIN'), {target: {value: '0123'}})
   fireEvent.click(screen.getByRole('button', {name: 'Join team'}))
   await screen.findByRole('heading', {name: 'Waiting for the host'})
-  screen.getByText('Party Guests')
+  screen.getByRole('heading', {name: 'Party Guests'})
   screen.getByText(/upload photos when the host starts the game/i)
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))
   screen.getByText(/subir fotos cuando el anfitrión inicie el juego/i)
@@ -166,6 +166,10 @@ test('families correct a mismatched PIN and taken team name in either language',
   type('Team name', 'Cousins')
   fireEvent.click(screen.getByRole('button', {name: 'Create team'}))
   await screen.findByRole('heading', {name: 'Waiting for the host'})
+  screen.getByText(/tap your team name in the footer and choose Show PIN/i)
+  fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  screen.getByText(/toca el nombre de tu equipo al pie de la página y elige Mostrar PIN/i)
+  expect(screen.queryByText('0123')).toBeNull()
   expect(attempts).toEqual([
     {displayName: 'Familia', pin: '0123', confirmPin: '0123'}, {displayName: 'Cousins', pin: '0123', confirmPin: '0123'},
   ])

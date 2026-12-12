@@ -25,16 +25,21 @@ export async function createMembership(tx: Transaction<DB>, gameId: string, team
   return {token, context}
 }
 
+export function activeMembership(db: Kysely<DB>, gameId: string, token: string) {
+  return db.selectFrom('team_sessions as s')
+    .innerJoin('teams as t', 't.id', 's.team_id')
+    .where('t.game_id', '=', gameId).where('s.token_hash', '=', tokenHash(token))
+    .where('s.revoked_at', 'is', null).where('s.expires_at', '>', sql<Date>`clock_timestamp()`)
+}
+
 export async function readTeamSession(db: Kysely<DB>, gameId: string, token?: string) {
   if (!token) return null
-  const row = await db.selectFrom('team_sessions as s')
-    .innerJoin('teams as t', 't.id', 's.team_id')
+  const row = await activeMembership(db, gameId, token)
     .innerJoin('games as g', 'g.id', 't.game_id')
     .leftJoin('boards as b', 'b.team_id', 't.id')
     .select(['s.id as sessionId', 't.id as teamId', 't.display_name as displayName', 't.is_host_team',
       'g.id as gameId', 'g.started_at', 'g.ended_at', 'b.id as boardId'])
-    .where('t.game_id', '=', gameId).where('s.token_hash', '=', tokenHash(token))
-    .where('s.revoked_at', 'is', null).where('s.expires_at', '>', sql<Date>`clock_timestamp()`).executeTakeFirst()
+    .executeTakeFirst()
   if (!row) return null
   return {
     sessionId: row.sessionId, boardId: row.started_at ? row.boardId : null, hostAccess: null,
