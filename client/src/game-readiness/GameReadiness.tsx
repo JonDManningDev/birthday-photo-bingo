@@ -2,7 +2,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react'
 import type {HostState} from '../host-access/HostControls'
 import {TeamAccessError, type TeamSession} from '../team-access/api'
 import {copy, type Language} from '../team-access/language'
-import {readReadiness, saveParticipation, type Readiness} from './api'
+import {confirmStart, readReadiness, saveParticipation, type Readiness} from './api'
 import {readinessCopy} from './language'
 import styles from './GameReadiness.module.css'
 
@@ -14,7 +14,10 @@ export function GameReadiness({session, language, host, restoreSession}: {
   const [data, setData] = useState<Readiness>()
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const [review, setReview] = useState(false)
+  const [reviewedChoice, setReviewedChoice] = useState<boolean>()
+  const review = reviewedChoice !== undefined
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<'participation_changed' | 'not_ready' | 'startFailed'>()
   const [pendingChoice, setPendingChoice] = useState<boolean>()
   const saving = pendingChoice !== undefined
   const [saveFailed, setSaveFailed] = useState(false)
@@ -33,7 +36,7 @@ export function GameReadiness({session, language, host, restoreSession}: {
   const handleReadError = useEffectEvent(handleAccessError)
 
   useEffect(() => {
-    if (saving) return
+    if (saving || starting) return
     const controller = new AbortController()
     const {signal} = controller
     let timer: number | undefined
@@ -74,7 +77,7 @@ export function GameReadiness({session, language, host, restoreSession}: {
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)
     }
-  }, [gameId, sessionId, restoreSession, reload, saving])
+  }, [gameId, sessionId, restoreSession, reload, saving, starting])
 
   useEffect(() => () => write.current?.abort(), [])
   async function choose(hostTeamCompetes: boolean) {
@@ -94,13 +97,32 @@ export function GameReadiness({session, language, host, restoreSession}: {
     }
   }
 
+  async function start(hostTeamCompetes: boolean) {
+    const controller = new AbortController()
+    write.current = controller
+    setStarting(true)
+    setStartError(undefined)
+    try {
+      await confirmStart(gameId, sessionId, hostTeamCompetes, controller.signal)
+      if (!controller.signal.aborted) restoreSession()
+    } catch (error) {
+      if (controller.signal.aborted || handleAccessError(error)) return
+      const code = error instanceof TeamAccessError ? error.message : ''
+      setStartError(code === 'participation_changed' || code === 'not_ready' ? code : 'startFailed')
+      setStarting(false)
+    }
+  }
+
   function switchView() {
-    setReview(!review)
+    setReviewedChoice(review ? undefined : data?.hostTeamCompetes)
+    setStartError(undefined)
     heading.current?.focus()
     heading.current?.scrollIntoView({block: 'start'})
   }
 
-  const blocked = !data || data.blockers.length > 0 || failed || saving
+  const changed = review && reviewedChoice !== data?.hostTeamCompetes
+  const issue = changed ? 'participation_changed' : startError
+  const blocked = !data || data.blockers.length > 0 || failed || saving || starting || issue === 'participation_changed'
   return <section className={styles.panel}>
     <h2 ref={heading} tabIndex={-1}>{review ? words.review : words.setup}</h2>
     {failed && <div role="alert">
@@ -139,8 +161,15 @@ export function GameReadiness({session, language, host, restoreSession}: {
         <strong>{words.blocked}</strong>
         <ul>{data.blockers.map(reason => <li key={reason}>{words[reason]}</li>)}</ul>
       </div>}
-      {!blocked && <p role="status" className={styles.ready}>{words.ready}</p>}
-      {review ? <button onClick={switchView}>{words.back}</button>
+      {!blocked && !issue && <p role="status" className={styles.ready}>{words.ready}</p>}
+      {review ? <>
+        <p>{words.startDetail}</p>
+        {issue && <p role="alert">{words[issue]}</p>}
+        <button className={styles.primary} disabled={blocked} onClick={() => void start(reviewedChoice)}>
+          {starting ? words.starting : words.start}
+        </button>
+        <button disabled={starting} onClick={switchView}>{words.back}</button>
+      </>
         : <button className={styles.primary} disabled={blocked} onClick={switchView}>{words.review}</button>}
     </>}
   </section>
