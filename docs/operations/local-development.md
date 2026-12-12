@@ -570,7 +570,13 @@ After the December 12 rehearsal, desktop Chrome 158.0.8127.109 ran the productio
 
 At 320 × 480 with 125% text, the review button stayed at the same offset from the setup panel in each language during a 500 ms delay, a simulated HTTP 503, retry and changes in both directions. After a failed host sign-in, tapping near the start of the password and pressing Backspace removed the extra last character. Both games started, one in each mode. The log listed both teams and highlighted the expanded opening entry. An unsubmitted file with a long name survived closing and resuming the upload, switching languages, and browser Back and Forward.
 
-Repeat these checks on iPhone Safari and BlueStacks Chrome. The earlier device results above cover the rehearsal build only.
+**Deferred to the next device walkthrough · Non-blocking.** The host accepted the desktop Chrome results for the UI fixes in `2e49112`. These checks do not block merging or starting the next milestone. The earlier device results cover the original rehearsal build only.
+
+- [ ] **BlueStacks Chrome** — Check the first visit and rejoin messages for #55 across two games.
+- [ ] **iPhone Safari** — Correct the last password character after a failed sign-in. Check the host lobby, participation layout and saved choice, dashboard and log filters.
+- [ ] **Both** — Check the upload layout, draft recovery, **Close** and **Go back** in English and Spanish.
+
+Use the details below during that walkthrough. There is no need to repeat the full host rehearsal for these fixes.
 
 - [#55](https://github.com/JonDManningDev/birthday-photo-bingo/issues/55) covers the unexpected warning on BlueStacks. Open a new game in the same browser after joining another game. The new picker should have no session warning. Join the new game, then reopen the first link. If its session is no longer available, the picker should ask you to rejoin.
 - Check the host team’s bilingual lobby message and the unchanged guest waiting message and permissions.
@@ -618,6 +624,8 @@ Use Safari on a physical iPhone and Chrome on emulated Android in BlueStacks. Sw
 [Party rehearsal #13](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13) retains the second physical iPhone, physical Android, cellular interruption and load checks.
 
 ## Planned device and hosted testing
+
+Include the [deferred UI checks](#rechecking-the-rehearsal-fixes) in the next iPhone Safari and BlueStacks Chrome walkthrough as time allows.
 
 The guest submission path and media processing use the phone gateway above. The development PC has BlueStacks available for Android browser checks.
 
