@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,6 +6,8 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import sharp from 'sharp'
+import { connectDatabase } from '../server/src/database/connect.ts'
+import { setupHostCredentials } from '../server/src/host-access/service.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
@@ -48,6 +49,18 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   const board = async () => (await request('/boards/' + guest.boardId, 'GET', guest.cookie)).json()
   const spaces = (await board()).spaces
   const config = {...settings('services.env'), ...settings('storage.env')}
+  const db = connectDatabase(config.DATABASE_URL)
+  const password = randomUUID()
+  try { await setupHostCredentials(db, fixtureId(1), password) }
+  finally { await db.destroy() }
+  const signIn = await request('/host/session', 'POST', crew.cookie, {password})
+  assert.equal(signIn.status, 200)
+  const host = crew.cookie + '; ' + signIn.headers.get('set-cookie').split(';')[0]
+  async function photoLog(id) {
+    const log = await request('/host/log', 'GET', host)
+    assert.equal(log.status, 200)
+    return (await log.json()).entries.filter(entry => entry.photoVersionId === id)
+  }
   const storage = createObjectStorage(config)
   const queue = new pg.Client({connectionString: config.WORKER_DATABASE_URL})
   await queue.connect()
@@ -89,6 +102,18 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   const firstVersion = await accepted(0, heic)
   await t.test('HEVC rotation, no upscaling and board-scoped grants', async () => {
     await waitForStatus(0, 'ready')
+    for (const cookie of [crew.cookie, guest.cookie]) {
+      assert.equal((await request('/host/log', 'GET', cookie)).status, 403)
+    }
+    const history = await photoLog(firstVersion)
+    assert.deepEqual(history.map(e => e.type), ['processing_completed', 'submission'])
+    const [completion, submission] = history
+    assert.equal(completion.team, 'Party Guests')
+    assert.deepEqual(completion.challenge, spaces[0].challenge.title)
+    assert.ok(Date.parse(completion.occurredAt) >= Date.parse(submission.occurredAt))
+    assert.equal(completion.processingStatus, 'ready')
+    assert.equal(completion.score, undefined)
+    assert.equal(submission.processingStatus, 'ready')
     for (const kind of ['thumbnail', 'large']) {
       await checkJpeg(firstVersion, kind, 64, 96, true)
       assert.equal((await rendition(firstVersion, kind, guest, crew.cookie)).status, 403)
@@ -128,6 +153,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
         catch (error) {if (error.name === 'NoSuchKey') return false; throw error}
       }, 'durable large JPEG')
       assert.equal((await board()).spaces[1].processingStatus, 'pending')
+      assert.deepEqual((await photoLog(id)).map(e => e.type), ['submission'])
       assert.equal((await rendition(id, 'large')).status, 404)
       await assert.rejects(storage.readObject('renditions/' + id + '/thumbnail.jpg'), {name: 'NoSuchKey'})
       const {rows: [job]} = await queue.query('select locked_by from graphile_worker.jobs where key = $1', ['process_photo:' + id])
@@ -140,11 +166,13 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       compose(['up', '-d', '--force-recreate', 'worker'])
     }
     await waitForStatus(1, 'ready')
+    assert.deepEqual((await photoLog(id)).map(e => e.type), ['processing_completed', 'submission'])
     assert.equal((await board()).spaces[1].currentPhotoVersionId, id)
     await checkJpeg(id, 'large', 1024, 2048, true)
     await checkJpeg(id, 'thumbnail', 160, 320, true)
   })
 
+  let repaired
   await t.test('a terminally failed PNG preview recovers from its original bytes with the operator command', async () => {
     const png = await sharp({create: {width: 700, height: 350, channels: 3, background: 'orange'}}).png().toBuffer()
     await accepted(3, png)
@@ -160,6 +188,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       return tag
     }))
     const id = await accepted(2, png)
+    const initial = await photoLog(id)
     const score = {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2}
     const [newBoard, standings] = await Promise.all(paths.map(async (path, i) => {
       const response = await fetch(base + path, {headers: {cookie: guest.cookie, 'If-None-Match': tags[i]}})
@@ -171,13 +200,19 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     assert.equal(standings.standings[0].id, fixtureId(3))
     assert.equal(standings.standings[0].totalPoints, 2)
     await queue.query(`select id from graphile_worker.reschedule_jobs(
-      array(select id from graphile_worker.jobs where key = $1), max_attempts := 1::smallint)`, ['process_photo:' + id])
+      array(select id from graphile_worker.jobs where key = $1), max_attempts := 2::smallint)`, ['process_photo:' + id])
     const workerFile = join(root, '.local', env.BINGO_LOCAL_PROJECT, 'worker.env')
     const original = readFileSync(workerFile, 'utf8')
     try {
       writeFileSync(workerFile, original.replace('S3_ENDPOINT=http://garage:3900', 'S3_ENDPOINT=http://garage:3999'))
       compose(['up', '-d', '--force-recreate', 'worker'])
+      await until(async () => (await queue.query(
+        'select id from graphile_worker.jobs where key = $1 and attempts = 1 and locked_by is null',
+        ['process_photo:' + id])).rowCount, 'first automatic retry')
+      assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]), [['submission', 'pending']])
       await waitForStatus(2, 'failed')
+      assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]),
+        [['processing_failed', 'failed'], ['submission', 'failed']])
       assert.deepEqual((await board()).score, score)
       assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
       assert.deepEqual(Buffer.from(await storage.readObject('source/' + id)), png)
@@ -186,8 +221,36 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       writeFileSync(workerFile, original)
       compose(['up', '-d', '--force-recreate', 'worker'])
     }
-    execFileSync(process.execPath, ['scripts/local-retry-photo.mjs', id], {env, stdio: 'inherit'})
+    compose(['stop', 'worker'])
+    const failed = await photoLog(id)
+    const owner = new pg.Client({connectionString: config.MIGRATION_DATABASE_URL})
+    await owner.connect()
+    try {
+      await owner.query(`alter table photo_processing_events add constraint interrupt_retry
+        check (event_type <> 'processing_retried')`)
+      assert.throws(() => run('local:retry-photo', 'pipe', id))
+      assert.deepEqual(await photoLog(id), failed)
+      assert.equal((await board()).spaces[2].processingStatus, 'failed')
+      await owner.query('alter table photo_processing_events drop constraint interrupt_retry')
+    } finally {
+      await owner.end()
+    }
+    run('local:retry-photo', 'pipe', id)
+    const queued = await photoLog(id)
+    assert.deepEqual(queued.map(e => e.type), ['processing_retried', 'processing_failed', 'submission'])
+    assert.equal((await board()).spaces[2].processingStatus, 'pending')
+    assert.throws(() => run('local:retry-photo', 'pipe', id))
+    assert.deepEqual(await photoLog(id), queued)
+    compose(['start', 'worker'])
     await waitForStatus(2, 'ready')
+    repaired = await photoLog(id)
+    assert.deepEqual(repaired.map(e => e.type),
+      ['processing_completed', 'processing_retried', 'processing_failed', 'submission'])
+    assert.deepEqual(repaired.slice(1), queued.map(e => ({...e, processingStatus: 'ready'})))
+    assert.deepEqual(repaired[2], {...failed[0], processingStatus: 'ready'})
+    assert.deepEqual(repaired[3], {...initial[0], processingStatus: 'ready'})
+    assert.equal(repaired[3].score.pointsEarned, 2)
+    assert.ok(repaired.every((e, i) => !i || Date.parse(e.occurredAt) < Date.parse(repaired[i-1].occurredAt)))
     assert.deepEqual((await board()).score, score)
     assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
     await checkJpeg(id, 'large', 700, 350)
@@ -207,6 +270,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     run('local:media')
     base = apiBase()
     const saved = await board()
+    assert.deepEqual(await photoLog(saved.spaces[2].currentPhotoVersionId), repaired)
     assert.equal(saved.sessionId, guest.sessionId)
     assert.deepEqual(saved.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})
     assert.equal(saved.boardId, guest.boardId)
