@@ -16,7 +16,7 @@ export const errorSchema = {
 export const sessionContext = {
   type: 'object', required: ['sessionId', 'boardId', 'team', 'game', 'hostAccess'], properties: {
     sessionId: uuid, boardId: {...uuid, nullable: true}, hostAccess: {
-      type: 'object', nullable: true, required: ['expiresAt'], properties: {expiresAt: {type: 'string', format: 'date-time'}},
+      type: 'object', nullable: true, required: ['hostSessionId', 'expiresAt'], properties: {hostSessionId: uuid, expiresAt: {type: 'string', format: 'date-time'}},
     },
     team: {type: 'object', required: ['id', 'displayName', 'isHostTeam'],
       properties: {...teamProperties, isHostTeam: {type: 'boolean'}}},

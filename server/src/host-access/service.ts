@@ -1,5 +1,7 @@
-import {createHash, randomBytes, scrypt, timingSafeEqual} from 'node:crypto'
+import {randomBytes, scrypt, timingSafeEqual} from 'node:crypto'
 import {sql, type Kysely, type Transaction} from 'kysely'
+import {lockHostTeamMember, lockHostSession, tokenHash} from './policies.js'
+import type {HostSession} from './types.js'
 import type {DB} from '../database/types.js'
 
 function deriveKey(secret: string, salt: string) {
@@ -30,8 +32,6 @@ export async function regenerateHostCode(db: Kysely<DB>, gameId: string) {
   return saved ? recoveryCode : null
 }
 
-const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
-
 async function matches(secret: string, hash: string) {
   const [salt, encoded] = hash.split('.')
   return timingSafeEqual(await deriveKey(secret, salt!), Buffer.from(encoded!, 'hex'))
@@ -61,32 +61,9 @@ async function issueHostSession(trx: Transaction<DB>, sessionId: string) {
     team_session_id: sessionId, token_hash: tokenHash(token),
     expires_at: sql<Date>`least(current_timestamp + interval '8 hours',
       (select expires_at from team_sessions where id = ${sessionId}))`,
-  }).returning(['expires_at', sql<number>`ceil(extract(epoch from expires_at - created_at))::int`.as('maxAge')])
+  }).returning(['id', 'expires_at', sql<number>`ceil(extract(epoch from expires_at - created_at))::int`.as('maxAge')])
     .executeTakeFirstOrThrow()
-  return {token, maxAge: row.maxAge, hostAccess: {expiresAt: row.expires_at.toISOString()}}
-}
-
-function activeHostSessions(db: Kysely<DB>, gameId: string, sessionId: string) {
-  return db.selectFrom('host_sessions as h').innerJoin('team_sessions as s', 's.id', 'h.team_session_id')
-    .innerJoin('teams as t', 't.id', 's.team_id')
-    .select(['h.id as hostSessionId', 'h.expires_at as expiresAt', 's.id as sessionId', 't.id as teamId', 't.game_id as gameId'])
-    .where('s.id', '=', sessionId)
-    .where('t.game_id', '=', gameId).where('t.is_host_team', '=', true)
-    .where('s.revoked_at', 'is', null).where('s.expires_at', '>', sql<Date>`clock_timestamp()`)
-    .where('h.revoked_at', 'is', null).where('h.expires_at', '>', sql<Date>`clock_timestamp()`)
-}
-
-export async function readHostSession(db: Kysely<DB>, gameId: string, sessionId: string, token?: string) {
-  if (!token) return
-  return activeHostSessions(db, gameId, sessionId).where('h.token_hash', '=', tokenHash(token)).executeTakeFirst()
-}
-
-export type HostSession = NonNullable<Awaited<ReturnType<typeof readHostSession>>>
-
-export async function lockHostSession(trx: Transaction<DB>, host: HostSession) {
-  return activeHostSessions(trx, host.gameId, host.sessionId)
-    .where('t.id', '=', host.teamId).where('h.id', '=', host.hostSessionId)
-    .forUpdate('h').forShare(['s', 't']).executeTakeFirst()
+  return {token, maxAge: row.maxAge, hostAccess: {hostSessionId: row.id, expiresAt: row.expires_at.toISOString()}}
 }
 
 export async function signOutHost(db: Kysely<DB>, host: HostSession) {
@@ -129,13 +106,6 @@ export async function recoverHostPassword(db: Kysely<DB>, gameId: string, sessio
     await replacePassword(trx, gameId, passwordHash)
     return 'recovered' as const
   })
-}
-
-function lockHostTeamMember(trx: Transaction<DB>, gameId: string, sessionId: string) {
-  return trx.selectFrom('team_sessions as s').innerJoin('teams as t', 't.id', 's.team_id')
-    .select('s.id').where('s.id', '=', sessionId).where('t.game_id', '=', gameId).where('t.is_host_team', '=', true)
-    .where('s.revoked_at', 'is', null).where('s.expires_at', '>', sql<Date>`clock_timestamp()`)
-    .forShare().executeTakeFirst()
 }
 
 async function replacePassword(trx: Transaction<DB>, gameId: string, passwordHash: string) {

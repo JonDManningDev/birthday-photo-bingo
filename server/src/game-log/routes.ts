@@ -21,7 +21,7 @@ export async function registerGameLog(app: FastifyInstance, {db, storage}: {
     const host = await requireHostSession(db, request, reply)
     if (!host) return reply
     const entries = await readGameLog(db, host.gameId)
-    const log = {sessionId: host.sessionId, hostExpiresAt: host.expiresAt.toISOString(), entries}
+    const log = {sessionId: host.sessionId, hostSessionId: host.hostSessionId, entries}
     return conditionalResponse(reply, log)
   })
 

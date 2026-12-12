@@ -21,9 +21,9 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     if (session) {
       setView(current => {
         const joined = joinedView(session)
-        // A delayed Start lookup cannot reopen host controls after sign-out.
-        if (current.kind === 'joined' && current.session.sessionId === session.sessionId && !current.hostAccess) {
-          return {...joined, hostAccess: null}
+        // A delayed Start lookup cannot replace a newer host session or undo sign-out.
+        if (current.kind === 'joined' && current.session.sessionId === session.sessionId) {
+          return {...joined, hostAccess: current.hostAccess}
         }
         return joined
       })
@@ -35,9 +35,12 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   const pendingRead = useRef<AbortController | null>(null)
   const access = view.kind === 'joined' ? view.hostAccess : null
   const sessionId = view.kind === 'joined' ? view.session.sessionId : undefined
+  const [renewingId, setRenewingId] = useState<string>()
+  const renewing = !!access && renewingId === access.hostSessionId
+  const setRenewing = (value: boolean) => setRenewingId(value ? access?.hostSessionId : undefined)
   const setAccess = useCallback((next: HostAccess) => {
     setView(current => {
-      if (current.kind !== 'joined' || current.session.sessionId !== sessionId || current.hostAccess?.expiresAt !== access?.expiresAt) return current
+      if (current.kind !== 'joined' || current.session.sessionId !== sessionId || current.hostAccess?.hostSessionId !== access?.hostSessionId) return current
       return {...current, hostAccess: next}
     })
     pendingRead.current?.abort()
@@ -56,6 +59,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   const joinedKey = 'bingo.joined.' + gameId
 
   useEffect(() => {
+    // The old cookie is revoked before the password response installs the replacement.
+    if (renewing) return
     const controller = new AbortController()
     const { signal } = controller
     async function restore() {
@@ -85,7 +90,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
     void restore()
     return () => controller.abort()
-  }, [gameId, joinedKey, reload])
+  }, [gameId, joinedKey, reload, renewing])
 
   useEffect(() => {
     if (view.kind !== 'joined') return
@@ -104,9 +109,9 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
   if (view.kind === 'joined') {
     const {session} = view
-    if (session.boardId === null) return <NoBoardGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
+    if (session.boardId === null) return <NoBoardGame host={{access, setAccess, renewing, setRenewing}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
-    return <JoinedGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
+    return <JoinedGame host={{access, setAccess, renewing, setRenewing}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
   }
 

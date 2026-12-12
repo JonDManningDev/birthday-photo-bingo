@@ -18,7 +18,7 @@ export async function registerHostDashboard(app: FastifyInstance, {db}: {db: Kys
     if (!host) return reply
     const dashboard = await readDashboard(db, host.gameId)
     const result = {
-      ...dashboard, sessionId: host.sessionId, hostExpiresAt: host.expiresAt.toISOString(), hostSessionId: host.hostSessionId,
+      ...dashboard, sessionId: host.sessionId, hostSessionId: host.hostSessionId,
     }
     return conditionalResponse(reply, result)
   })
@@ -36,6 +36,6 @@ export async function registerHostDashboard(app: FastifyInstance, {db}: {db: Kys
     if (typeof result === 'string') {
       return reply.code(result === 'host_access_required' ? 403 : 409).send({code: result, requestId: request.id})
     }
-    return {...result, sessionId: host.sessionId}
+    return {...result, sessionId: host.sessionId, hostSessionId: host.hostSessionId}
   })
 }

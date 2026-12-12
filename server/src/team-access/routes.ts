@@ -1,4 +1,4 @@
-import {readHostSession} from '../host-access/service.js'
+import {readHostSession} from '../host-access/policies.js'
 import { conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
@@ -62,6 +62,6 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
     if (!context) return reply
     if (!context.team.isHostTeam) return context
     const host = await readHostSession(db, context.game.id, context.sessionId, cookieValue(hostCookie, request.headers.cookie))
-    return host ? {...context, hostAccess: {expiresAt: host.expiresAt.toISOString()}} : context
+    return host ? {...context, hostAccess: {hostSessionId: host.hostSessionId, expiresAt: host.expiresAt.toISOString()}} : context
   })
 }

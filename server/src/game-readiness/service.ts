@@ -1,7 +1,8 @@
 import {sql, type Kysely} from 'kysely'
 import {drawBoard, evaluateOpenings} from '../boards/service.js'
 import {jsonArrayFrom, jsonObjectFrom} from 'kysely/helpers/postgres'
-import {lockHostSession, type HostSession} from '../host-access/service.js'
+import {lockHostSession} from '../host-access/policies.js'
+import type {HostSession} from '../host-access/types.js'
 import {boardPositions} from '../boards/geometry.js'
 import type {DB} from '../database/types.js'
 

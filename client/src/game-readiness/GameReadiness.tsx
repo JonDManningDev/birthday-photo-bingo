@@ -1,19 +1,13 @@
-import {useEffect, useEffectEvent, useRef, useState} from 'react'
-import type {HostState} from '../host-access/HostControls'
-import {TeamAccessError, type TeamSession} from '../team-access/api'
-import {copy, type Language} from '../team-access/language'
-import {confirmStart, readReadiness, saveParticipation, type Readiness} from './api'
+import {useEffect, useRef, useState} from 'react'
+import {useHostRead, type HostView} from '../host-access/useHostRead'
+import {TeamAccessError} from '../team-access/api'
+import {copy} from '../team-access/language'
+import {confirmStart, readReadiness, saveParticipation} from './api'
 import {readinessCopy} from './language'
 import styles from './GameReadiness.module.css'
 
-export function GameReadiness({session, language, host, restoreSession}: {
-  session: TeamSession, language: Language, host: HostState, restoreSession: () => void,
-}) {
-  const gameId = session.game.id
-  const sessionId = session.sessionId
-  const [data, setData] = useState<Readiness>()
-  const [failed, setFailed] = useState(false)
-  const [reload, setReload] = useState(0)
+export function GameReadiness(view: HostView) {
+  const {language, scope, restoreSession, observePhase} = view
   const [reviewedChoice, setReviewedChoice] = useState<boolean>()
   const review = reviewedChoice !== undefined
   const [starting, setStarting] = useState(false)
@@ -22,62 +16,12 @@ export function GameReadiness({session, language, host, restoreSession}: {
   const saving = pendingChoice !== undefined
   const [saveFailed, setSaveFailed] = useState(false)
   const write = useRef<AbortController>(undefined)
-  const etag = useRef<string>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const words = readinessCopy[language]
 
-  function handleAccessError(error: unknown) {
-    if (!(error instanceof TeamAccessError)) return false
-    if (error.message === 'host_access_required') host.setAccess(null)
-    else if (['session_required', 'session_expired', 'session_changed', 'already_started'].includes(error.message)) restoreSession()
-    else return false
-    return true
-  }
-  const handleReadError = useEffectEvent(handleAccessError)
-
-  useEffect(() => {
-    if (saving || starting) return
-    const controller = new AbortController()
-    const {signal} = controller
-    let timer: number | undefined
-    let delay = 5000
-    function stop() {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-    function resume() {
-      if (document.visibilityState === 'visible') setReload(value => value + 1)
-      else stop()
-    }
-    async function refresh() {
-      try {
-        const result = await readReadiness(gameId, sessionId, signal, etag.current)
-        if (signal.aborted) return
-        if (result) {
-          if (result.data.phase !== 'before_start') return restoreSession()
-          etag.current = result.etag
-          setData(result.data)
-        }
-        setFailed(false)
-        delay = 5000
-      } catch (error) {
-        if (signal.aborted || handleReadError(error)) return
-        setFailed(true)
-        delay = Math.min(60_000, 2 * delay)
-      }
-      timer = window.setTimeout(refresh, delay)
-    }
-    if (document.visibilityState === 'visible') void refresh()
-    document.addEventListener('visibilitychange', resume)
-    window.addEventListener('online', resume)
-    window.addEventListener('pageshow', resume)
-    return () => {
-      stop()
-      document.removeEventListener('visibilitychange', resume)
-      window.removeEventListener('online', resume)
-      window.removeEventListener('pageshow', resume)
-    }
-  }, [gameId, sessionId, restoreSession, reload, saving, starting])
+  const {data, failed, retry, replaceData, handleAccessError} = useHostRead(
+    view, readReadiness, saving || starting, result => observePhase(result.phase),
+  )
 
   useEffect(() => () => write.current?.abort(), [])
   async function choose(hostTeamCompetes: boolean) {
@@ -86,10 +30,9 @@ export function GameReadiness({session, language, host, restoreSession}: {
     setPendingChoice(hostTeamCompetes)
     setSaveFailed(false)
     try {
-      const saved = await saveParticipation(gameId, sessionId, hostTeamCompetes, controller.signal)
+      const saved = await saveParticipation(scope, hostTeamCompetes, controller.signal)
       if (controller.signal.aborted) return
-      etag.current = undefined
-      setData(saved)
+      replaceData(saved)
     } catch (error) {
       if (!controller.signal.aborted && !handleAccessError(error)) setSaveFailed(true)
     } finally {
@@ -103,7 +46,7 @@ export function GameReadiness({session, language, host, restoreSession}: {
     setStarting(true)
     setStartError(undefined)
     try {
-      await confirmStart(gameId, sessionId, hostTeamCompetes, controller.signal)
+      await confirmStart(scope, hostTeamCompetes, controller.signal)
       if (!controller.signal.aborted) restoreSession()
     } catch (error) {
       if (controller.signal.aborted || handleAccessError(error)) return
@@ -127,7 +70,7 @@ export function GameReadiness({session, language, host, restoreSession}: {
     <h2 ref={heading} tabIndex={-1}>{review ? words.review : words.setup}</h2>
     {failed && <div role="alert">
       <p>{copy[language].unavailable}</p>
-      <button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button>
+      <button onClick={retry}>{copy[language].retry}</button>
     </div>}
     {!data && !failed && <p role="status">{copy[language].loading}</p>}
     {data && <>

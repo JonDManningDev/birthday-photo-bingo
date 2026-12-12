@@ -1,4 +1,4 @@
-.log { display: grid; gap: .7rem; margin-bottom: .8rem; overflow-wrap: anywhere; }
+.log { display: grid; gap: .7rem; overflow-wrap: anywhere; }
 .log > button:first-child { font-family: var(--font-heading); background: var(--primary); color: var(--light-ink); }
 .log button[aria-expanded] { position: relative; padding-right: 2.5rem; }
 .log button[aria-expanded]::after { position: absolute; top: .55rem; right: .75rem; content: ''; border: solid currentColor; border-width: 0 2px 2px 0; width: .5rem; height: .5rem; transform: rotate(45deg); }

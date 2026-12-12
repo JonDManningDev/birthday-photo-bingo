@@ -1,7 +1,8 @@
 import {sql, type Kysely} from 'kysely'
 import {jsonArrayFrom} from 'kysely/helpers/postgres'
 import type {DB} from '../database/types.js'
-import {lockHostSession, type HostSession} from '../host-access/service.js'
+import {lockHostSession} from '../host-access/policies.js'
+import type {HostSession} from '../host-access/types.js'
 import {readLeaderboard} from '../leaderboard/service.js'
 
 export async function confirmEnd(db: Kysely<DB>, host: HostSession) {

@@ -9,4 +9,3 @@
 .panel p { margin: 0; line-height: 1.5; }
 .panel input { min-width: 0; width: 100%; min-height: 44px; padding: .5rem; font: inherit; }
 .primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }
-:lang(es) .primary { font-family: var(--font-body); }

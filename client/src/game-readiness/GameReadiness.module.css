@@ -1,7 +1,6 @@
 .panel {
   display: grid;
   gap: .85rem;
-  margin-bottom: .8rem;
   padding: .9rem;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -18,5 +17,4 @@
 .panel label:has(:checked), .ready { background: var(--complete-surface); }
 .ready { border-left: 4px solid var(--completion-mark); padding: .5em; }
 .primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }
-:lang(es) .primary { font-family: var(--font-body); }
 .panel button { overflow-wrap: anywhere; }

@@ -4,9 +4,9 @@ const count = {type: 'integer'} as const
 const flag = {type: 'boolean'} as const
 export const readinessResponse = {
   type: 'object',
-  required: ['sessionId', 'phase', 'hostTeamCompetes', 'teams', 'competitorCount', 'challengeCount', 'requiredCount', 'targetSize', 'blockers'],
+  required: ['sessionId', 'hostSessionId', 'phase', 'hostTeamCompetes', 'teams', 'competitorCount', 'challengeCount', 'requiredCount', 'targetSize', 'blockers'],
   properties: {
-    sessionId: sessionContext.properties.sessionId, phase: sessionContext.properties.game.properties.phase,
+    sessionId: sessionContext.properties.sessionId, hostSessionId: sessionContext.properties.sessionId, phase: sessionContext.properties.game.properties.phase,
     hostTeamCompetes: flag,
     teams: {type: 'array', items: {
       type: 'object', required: ['id', 'displayName', 'isHostTeam', 'competes', 'hasPin'],
@@ -18,8 +18,8 @@ export const readinessResponse = {
 } as const
 
 export const startResponse = {
-  type: 'object', required: ['sessionId', 'startedAt'],
-  properties: {sessionId: sessionContext.properties.sessionId, startedAt: {type: 'string', format: 'date-time'}},
+  type: 'object', required: ['sessionId', 'hostSessionId', 'startedAt'],
+  properties: {sessionId: sessionContext.properties.sessionId, hostSessionId: sessionContext.properties.sessionId, startedAt: {type: 'string', format: 'date-time'}},
 } as const
 
 export const participationBody = {
