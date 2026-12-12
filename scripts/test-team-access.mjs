@@ -24,6 +24,12 @@ test('the current lobby creates a guest team and its creator membership together
   const base = '/api/games/' + id
   const create = (payload, headers) => app.inject({method: 'POST', url: base + '/teams', payload, headers})
   const payload = {displayName: ' Cousins ', pin: '0123', confirmPin: '0123'}
+  const lobby = etag => app.inject({url: base + '/teams', headers: etag ? {'if-none-match': etag} : {}})
+  const empty = await lobby()
+  assert.deepEqual(empty.json(), {teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
+  assert.ok(empty.headers.etag)
+  assert.equal((await lobby(empty.headers.etag)).statusCode, 304)
+  assert.equal((await app.inject({url: base + '/teams?private=true'})).statusCode, 400)
   const first = await create(payload)
   assert.equal(first.statusCode, 200)
   const {sessionId, team} = first.json()
@@ -31,6 +37,10 @@ test('the current lobby creates a guest team and its creator membership together
     sessionId, team: {id: team.id, displayName: 'Cousins', isHostTeam: false},
     game: {id, phase: 'before_start'}, boardId: null, hostAccess: null,
   })
+  const arrived = await lobby(empty.headers.etag)
+  assert.equal(arrived.statusCode, 200)
+  assert.deepEqual(arrived.json(), {...empty.json(), teams: [team]})
+  assert.notEqual(arrived.headers.etag, empty.headers.etag)
   const rows = await db.selectFrom('teams').selectAll().execute()
   assert.equal(rows.length, 1)
   assert.equal(rows[0].pin_hash, null)
@@ -49,6 +59,9 @@ test('the current lobby creates a guest team and its creator membership together
     assert.equal(another.statusCode, 200)
     assert.notEqual(another.json().sessionId, sessionId)
     assert.deepEqual(another.json().team, team)
+    const unchanged = await lobby(arrived.headers.etag)
+    assert.equal(unchanged.statusCode, 304)
+    assert.equal(unchanged.body, '')
     for (const member of [first, another]) {
       const reveal = await reopened.inject({
         method: 'POST', url: base + '/teams/' + team.id + '/reveal-pin',
@@ -63,6 +76,17 @@ test('the current lobby creates a guest team and its creator membership together
     assert.deepEqual(again.json(), first.json())
     assert.equal(again.headers['set-cookie'], undefined)
     assert.equal((await db.selectFrom('team_sessions').select('id').execute()).length, 2)
+  })
+  await t.test('host registration reopens after removal and stale joins fail', async () => {
+    const host = await db.insertInto('teams').values({game_id: id, display_name: 'Family', is_host_team: true})
+      .returning(['id', 'display_name as displayName', 'is_host_team as isHostTeam']).executeTakeFirstOrThrow()
+    const claimed = await lobby(arrived.headers.etag)
+    assert.deepEqual(claimed.json(), {...arrived.json(), teams: [team, host], canClaimHost: false})
+    await db.deleteFrom('teams').where('id', '=', host.id).execute()
+    assert.deepEqual((await lobby(claimed.headers.etag)).json(), arrived.json())
+    const stale = await app.inject({method: 'POST', url: base + '/teams/' + host.id + '/join', payload: {pin: env.HOST_PIN}})
+    assert.equal(stale.json().code, 'team_unavailable')
+    assert.equal(stale.headers['set-cookie'], undefined)
   })
   await t.test('the server refuses missing, malformed and incorrect keys without disclosing them', async () => {
     for (const key of [undefined, 'wrong', randomBytes(32).toString('base64')]) {
@@ -109,6 +133,16 @@ test('the current lobby creates a guest team and its creator membership together
     } finally {
       await admin.destroy()
     }
+  })
+  await t.test('End updates the lobby even without roster changes and closes stale creation', async () => {
+    const before = await lobby()
+    await db.updateTable('games').set({started_at: new Date(), ended_at: new Date()}).where('id', '=', id).execute()
+    const after = await lobby(before.headers.etag)
+    assert.deepEqual(after.json(), {...before.json(), phase: 'ended', canCreateTeam: false, canClaimHost: false})
+    const rejected = await create({...payload, displayName: 'Late guests'})
+    assert.equal(rejected.json().code, 'creation_closed')
+    assert.equal(rejected.headers['set-cookie'], undefined)
+    assert.equal((await lobby(after.headers.etag)).statusCode, 304)
   })
   await t.test('local setup cannot replace a missing key when regenerating services.env', async () => {
     const directory = path('.local', project.BINGO_LOCAL_PROJECT)
@@ -272,9 +306,9 @@ test('guests join and return to the same team through the party link', async t =
   await db.insertInto('teams').values({game_id: otherGame.id, display_name: 'Other guests'}).execute()
   const initial = await list()
   assert.equal(initial.statusCode, 200)
-  assert.deepEqual(initial.json(), {teams: [
-    {id: fixtureId(2), displayName: 'Birthday Crew', isHostTeam: true, alreadyJoined: false},
-    {id: fixtureId(3), displayName: 'Party Guests', isHostTeam: false, alreadyJoined: false},
+  assert.deepEqual(initial.json(), {phase: 'playing', canCreateTeam: false, canClaimHost: false, teams: [
+    {id: fixtureId(2), displayName: 'Birthday Crew', isHostTeam: true},
+    {id: fixtureId(3), displayName: 'Party Guests', isHostTeam: false},
   ]})
 
   const join = (teamId, pin, gameBase = base) => app.inject({
@@ -305,7 +339,7 @@ test('guests join and return to the same team through the party link', async t =
     method: 'GET', url: gameBase + '/session', headers: {cookie: credential.split(';')[0]},
   })
   assert.deepEqual((await read(cookie)).json(), session)
-  assert.equal((await list()).json().teams[1].alreadyJoined, true)
+  assert.deepEqual((await list()).json(), initial.json())
   const upgraded = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
   assert.equal(upgraded.pin_hash, null)
   assert.ok(upgraded.pin_ciphertext)

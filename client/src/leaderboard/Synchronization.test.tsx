@@ -272,7 +272,7 @@ test('lobby retries with backoff, keeps the team visible and drops access on exp
     if (url.endsWith('/session')) return polls >= 3
       ? Response.json({code: 'session_expired'}, {status: 401})
       : Response.json({...session, game: {id: 'party', phase: 'before_start'}, boardId: null})
-    if (url.endsWith('/teams')) return Response.json({teams: []})
+    if (url.endsWith('/teams')) return Response.json({teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
     if (url.endsWith('/phase')) {
       polls++
       if (polls === 3) return Response.json({code: 'session_expired'}, {status: 401})

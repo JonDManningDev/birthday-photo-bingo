@@ -11,23 +11,28 @@ type Props = {
   joined: (session: SessionContext) => void
   back?: () => void
   restoreSession?: () => void
+  refresh?: () => void
+  closed?: 'host_claimed' | 'claim_closed' | undefined
 }
 
 export function HostClaim(props: Props & {back: () => void}) {
   return <HostSignIn {...props} />
 }
 
-export function HostSignIn({gameId, language, joined, back, restoreSession}: Props) {
+export function HostSignIn({gameId, language, joined, back, restoreSession, refresh, closed}: Props) {
   const words = hostCopy[language]
   const [name, setName] = useState('')
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<'invalid_pin' | 'invalid_name' | 'name_taken' | 'host_claimed' | 'claim_closed'
+  const [failureCode, setError] = useState<'invalid_pin' | 'invalid_name' | 'name_taken' | 'host_claimed' | 'claim_closed'
     | 'session_changed' | 'too_many_guesses' | 'unavailable'>()
+
+  const error = closed ?? failureCode
+  const unavailable = error === 'host_claimed' || error === 'claim_closed'
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || unavailable) return
     const displayName = name.trim()
     if (back && ([...displayName].length < 2 || [...displayName].length > 30)) return setError('invalid_name')
     setBusy(true)
@@ -36,6 +41,7 @@ export function HostSignIn({gameId, language, joined, back, restoreSession}: Pro
       joined(back ? await claimHost(gameId, displayName, pin) : await signInHost(gameId, pin))
     } catch (failure) {
       const code = failure instanceof TeamAccessError ? failure.message : ''
+      if (['host_claimed', 'claim_closed', 'name_taken'].includes(code)) refresh?.()
       if (restoreSession && ['session_expired', 'session_required', 'host_team_required'].includes(code)) return restoreSession()
       setError(code === 'invalid_pin' || code === 'invalid_name' || code === 'name_taken' || code === 'host_claimed'
         || code === 'claim_closed' || code === 'session_changed' || code === 'too_many_guesses' ? code : 'unavailable')
@@ -62,7 +68,7 @@ export function HostSignIn({gameId, language, joined, back, restoreSession}: Pro
         })
       }} />
     {error && <p role="alert">{error === 'unavailable' || error === 'too_many_guesses' ? copy[language][error] : words[error]}</p>}
-    <button className={styles.primary} disabled={busy || !/^[0-9]{4}$/.test(pin)}>
+    <button className={styles.primary} disabled={busy || unavailable || !/^[0-9]{4}$/.test(pin)}>
       {busy ? words.signingIn : words.signIn}
     </button>
     {back && <button type="button" disabled={busy} onClick={back}>{words.back}</button>}
