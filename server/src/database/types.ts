@@ -101,6 +101,7 @@ export interface Games {
   id: Generated<string>;
   name: string;
   started_at: Timestamp | null;
+  started_by_host_session_id: string | null;
 }
 
 export interface HostCredentials {
@@ -123,6 +124,13 @@ export interface HostSessions {
 export interface MilestoneBonuses {
   bingo_count: number;
   scoring_event_id: string;
+}
+
+export interface PhotoProcessingEvents {
+  event_type: string;
+  id: Generated<string>;
+  occurred_at: Generated<Timestamp>;
+  photo_version_id: string;
 }
 
 export interface PhotoUploadAttempts {
@@ -191,6 +199,7 @@ export interface DB {
   host_credentials: HostCredentials;
   host_sessions: HostSessions;
   milestone_bonuses: MilestoneBonuses;
+  photo_processing_events: PhotoProcessingEvents;
   photo_upload_attempts: PhotoUploadAttempts;
   photo_versions: PhotoVersions;
   scoring_events: ScoringEvents;

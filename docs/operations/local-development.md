@@ -205,6 +205,8 @@ A desktop Chrome run through the loopback HTTPS gateway exercised camera cancell
 
 During play or after End, sign in to **Host controls** and open **Game log** (**Registro del juego**). Search for a team and select an event type. Expand a play to see its server timestamp, new bingo lines, milestone bonuses, points and available thumbnail. An upload initiation records the attempt. Acceptance determines whether the photo earns credit. **Refresh log** fetches the latest entries, including late submissions after End.
 
+Filter by **Preview failed** (**Falló la vista previa**), **Preview retry queued** (**Reintento en cola**) or **Previews ready** (**Vistas previas listas**). Expand any of these entries to see the current preview status. An earlier failure stays visible after repair. Only the accepted play carries the score. Photos already processed before migration 011 keep their current status without invented processing dates.
+
 The disposable `npm.cmd run test:local:photo-upload` suite also checks the host log. It covers separate team openings, a single photo completing two lines, zero-point and late submissions, and authorization for both the log and its private thumbnails.
 
 ### View and recover an accepted photo
@@ -219,9 +221,9 @@ For a terminal failure, inspect the media worker's status in Docker Desktop, res
 npm.cmd run local:retry-photo -- <photo-version-uuid>
 ```
 
-The command reschedules the exhausted job and marks this version pending in one transaction. The worker regenerates both files from the accepted source. Refresh or reopen the challenge to view the recovered photo. A graceful shutdown drains work. After a forced kill, Graphile reclaims the stale lock after its timeout (approximately four hours). The disposable restart check confirms the killed worker exited before explicitly unlocking its recorded worker ID to resume immediately.
+The command reschedules the exhausted job, marks the failed version pending and records the retry in one transaction. If an interrupted job exhausted its attempts while the version was still pending, the command requeues it without recording a retry of a failed version. Automatic retries never add log entries. The worker records a failure when attempts run out or a completion when both previews are linked. The worker regenerates both files from the accepted source. Refresh or reopen the challenge to view the recovered photo. A graceful shutdown drains work. After a forced kill, Graphile reclaims the stale lock after its timeout (approximately four hours). The disposable restart check confirms the killed worker exited before explicitly unlocking its recorded worker ID to resume immediately.
 
-`npm.cmd run test:local:photo-processing` submits three real formats through the Linux API, Garage and Graphile Worker. The synthetic HEIC encodes a red-left, blue-right 96 × 64 image with a clockwise quarter-turn in the container. Both JPEGs must be 64 × 96 with red above blue. The EXIF-rotated 2400 × 1200 JPEG must yield 1024 × 2048 and 160 × 320. The 700 × 350 PNG must yield 700 × 350 and 320 × 160. The suite also checks access from both teams and an anonymous client, kills the worker between durable writes, repairs a terminal storage failure using the command above, and checks reads after setup and restart. The device rehearsal records the format Safari actually supplies.
+`npm.cmd run test:local:photo-processing` submits three real formats through the Linux API, Garage and Graphile Worker. The synthetic HEIC encodes a red-left, blue-right 96 × 64 image with a clockwise quarter-turn in the container. Both JPEGs must be 64 × 96 with red above blue. The EXIF-rotated 2400 × 1200 JPEG must yield 1024 × 2048 and 160 × 320. The 700 × 350 PNG must yield 700 × 350 and 320 × 160. The suite also checks access from both teams and an anonymous client, kills the worker between durable writes, checks rollback when the retry cannot be recorded, repairs a terminal storage failure using the command above and replays the completed job. It reads the full outcome sequence through the signed-in host log before and after setup and restart, and verifies that the team's two points survive. The device rehearsal records the format Safari actually supplies.
 
 ### Record the physical iPhone rehearsal
 
@@ -341,7 +343,9 @@ Before Start, sign in to **Host controls** on a prepared game. **Host and play**
 
 Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:setup` for the automatic fixture or prepare a fresh game for live play.
 
-Run `npm.cmd run test:local:readiness` for a disposable check of both host phones, participation changes, incomplete preparation, board issuance, upload denial and standings. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
+Choose **Start game** or **Iniciar juego** on the final review. If another phone changes the participation choice, return to setup and review the saved choice again. Start issues all competing boards and opening scores together. If the reply is lost, retry safely. The original Start time, boards and awards stay in place. The host log shows one Start with the initiating host session and a separate opening evaluation for each competing team. Automatically started games keep their original time and unknown host.
+
+Run `npm.cmd run test:local:readiness` to check both modes, conflicting edits, revocation, incomplete preparation, upload denial and standings. It also interrupts the second board in a disposable game and retries with two signed-in hosts, checking their shared Start time, boards and tied bonuses. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
 
 ### Monitor the game
 

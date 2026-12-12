@@ -1,6 +1,11 @@
 export const readinessCopy = {
   en: {
     setup: 'Before you start', review: 'Review & start', back: 'Back to setup',
+    start: 'Start game', starting: 'Starting game…',
+    startDetail: 'Starting gives every competing team a board and locks the host team’s choice.',
+    participation_changed: 'The host team’s choice changed. Go back to setup and review it again.',
+    not_ready: 'The game isn’t ready. Check the setup before starting.',
+    startFailed: 'Couldn’t confirm Start. Check your connection and try again. Your boards will stay the same.',
     teams: 'Invited teams', competing: 'Competing teams', missing: 'No PIN',
     pool: 'Photo challenges', selected: 'Selected', required: 'Required', free: 'Free spaces per board',
     participation: 'Host team', play: 'Host and play', only: 'Host only',
@@ -16,6 +21,11 @@ export const readinessCopy = {
   },
   es: {
     setup: 'Antes de empezar', review: 'Revisar e iniciar', back: 'Volver a la configuración',
+    start: 'Iniciar juego', starting: 'Iniciando el juego…',
+    startDetail: 'Al iniciar, cada equipo en competencia recibe un tablero y ya no podrás cambiar la opción del anfitrión.',
+    participation_changed: 'Cambió la opción del equipo anfitrión. Vuelve a la configuración para revisarla.',
+    not_ready: 'El juego aún no está listo. Revisa la configuración antes de iniciar.',
+    startFailed: 'No se pudo confirmar el inicio. Revisa tu conexión e inténtalo de nuevo. Se conservarán los tableros.',
     teams: 'Equipos invitados', competing: 'Equipos en competencia', missing: 'Sin PIN',
     pool: 'Retos fotográficos', selected: 'Seleccionados', required: 'Obligatorios', free: 'Casillas libres por tablero',
     participation: 'Equipo anfitrión', play: 'Organizar y jugar', only: 'Solo organizar',

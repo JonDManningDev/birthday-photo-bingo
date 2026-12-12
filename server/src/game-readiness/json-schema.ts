@@ -17,6 +17,11 @@ export const readinessResponse = {
   },
 } as const
 
+export const startResponse = {
+  type: 'object', required: ['sessionId', 'startedAt'],
+  properties: {sessionId: sessionContext.properties.sessionId, startedAt: {type: 'string', format: 'date-time'}},
+} as const
+
 export const participationBody = {
   type: 'object', required: ['hostTeamCompetes'], additionalProperties: false,
   properties: {hostTeamCompetes: flag},
