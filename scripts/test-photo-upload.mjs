@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { uploadPhoto } from '../client/src/photo-uploads/api.ts'
-import { setupHostCredentials } from '../server/src/host-access/service.ts'
 import { createApp } from '../server/src/app.ts'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { prepareLocalGame } from '../server/src/database/seed.ts'
@@ -31,14 +30,15 @@ async function uploadGame(t) {
   const queue = new pg.Client({connectionString: env.WORKER_DATABASE_URL})
   await queue.connect()
   closeClients.push(() => queue.end())
-  const app = createApp(db, storage, {maxBytes: 4096, maxPixels: 1000})
+  const app = createApp(db, storage, {maxBytes: 4096, maxPixels: 1000}, env)
   closeClients.push(async () => { await app.close(); storage.close(); await db.destroy() })
   const base = '/api/games/' + fixtureId(1)
-  const pins = settings('team-pins.env')
+  const pins = {...settings('team-pins.env'), HOST_PIN: env.HOST_PIN}
   const join = async (id, pin) => {
     const reply = await app.inject({method: 'POST', url: base + '/teams/' + id + '/join', payload: {pin}})
     assert.equal(reply.statusCode, 200)
-    return {...reply.json(), cookie: reply.headers['set-cookie'].split(';')[0]}
+    const cookies = reply.cookies.map(c => c.name + '=' + c.value)
+    return {...reply.json(), cookie: cookies[0], controls: cookies.join('; ')}
   }
   const guest = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
   const read = (phone = guest) => app.inject({url: base + '/boards/' + phone.boardId, headers: {cookie: phone.cookie}})
@@ -98,7 +98,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
   assert.equal((await read()).json().spaces[0].currentPhotoVersionId, null)
 
   await t.test('denies another team, device-bound attempt collisions, Free spaces and pre-Start requests', async () => {
-    const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+    const crew = await join(fixtureId(2), pins.HOST_PIN)
     assert.equal((await begin(crew.cookie)).statusCode, 403)
     assert.equal((await begin('')).statusCode, 401)
     const otherDevice = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
@@ -256,7 +256,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
 
   await t.test('an acceptance waiting on End records the committed cutoff', async () => {
     await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
-    const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+    const crew = await join(fixtureId(2), pins.HOST_PIN)
     const other = (await read(crew)).json().spaces
     for (const space of other.slice(0, 3)) await play(space, crew.cookie)
     const staged = await stage(other[3], crew.cookie)
@@ -337,7 +337,7 @@ test('all ten lines count once and recovery preserves the original multi-line sc
 
 test('two teams and a teammate contest the first milestone before a partially claimed jump', async t => {
   const {app, base, db, join, pins, stage, play, read, guest, spaces, accept, queue, status} = await uploadGame(t)
-  const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const crew = await join(fixtureId(2), pins.HOST_PIN)
   const teammate = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
   const other = (await read(crew)).json().spaces
   for (const space of spaces.slice(0, 3)) await play(space)
@@ -415,12 +415,8 @@ test('two teams and a teammate contest the first milestone before a partially cl
 
 test('host game log distinguishes the game transition from each opening evaluation', async t => {
   const {app, base, pins, guest, join, db, spaces, play, accept, storage, bytes} = await uploadGame(t)
-  const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
-  const password = randomUUID()
-  await setupHostCredentials(db, fixtureId(1), password)
-  const signIn = await app.inject({method: 'POST', url: base + '/host/session', headers: {cookie: crew.cookie}, payload: {password}})
-  assert.equal(signIn.statusCode, 200)
-  const host = crew.cookie + '; ' + signIn.headers['set-cookie'].split(';')[0]
+  const crew = await join(fixtureId(2), pins.HOST_PIN)
+  const host = crew.controls
   const log = base + '/host/log'
   const readLog = (cookie, etag = '') => app.inject({url: log, headers: {cookie, 'if-none-match': etag}})
   const opening = await readLog(host)
@@ -496,15 +492,12 @@ test('host game log distinguishes the game transition from each opening evaluati
 
     const otherGame = randomUUID()
     const otherBase = '/api/games/' + otherGame
-    await prepareLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN], otherGame)
-    await setupHostCredentials(db, otherGame, password)
+    await prepareLocalGame(db, pins.PARTY_GUESTS_PIN, otherGame)
     const otherTeams = (await app.inject({url: otherBase + '/teams'})).json().teams
     const otherCrew = otherTeams.find(team => team.displayName === 'Birthday Crew')
     const joined = await app.inject({method: 'POST', url: otherBase + '/teams/' + otherCrew.id + '/join',
-      payload: {pin: pins.BIRTHDAY_CREW_PIN}})
-    const cookie = joined.headers['set-cookie'].split(';')[0]
-    const signedIn = await app.inject({method: 'POST', url: otherBase + '/host/session', headers: {cookie}, payload: {password}})
-    const otherHost = cookie + '; ' + signedIn.headers['set-cookie'].split(';')[0]
+      payload: {pin: pins.HOST_PIN}})
+    const otherHost = joined.cookies.map(c => c.name + '=' + c.value).join('; ')
     assert.equal((await preview(otherHost, otherBase)).statusCode, 404)
     assert.deepEqual((await app.inject({url: otherBase + '/host/log', headers: {cookie: otherHost}})).json().entries, [])
     assert.equal((await preview(otherHost)).statusCode, 401)
@@ -520,25 +513,20 @@ test('host game log distinguishes the game transition from each opening evaluati
   })
 })
 
-test('host password change and recovery preserve the team’s photos, scores and staged upload', async t => {
-  const {app, db, base, join, pins, read, play, stage, accept} = await uploadGame(t)
-  const phone = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+test('host sign-out and PIN re-entry preserve the team’s photos, scores and staged upload', async t => {
+  const {app, base, join, pins, read, play, stage, accept} = await uploadGame(t)
+  const phone = await join(fixtureId(2), pins.HOST_PIN)
   const spaces = (await read(phone)).json().spaces
   for (const space of spaces.slice(0, 4)) await play(space, phone.cookie)
   const pending = await stage(spaces[4], phone.cookie)
   const before = (await read(phone)).json()
   assert.equal(before.score.totalPoints, 2)
-  const password = randomUUID()
-  const recoveryCode = await setupHostCredentials(db, fixtureId(1), password)
-  const post = (path, payload, cookie = phone.cookie) => app.inject({
-    method: 'POST', url: base + '/host/' + path, headers: {cookie}, payload,
-  })
-  const signedIn = await post('session', {password})
-  assert.equal(signedIn.statusCode, 200)
-  const both = phone.cookie + '; ' + signedIn.headers['set-cookie'].split(';')[0]
-  assert.equal((await post('password', {currentPassword: password, newPassword: randomUUID()}, both)).statusCode, 200)
+  const signedOut = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: phone.controls}})
+  assert.equal(signedOut.statusCode, 200)
   assert.deepEqual((await read(phone)).json(), before)
-  assert.equal((await post('recovery', {recoveryCode, newPassword: randomUUID()})).statusCode, 200)
+  const renewed = await app.inject({method: 'POST', url: base + '/host/session', headers: {cookie: phone.cookie},
+    payload: {pin: pins.HOST_PIN}})
+  assert.equal(renewed.statusCode, 200)
   assert.deepEqual((await read(phone)).json(), before)
   assert.equal((await accept(pending.id, phone.cookie)).statusCode, 200)
   assert.ok((await read(phone)).json().spaces[4].currentPhotoVersionId)

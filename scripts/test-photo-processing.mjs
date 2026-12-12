@@ -6,8 +6,6 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import sharp from 'sharp'
-import { connectDatabase } from '../server/src/database/connect.ts'
-import { setupHostCredentials } from '../server/src/host-access/service.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
@@ -43,20 +41,15 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   const joinTeam = async (id, pin) => {
     const response = await request('/teams/' + id + '/join', 'POST', '', {pin})
     assert.equal(response.status, 200)
-    return {...await response.json(), cookie: response.headers.get('set-cookie').split(';')[0]}
+    const cookies = response.headers.getSetCookie().map(c => c.split(';')[0])
+    return {...await response.json(), cookie: cookies[0], controls: cookies.join('; ')}
   }
   const guest = await joinTeam(fixtureId(3), pins.PARTY_GUESTS_PIN)
-  const crew = await joinTeam(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const crew = await joinTeam(fixtureId(2), settings('services.env').HOST_PIN)
   const board = async () => (await request('/boards/' + guest.boardId, 'GET', guest.cookie)).json()
   const spaces = (await board()).spaces
   const config = {...settings('services.env'), ...settings('storage.env')}
-  const db = connectDatabase(config.DATABASE_URL)
-  const password = randomUUID()
-  try { await setupHostCredentials(db, fixtureId(1), password) }
-  finally { await db.destroy() }
-  const signIn = await request('/host/session', 'POST', crew.cookie, {password})
-  assert.equal(signIn.status, 200)
-  const host = crew.cookie + '; ' + signIn.headers.get('set-cookie').split(';')[0]
+  const host = crew.controls
   async function dashboard() {
     const overview = await request('/host/dashboard', 'GET', host)
     assert.equal(overview.status, 200)
