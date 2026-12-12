@@ -5,8 +5,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { uploadPhoto } from '../client/src/photo-uploads/api.ts'
+import { setupHostCredentials } from '../server/src/host-access/service.ts'
 import { createApp } from '../server/src/app.ts'
 import { connectDatabase } from '../server/src/database/connect.ts'
+import { prepareLocalGame } from '../server/src/database/seed.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
@@ -408,4 +410,97 @@ test('two teams and a teammate contest the first milestone before a partially cl
   assert.equal((await read()).json().score.totalPoints, jump.score.totalPoints)
   const retried = await queue.query('select key from graphile_worker.jobs where key = $1', ['process_photo:' + jump.photoVersionId])
   assert.equal(retried.rowCount, 1)
+})
+
+test('host game log distinguishes the game transition from each opening evaluation', async t => {
+  const {app, base, pins, guest, join, db, spaces, play, accept, storage, bytes} = await uploadGame(t)
+  const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const password = randomUUID()
+  await setupHostCredentials(db, fixtureId(1), password)
+  const signIn = await app.inject({method: 'POST', url: base + '/host/session', headers: {cookie: crew.cookie}, payload: {password}})
+  assert.equal(signIn.statusCode, 200)
+  const host = crew.cookie + '; ' + signIn.headers['set-cookie'].split(';')[0]
+  const log = base + '/host/log'
+  const readLog = (cookie, etag = '') => app.inject({url: log, headers: {cookie, 'if-none-match': etag}})
+  const opening = await readLog(host)
+  assert.equal(opening.statusCode, 200)
+  assert.equal(opening.headers['cache-control'], 'private, no-store')
+  const {entries} = opening.json()
+  assert.equal(entries.length, 3)
+  assert.deepEqual(entries.map(e => e.type), ['opening', 'opening', 'start'])
+  assert.deepEqual(entries.slice(0, 2).map(e => e.team).sort(), ['Birthday Crew', 'Party Guests'])
+  for (const entry of entries.slice(0, 2)) {
+    assert.deepEqual(entry.score, {lineKeys: [], milestones: [], pointsEarned: 0})
+  }
+  assert.equal(entries[2].hostSessionId, null)
+  assert.equal((await readLog(host, opening.headers.etag)).statusCode, 304)
+  for (const cookie of [guest.cookie, crew.cookie]) {
+    assert.equal((await readLog(cookie, opening.headers.etag)).statusCode, 403)
+  }
+
+  await t.test('each accepted photo groups its lines and bonuses or records a late submission', async () => {
+    const zero = await play(spaces[1])
+    for (const index of [2, 3, 4, 8, 12]) await play(spaces[index])
+    const double = await play(spaces[0])
+    assert.equal((await accept(double.attemptId)).statusCode, 200)
+    await db.updateTable('games').set({ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
+    const late = await play(spaces[5])
+    const response = await readLog(host, opening.headers.etag)
+    assert.equal(response.statusCode, 200)
+    const history = response.json().entries
+    assert.equal(history.length, 20)
+    assert.equal(history.filter(e => e.type === 'upload').length, 8)
+    assert.equal(history.filter(e => e.type === 'submission').length, 7)
+    assert.deepEqual(history.slice(0, 4).map(e => e.type), ['late', 'upload', 'end', 'submission'])
+    assert.equal(history[0].photoVersionId, late.photoVersionId)
+    assert.equal(history[0].score, undefined)
+    assert.equal(history[1].team, 'Party Guests')
+    assert.deepEqual(history[1].challenge, spaces[5].challenge.title)
+    assert.equal(history[2].hostSessionId, null)
+    assert.deepEqual(history[3], {
+      id: double.photoVersionId, type: 'submission', occurredAt: double.acceptedAt,
+      team: 'Party Guests', challenge: spaces[0].challenge.title, photoVersionId: double.photoVersionId,
+      processingStatus: 'pending', score: {lineKeys: ['row_1', 'column_1'], milestones: [1, 2], pointsEarned: 4},
+    })
+    assert.deepEqual(history.find(e => e.photoVersionId === zero.photoVersionId).score,
+      {lineKeys: [], milestones: [], pointsEarned: 0})
+  })
+
+  await t.test('only an active host of this game can retrieve the accepted preview', async () => {
+    const photo = await play(spaces[6])
+    const mediaPath = '/host/log/photos/' + photo.photoVersionId
+    const preview = (cookie, path = base) => app.inject({url: path + mediaPath, headers: {cookie}})
+    assert.equal((await preview(host)).statusCode, 404)
+    const key = 'renditions/' + photo.photoVersionId + '/thumbnail.jpg'
+    const jpeg = await sharp(bytes).jpeg().toBuffer()
+    await storage.writeObject(key, jpeg, 'image/jpeg')
+    await db.updateTable('photo_versions').set({thumbnail_object_key: key, processing_status: 'ready'})
+      .where('id', '=', photo.photoVersionId).execute()
+    const grant = await preview(host)
+    assert.equal(grant.statusCode, 200)
+    assert.equal(grant.headers['cache-control'], 'private, no-store')
+    assert.deepEqual(Buffer.from(await (await fetch(grant.json().url)).arrayBuffer()), jpeg)
+    assert.equal((await preview(crew.cookie)).statusCode, 403)
+    assert.equal((await preview(guest.cookie)).statusCode, 403)
+
+    const otherGame = randomUUID()
+    const otherBase = '/api/games/' + otherGame
+    await prepareLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN], otherGame)
+    await setupHostCredentials(db, otherGame, password)
+    const otherTeams = (await app.inject({url: otherBase + '/teams'})).json().teams
+    const otherCrew = otherTeams.find(team => team.displayName === 'Birthday Crew')
+    const joined = await app.inject({method: 'POST', url: otherBase + '/teams/' + otherCrew.id + '/join',
+      payload: {pin: pins.BIRTHDAY_CREW_PIN}})
+    const cookie = joined.headers['set-cookie'].split(';')[0]
+    const signedIn = await app.inject({method: 'POST', url: otherBase + '/host/session', headers: {cookie}, payload: {password}})
+    const otherHost = cookie + '; ' + signedIn.headers['set-cookie'].split(';')[0]
+    assert.equal((await preview(otherHost, otherBase)).statusCode, 404)
+    assert.deepEqual((await app.inject({url: otherBase + '/host/log', headers: {cookie: otherHost}})).json().entries, [])
+    assert.equal((await preview(otherHost)).statusCode, 401)
+    assert.equal((await readLog(otherHost, '*')).statusCode, 401)
+
+    await db.updateTable('host_sessions').set({expires_at: new Date(0)}).where('team_session_id', '=', crew.sessionId).execute()
+    assert.equal((await preview(host)).statusCode, 403)
+    assert.equal((await readLog(host, '*')).statusCode, 403)
+  })
 })
