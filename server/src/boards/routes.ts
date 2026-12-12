@@ -1,5 +1,5 @@
 import {requireTeamSession} from '../team-access/session.js'
-import { createHash } from 'node:crypto'
+import { conditionalResponse } from '../conditional-response.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
@@ -17,10 +17,6 @@ export async function registerBoards(app: FastifyInstance, { db }: { db: Kysely<
     const board = await readBoard(db, session.boardId, session.sessionId)
     if (!board) return reply.code(404).send({code: 'board_unavailable', requestId: request.id})
     const result = {...board, sessionId: session.sessionId}
-    const etag = '"' + createHash('sha256').update(JSON.stringify(result)).digest('base64url') + '"'
-    reply.header('ETag', etag).header('Vary', 'Cookie')
-    const validators = request.headers['if-none-match']?.split(',').map(value => value.trim().replace(/^W\//, ''))
-    if (validators?.some(value => value === '*' || value === etag)) return reply.code(304).send()
-    return result
+    return conditionalResponse(reply, result)
   })
 }

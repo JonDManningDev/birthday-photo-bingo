@@ -4,6 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 
+// jsdom exposes the element but doesn't implement native modal controls.
+HTMLDialogElement.prototype.showModal = function () { this.open = true }
+HTMLDialogElement.prototype.close = function () { this.open = false }
+
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -94,4 +98,60 @@ test('a returning guest sees a late photo on the board and in challenge detail',
   fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Photo added after game end/}))
   expect(screen.getByRole('status').textContent).toBe('Photo added after game end')
   expect(screen.queryByRole('link', {name: 'Upload'})).toBeNull()
+})
+
+test('the acceptance receipt updates totals and line highlights while the board read is still pending', async () => {
+  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const spaces = ['Balloon pals', 'High five', 'Birthday wish', 'Party hats'].map((title, i) => ({
+    id: String(i + 1), bingoLineKeys: [], position: i + 1, currentPhotoVersionId: i ? 'v' + i : null,
+    challenge: {title: {en: title, es: title}, description: {en: 'Smile', es: 'Sonríe'}, artworkKey: 'camera'},
+  }))
+  let accepted = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) {
+      if (accepted) return new Promise<Response>(() => {})
+      return Response.json({...session, score: emptyScore, spaces, phase: 'playing'})
+    }
+    if (url.endsWith('/accept')) {
+      accepted = true
+      return Response.json({state: 'accepted', attemptId: url.split('/').at(-2), boardSpaceId: '1',
+        photoVersionId: 'new', acceptedAt: '2026-12-10T20:00:00Z', isScoringEligible: true,
+        score: {eventId: 'play', lineKeys: ['row_1'], bingoCounts: [1], milestones: [1],
+          pointsEarned: 2, bingoCount: 1, bonusPoints: 1, totalPoints: 2}})
+    }
+    return Response.json({state: 'staged', attemptId: url.split('/').at(-1)})
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Incomplete/}))
+  fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
+  fireEvent.change(screen.getByLabelText('Choose from library'), {target: {files: [new File(['bytes'], 'a.jpg')]}})
+  fireEvent.click(screen.getByRole('button', {name: 'Upload'}))
+  await waitFor(() => expect(accepted).toBe(true))
+  expect(screen.getByText('2 points')).toBeTruthy()
+  expect(screen.getAllByRole('link', {name: /Bingo, row 1/, hidden: true})).toHaveLength(4)
+})
+
+test('an original receipt recovered after another play preserves the newer board total', async () => {
+  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  localStorage.setItem('bingo.attempt.party.team.device.one', 'original')
+  history.replaceState(null, '', '/?game=party')
+  const score = {bingoCount: 3, bonusPoints: 3, totalPoints: 6, lineKeys: ['row_1', 'row_2', 'column_4']}
+  const spaces = [{id: 'one', position: 1, currentPhotoVersionId: 'v', bingoLineKeys: ['row_1'], processingStatus: 'ready',
+    challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Smile', es: 'Sonríe'}, artworkKey: 'camera'}}]
+  let reads = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/board')) {
+      if (++reads > 1) return new Promise<Response>(() => {})
+      return Response.json({...session, score, spaces, phase: 'playing'})
+    }
+    return Response.json({state: 'accepted', attemptId: 'original', boardSpaceId: 'one', photoVersionId: 'v',
+      acceptedAt: '2026-12-10T20:00:00Z', isScoringEligible: true, score: {eventId: 'play', lineKeys: ['row_1'],
+        bingoCounts: [1], milestones: [1], pointsEarned: 2, bingoCount: 1, bonusPoints: 1, totalPoints: 2}})
+  })
+  render(<App />)
+  await waitFor(() => expect(reads).toBe(2))
+  expect(screen.getByText('6 points')).toBeTruthy()
+  expect(screen.getByText('3 bingos')).toBeTruthy()
 })

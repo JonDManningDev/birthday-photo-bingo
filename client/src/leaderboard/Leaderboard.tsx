@@ -1,44 +1,82 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
-import { readLeaderboard, type Standing } from './api'
+import { readLeaderboard, type LeaderboardResponse } from './api'
 import { leaderboardCopy } from './language'
 import styles from './Leaderboard.module.css'
+
+const pollInterval = 5000
+const maxBackoff = 60000
 
 export function Leaderboard({gameId, session, restoreSession, language}: {
   gameId: string, session: SessionContext, restoreSession: () => void, language: Language,
 }) {
-  const [standings, setStandings] = useState<Standing[]>()
+  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>()
+  const standings = leaderboard?.standings
+  const ended = leaderboard?.phase === 'ended'
+  const cached = useRef<Awaited<ReturnType<typeof readLeaderboard>>>(null)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
+  function requestRefresh() {
+    setFailed(false)
+    setReload(value => value + 1)
+  }
   const words = leaderboardCopy[language]
 
+  const sessionId = session.sessionId
   useEffect(() => {
     const controller = new AbortController()
+    let delay = pollInterval
+    let timer: number | undefined
+    function stop() {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+    // The session probe can fail offline. Revalidate this authorized view independently.
+    function resume() {
+      if (document.visibilityState !== 'visible') stop()
+      else if (cached.current?.leaderboard.phase !== 'ended') setReload(value => value + 1)
+    }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+    window.addEventListener('pageshow', resume)
     async function refresh() {
       try {
-        const result = await readLeaderboard(gameId, session.sessionId, controller.signal)
+        const result = await readLeaderboard(gameId, sessionId, controller.signal, cached.current?.etag)
         if (controller.signal.aborted) return
-        setStandings(result.standings)
+        if (result) {
+          cached.current = result
+          setLeaderboard(result.leaderboard)
+        }
         setFailed(false)
+        delay = pollInterval
+        if (cached.current?.leaderboard.phase === 'playing') timer = window.setTimeout(refresh, delay)
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof TeamAccessError && ['session_required', 'session_expired', 'session_changed'].includes(error.message)) {
           restoreSession()
         } else {
           setFailed(true)
+          delay = Math.min(2 * delay, maxBackoff)
+          if (cached.current?.leaderboard.phase !== 'ended') timer = window.setTimeout(refresh, delay)
         }
       }
     }
-    void refresh()
-    return () => controller.abort()
-  }, [gameId, session, restoreSession, reload])
+    if (document.visibilityState === 'visible') void refresh()
+    return () => {
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+      window.removeEventListener('pageshow', resume)
+      stop()
+    }
+  }, [gameId, sessionId, restoreSession, reload])
 
   return <>
     {failed && <div role="alert">
       <p>{copy[language].unavailable}</p>
-      <button onClick={() => { setFailed(false); setReload(value => value + 1) }}>{copy[language].retry}</button>
+      <button onClick={requestRefresh}>{copy[language].retry}</button>
     </div>}
+    {ended && !failed && <button onClick={requestRefresh}>{words.refresh}</button>}
     {!standings && !failed && <p role="status">{copy[language].loading}</p>}
     {standings && <table className={styles.standings} aria-label={words.title}>
       <thead><tr>

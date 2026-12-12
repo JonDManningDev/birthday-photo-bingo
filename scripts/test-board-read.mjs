@@ -116,11 +116,25 @@ test('a joined guest sees dense ranks and only the public totals for their game'
     {id: fixtureId(2), displayName: 'Birthday Crew', bingoCount: 0, bonusPoints: 0, totalPoints: 0, rank: 4},
     {id: fixtureId(3), displayName: 'Party Guests', bingoCount: 0, bonusPoints: 0, totalPoints: 0, rank: 4},
   ]})
-  assert.equal((await app.inject({url})).statusCode, 401)
-  assert.equal((await app.inject({url: '/api/games/' + other + '/leaderboard', headers})).statusCode, 401)
+  const tag = reply.headers.etag
+  assert.ok(tag)
+  const conditional = {...headers, 'if-none-match': tag}
+  const unchanged = await app.inject({url, headers: conditional})
+  assert.equal(unchanged.statusCode, 304)
+  assert.equal(unchanged.body, '')
+  assert.equal(unchanged.headers.etag, tag)
+  assert.match(unchanged.headers.vary, /Cookie/)
+  assert.match(unchanged.headers['cache-control'], /private, no-store/)
+  const secondPhone = await app.inject({method: 'POST', url: base + '/teams/' + fixtureId(3) + '/join',
+    payload: {pin: settings('team-pins.env').PARTY_GUESTS_PIN}})
+  const separate = await app.inject({url, headers: {...conditional, cookie: secondPhone.headers['set-cookie'].split(';')[0]}})
+  assert.equal(separate.statusCode, 200)
+  assert.notEqual(separate.headers.etag, tag)
+  assert.equal((await app.inject({url, headers: {'if-none-match': '*'}})).statusCode, 401)
+  assert.equal((await app.inject({url: '/api/games/' + other + '/leaderboard', headers: conditional})).statusCode, 401)
   assert.equal((await app.inject({url: url + '?teamId=' + fixtureId(5), headers})).statusCode, 400)
   await db.updateTable('team_sessions').set({expires_at: new Date(0)}).where('id', '=', sessionId).execute()
-  const expired = await app.inject({url, headers})
+  const expired = await app.inject({url, headers: conditional})
   assert.equal(expired.statusCode, 401)
   assert.equal(expired.json().code, 'session_expired')
 })
