@@ -31,7 +31,7 @@ export async function readReadiness(db: Kysely<DB>, gameId: string) {
   const blockers: string[] = []
   if (phase === 'before_start') {
     if (!competitorCount) blockers.push('no_competitors')
-    if (teams.some(team => !team.hasPin)) blockers.push('missing_pin')
+    if (teams.some(team => !team.isHostTeam && !team.hasPin)) blockers.push('missing_pin')
     // A confirmed pool may need Free spaces after guest-dependent challenges are removed.
     if (!challengeCount) blockers.push('empty_pool')
     if (requiredCount > boardPositions.length) blockers.push('too_many_required')

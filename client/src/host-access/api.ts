@@ -36,12 +36,6 @@ function post(gameId: string, operation: string, body: Record<string, string>) {
   })
 }
 
-export const signInHost = (gameId: string, password: string) => post(gameId, 'session', {password})
-
+export const signInHost = (gameId: string, pin: string) => post(gameId, 'session', {pin})
+export const claimHost = (gameId: string, displayName: string, pin: string) => post(gameId, 'claim', {displayName, pin})
 export const signOutHost = (gameId: string) => request<SessionContext>(hostPath(gameId) + 'session', {method: 'DELETE'})
-
-export const changePassword = (gameId: string, currentPassword: string, newPassword: string) =>
-  post(gameId, 'password', {currentPassword, newPassword})
-
-export const recoverPassword = (gameId: string, recoveryCode: string, newPassword: string) =>
-  post(gameId, 'recovery', {recoveryCode, newPassword})

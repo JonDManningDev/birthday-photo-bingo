@@ -12,17 +12,17 @@ test('each joined device can read its saved bilingual board', async t => {
   run('local:migrate')
   run('local:seed')
   const db = connectDatabase(settings('services.env').DATABASE_URL)
-  const app = createApp(db)
+  const app = createApp(db, undefined, undefined, settings('services.env'))
   t.after(async () => { await app.close(); await db.destroy() })
   const base = '/api/games/' + fixtureId(1)
   const pins = settings('team-pins.env')
   const join = async (id, pin) => {
     const reply = await app.inject({method: 'POST', url: base + '/teams/' + id + '/join', payload: {pin}})
     assert.equal(reply.statusCode, 200)
-    return { ...reply.json(), cookie: reply.headers['set-cookie'].split(';')[0] }
+    return { ...reply.json(), cookie: reply.cookies.map(c => c.name + '=' + c.value).join('; ') }
   }
   const guest = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
-  const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const crew = await join(fixtureId(2), settings('services.env').HOST_PIN)
   const read = (session, boardId = session.boardId, headers = {}) => app.inject({
     method: 'GET', url: base + '/boards/' + boardId, headers: {cookie: session.cookie, ...headers},
   })
@@ -74,7 +74,7 @@ test('a joined guest sees dense ranks and only the public totals for their game'
   run('local:migrate')
   run('local:seed')
   const db = connectDatabase(settings('services.env').DATABASE_URL)
-  const app = createApp(db)
+  const app = createApp(db, undefined, undefined, settings('services.env'))
   t.after(async () => { await app.close(); await db.destroy() })
   const game = fixtureId(1)
   const other = fixtureId(4)
