@@ -346,20 +346,29 @@ On Windows at `72705fd` with Node 22.22.2 and npm 12.2.1, a fresh `npm.cmd ci` l
 | Registered upload routes and Garage | Exactly one team won the contested bonus, for a 2–1 lead. Recovering a prior four-point receipt after later plays returned its original awards. |
 | Linux API and worker | The first row retained two points through preview failure and repair. After shutdown, setup and media restart, the original cookie restored the same session, board, score and first photo version. Both private JPEG sizes decoded upright. |
 
+After review, `bff4a6d` and merge commit `e76eb90` had identical trees. Both gates passed again on that tree. `npm.cmd run verify` included 36 client tests and both builds. `npm.cmd run verify:local` passed 38 tests. Client tests simulated Safari discarding a hidden page before a celebration appeared and covered recovery of attempts from the earlier build.
+
+#### Saved game upgrade
+
+On `e76eb90`, the gateway, API and worker stopped while the game was idle. PostgreSQL and Garage stayed running. In the original checkout, `local:setup` applied migrations 007 and 008 and reseeded the game. `local:types:check` passed and `local:phone` restarted the phone services.
+
+Hashes taken before and after the upgrade matched for the game, teams, boards, all 32 space assignments, challenges, sessions, attempts, photo versions and 24 media objects. Eight photos remained ready, one session stayed active and no jobs were running. The compiled API showed row 1 complete for Party Guests. The leaderboard ranked them first with two points. Birthday Crew had zero. Checks through the trusted HTTPS gateway verified the app assets and a signed thumbnail.
+
 ### Two-iPhone scoring rehearsal
 
-**Pending.** Record the tested commit, Wi-Fi network, each iPhone model, iOS and Safari versions, language, starting positions, actual scores and timings here. The following are expected outcomes for [#42](https://github.com/JonDManningDev/birthday-photo-bingo/issues/42).
+**Physical Safari checks pending.** Record the tested commit, Wi-Fi network, each iPhone model, iOS and Safari versions, language, starting positions, actual scores and timings here. The following are expected outcomes for [#42](https://github.com/JonDManningDev/birthday-photo-bingo/issues/42).
 
-1. Upgrade the saved game in its original checkout with its existing `.local` credentials. Wait for uploads and jobs to finish. Stop the gateway and run `npm.cmd run local:down` with the [same project settings](#start-the-windows-rehearsal). Keep the existing settings and all three volumes in place. Run `local:setup`, `local:types:check` and `local:phone` in order. Never reset this project. Compare sessions, assignments, version links and readable photos before and after.
-2. Resume Party Guests in Safari on one phone and join it on the other. Use English on one and Spanish on the other. Confirm positions 1, 2, 3, 4, 7, 12, 15 and 16 count, row 1 is highlighted, Party Guests has one bingo and one bonus for two points, and Birthday Crew has zero. Expect no old popup. If the board has advanced, reproduce those eight positions with test photos in a fresh game.
-3. Upload **Party colors / Colores** (5), **Best slice / El pastel** (6), then **Party hats / Sombreros** (8). Time each final Upload tap to another usable challenge, including navigation. Keep the next challenge open during the last transfer. With milestones 2 and 3 open, expect one popup on the sender for two lines and two bonuses. Dismiss it and check that the open challenge retains focus and any selected file.
-4. Return to the board. Check row 2 and column 4 together. Reopen Safari on the sender and refresh the teammate’s board. Both phones should show three bingos, three bonuses and six points across the board and standings without a second popup.
+1. Resume Party Guests in Safari on one phone and join it on the other. Use English on one and Spanish on the other. Confirm positions 1, 2, 3, 4, 7, 12, 15 and 16 count, row 1 is highlighted, Party Guests has one bingo and one bonus for two points, and Birthday Crew has zero. Expect no old popup. If the board has advanced, reproduce those eight positions with test photos in a fresh game.
+2. Upload **Party colors / Colores** (5), **Best slice / El pastel** (6), then **Party hats / Sombreros** (8). Time each final Upload tap to another usable challenge, including navigation. Keep the next challenge open during the last transfer. With milestones 2 and 3 open, expect one popup on the sender for two lines and two bonuses. Dismiss it and check that the open challenge retains focus and any selected file.
+3. Return to the board. Check row 2 and column 4 together. Reopen Safari on the sender and refresh the teammate’s board. Both phones should show three bingos, three bonuses and six points across the board and standings without a second popup.
 
 #### Race in a separate game
 
-In a separate shell, use the [phone setup](#start-the-windows-rehearsal) with a fresh `birthday-photo-bingo-test-<unique-id>` project. If the saved gateway is running, choose free certificate, app, storage and API ports such as 24542–24545. Verify the new root fingerprint. Use fresh private Safari sessions to protect the regular sessions because cookies on the same host span ports.
+On December 11, `birthday-photo-bingo-test-race35` received 12 test uploads covering positions 1, 2, 3, 5, 6 and 7 on both boards. All 24 JPEG previews decoded and the teams tied at zero. The project was stopped with its volumes retained.
 
-1. Join opposite teams. On each board fill 1, 2, 3, 5, 6 and 7 with test photos. Check the alphabetical tie at zero. Tap Upload together on position 4. Both teams finish row 1. Exactly one wins the bonus for a 2–1 lead on both phones.
+Open a separate shell in the checkout holding the race credentials. Set `BINGO_LOCAL_PROJECT` to `birthday-photo-bingo-test-race35` and use the [phone settings](#start-the-windows-rehearsal) for the current LAN address. If the saved gateway is running, choose free certificate, app, storage and API ports such as 24542–24545. Run `npm.cmd run local:setup` and then `npm.cmd run local:phone`. Never reset the saved game. Verify the new root fingerprint. Use fresh private Safari sessions to protect the regular sessions because cookies on the same host span ports.
+
+1. Join opposite teams. Confirm the six positions on each board and the alphabetical tie at zero. Tap Upload together on position 4. Both teams finish row 1. Exactly one wins the bonus for a 2–1 lead on both phones.
 2. Have the trailing team submit 8 while the leader watches the standings. Expect the lead to change to 3–2. The original leader then submits 8 for a tie at first with two bingos, one bonus and three points each.
 3. Use Safari network inspection or temporary gateway counts to measure visible standings checks about five seconds apart, no checks while hidden, one refresh on return and no idle board polling once previews settle. Record only timings, route names and statuses per phone. Stop the disposable gateway and run `npm.cmd run local:down` in its shell.
 
