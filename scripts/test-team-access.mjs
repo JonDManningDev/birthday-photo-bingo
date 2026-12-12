@@ -24,6 +24,12 @@ test('the current lobby creates a guest team and its creator membership together
   const base = '/api/games/' + id
   const create = (payload, headers) => app.inject({method: 'POST', url: base + '/teams', payload, headers})
   const payload = {displayName: ' Cousins ', pin: '0123', confirmPin: '0123'}
+  const lobby = etag => app.inject({url: base + '/teams', headers: etag ? {'if-none-match': etag} : {}})
+  const empty = await lobby()
+  assert.deepEqual(empty.json(), {teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
+  assert.ok(empty.headers.etag)
+  assert.equal((await lobby(empty.headers.etag)).statusCode, 304)
+  assert.equal((await app.inject({url: base + '/teams?private=true'})).statusCode, 400)
   const first = await create(payload)
   assert.equal(first.statusCode, 200)
   const {sessionId, team} = first.json()
@@ -31,6 +37,10 @@ test('the current lobby creates a guest team and its creator membership together
     sessionId, team: {id: team.id, displayName: 'Cousins', isHostTeam: false},
     game: {id, phase: 'before_start'}, boardId: null, hostAccess: null,
   })
+  const arrived = await lobby(empty.headers.etag)
+  assert.equal(arrived.statusCode, 200)
+  assert.deepEqual(arrived.json(), {...empty.json(), teams: [team]})
+  assert.notEqual(arrived.headers.etag, empty.headers.etag)
   const rows = await db.selectFrom('teams').selectAll().execute()
   assert.equal(rows.length, 1)
   assert.equal(rows[0].pin_hash, null)
@@ -49,6 +59,9 @@ test('the current lobby creates a guest team and its creator membership together
     assert.equal(another.statusCode, 200)
     assert.notEqual(another.json().sessionId, sessionId)
     assert.deepEqual(another.json().team, team)
+    const unchanged = await lobby(arrived.headers.etag)
+    assert.equal(unchanged.statusCode, 304)
+    assert.equal(unchanged.body, '')
     const again = await join(payload.pin, headers)
     assert.deepEqual(again.json(), first.json())
     assert.equal(again.headers['set-cookie'], undefined)
@@ -246,9 +259,9 @@ test('guests join and return to the same team through the party link', async t =
   await db.insertInto('teams').values({game_id: otherGame.id, display_name: 'Other guests'}).execute()
   const initial = await list()
   assert.equal(initial.statusCode, 200)
-  assert.deepEqual(initial.json(), {teams: [
-    {id: fixtureId(2), displayName: 'Birthday Crew', isHostTeam: true, alreadyJoined: false},
-    {id: fixtureId(3), displayName: 'Party Guests', isHostTeam: false, alreadyJoined: false},
+  assert.deepEqual(initial.json(), {phase: 'playing', canCreateTeam: false, canClaimHost: false, teams: [
+    {id: fixtureId(2), displayName: 'Birthday Crew', isHostTeam: true},
+    {id: fixtureId(3), displayName: 'Party Guests', isHostTeam: false},
   ]})
 
   const join = (teamId, pin, gameBase = base) => app.inject({
@@ -278,7 +291,7 @@ test('guests join and return to the same team through the party link', async t =
     method: 'GET', url: gameBase + '/session', headers: {cookie: credential.split(';')[0]},
   })
   assert.deepEqual((await read(cookie)).json(), session)
-  assert.equal((await list()).json().teams[1].alreadyJoined, true)
+  assert.deepEqual((await list()).json(), initial.json())
   const upgraded = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
   assert.equal(upgraded.pin_hash, null)
   assert.ok(upgraded.pin_ciphertext)

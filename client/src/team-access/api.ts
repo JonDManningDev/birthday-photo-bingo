@@ -15,7 +15,14 @@ export type BoardSession = TeamSession & {boardId: string}
 
 export interface ListedTeam extends Team {
   isHostTeam: boolean
-  alreadyJoined: boolean
+}
+
+export interface Lobby {
+  teams: ListedTeam[]
+  phase: Phase
+  canCreateTeam: boolean
+  canClaimHost: boolean
+  etag?: string
 }
 
 export class TeamAccessError extends Error {}
@@ -49,8 +56,14 @@ export const readCurrentGame = (signal: AbortSignal) =>
   request<{id: string}>('/api/games/current', {signal})
 export const readSession = (gameId: string, signal: AbortSignal) =>
   request<SessionContext>(base(gameId) + '/session', { signal })
-export const listTeams = (gameId: string, signal: AbortSignal) =>
-  request<{ teams: ListedTeam[] }>(base(gameId) + '/teams', { signal })
+export async function readLobby(gameId: string, signal: AbortSignal, previous?: Lobby): Promise<Lobby> {
+  const response = await fetch(base(gameId) + '/teams', {
+    credentials: 'same-origin', cache: 'no-store', signal,
+    headers: previous?.etag ? {'If-None-Match': previous.etag} : {},
+  })
+  if (response.status === 304 && previous?.etag) return previous
+  return {...await readJson<Lobby>(response), etag: response.headers.get('ETag') ?? undefined}
+}
 export const createTeam = (gameId: string, displayName: string, pin: string, confirmPin: string) =>
   request<SessionContext>(base(gameId) + '/teams', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({displayName, pin, confirmPin}),

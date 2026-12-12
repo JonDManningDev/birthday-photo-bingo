@@ -3,13 +3,13 @@ import {hostCopy} from '../host-access/language'
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { createTeam, joinTeam, listTeams, readCurrentGame, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
+import { createTeam, joinTeam, readLobby, type Lobby, readCurrentGame, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
 import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
 
 type AccessForm = {kind: 'create' | 'host'} | {kind: 'confirm' | 'join', team: ListedTeam}
 
-type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
+type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', lobby: Lobby, expired: boolean }
   | { kind: 'joined', session: TeamSession, hostAccess: HostAccess }
 
 function joinedView({hostAccess, ...session}: SessionContext) {
@@ -121,8 +121,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           // The cookie can belong to a different game on this host.
           expired = joinedHere.current || readStoredValue(joinedKey) === 'yes'
         }
-        const { teams } = await listTeams(gameId, signal)
-        if (!signal.aborted) setView({ kind: 'picker', teams, expired })
+        const lobby = await readLobby(gameId, signal)
+        if (!signal.aborted) setView({kind: 'picker', lobby, expired})
       } catch {
         if (!signal.aborted) setView(current => current.kind === 'joined' ? current : {kind: 'unavailable'})
       }
@@ -130,6 +130,52 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     void restore()
     return () => controller.abort()
   }, [gameId, joinedKey, reload, rememberJoin])
+
+  const lobby = view.kind === 'picker' ? view.lobby : undefined
+  useEffect(() => {
+    if (!lobby) return
+    let timer: number | undefined
+    let request: AbortController | undefined
+
+    function schedule() {
+      if (document.visibilityState === 'visible') timer = window.setTimeout(refresh, 5000)
+    }
+    async function refresh() {
+      window.clearTimeout(timer)
+      if (document.visibilityState !== 'visible') {
+        request?.abort()
+        request = undefined
+        return
+      }
+      if (request) return
+      const controller = new AbortController()
+      request = controller
+      try {
+        const next = await readLobby(gameId, controller.signal, lobby)
+        if (!controller.signal.aborted && next !== lobby) {
+          setView(current => current.kind === 'picker' && current.lobby === lobby ? {...current, lobby: next} : current)
+        }
+      } catch {
+        // Keep the last roster and the current form while offline.
+      } finally {
+        if (!controller.signal.aborted) {
+          request = undefined
+          schedule()
+        }
+      }
+    }
+    schedule()
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', refresh)
+      window.clearTimeout(timer)
+      request?.abort()
+    }
+  }, [gameId, lobby])
 
   useEffect(() => {
     if (view.kind !== 'joined') return
@@ -171,6 +217,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
     const back = () => setForm(undefined)
 
+    const {teams, canCreateTeam, canClaimHost} = view.lobby
     if (form?.kind === 'host') return <HostClaim gameId={gameId} language={language} joined={joined}
       back={() => { back(); setReload(value => value + 1) }} />
     if (form?.kind === 'confirm') return <section className={styles.panel}>
@@ -186,15 +233,15 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     return <section className={styles.panel}>
       <h2>{words.choose}</h2>
       {view.expired && <p role="alert">{words.session_expired}</p>}
-      {view.teams.length === 0 && <p>{words.empty}</p>}
-      <div className={styles.teams}>{view.teams.map(team =>
+      {teams.length === 0 && <p>{words.empty}</p>}
+      <div className={styles.teams}>{teams.map(team =>
         <button key={team.id} className={styles.team} onClick={() => setForm({kind: 'confirm', team})}>
-          {team.displayName}{team.alreadyJoined && <small>{words.already}</small>}
+          {team.displayName}
         </button>,
       )}</div>
       <div className={styles.actions}>
-        <button className={styles.primary} onClick={() => setForm({kind: 'create'})}>{words.create}</button>
-        {!view.teams.some(team => team.isHostTeam) &&
+        {canCreateTeam && <button className={styles.primary} onClick={() => setForm({kind: 'create'})}>{words.create}</button>}
+        {canClaimHost &&
           <button onClick={() => setForm({kind: 'host'})}>{hostCopy[language].claim}</button>}
       </div>
     </section>

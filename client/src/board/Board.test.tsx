@@ -81,7 +81,9 @@ test('a guest can retry a failed board read and rejoin when the session expires'
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/session')) return expired
       ? Response.json({code: 'session_expired'}, {status: 401}) : Response.json(session)
-    if (url.endsWith('/teams')) return Response.json({teams: [{...session.team, alreadyJoined: true}]})
+    if (url.endsWith('/teams')) return Response.json({
+      teams: [{...session.team, isHostTeam: false}], phase: 'playing', canCreateTeam: false, canClaimHost: false,
+    })
     if (++reads === 1) return Response.json({code: 'unavailable'}, {status: 503})
     return Response.json({...session, score: emptyScore, phase: 'before_start', spaces: [
       {id: 'two', bingoLineKeys: [], position: 2, challenge: null},

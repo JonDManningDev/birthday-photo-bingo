@@ -19,7 +19,7 @@ test.each(['session_required', 'session_expired'])('only a previous visit with t
   const team = {id: 'guest', displayName: 'Guests', isHostTeam: false}
   let valid = true
   vi.stubGlobal('fetch', async (url: string) => {
-    if (url.endsWith('/teams')) return Response.json({teams: [team]})
+    if (url.endsWith('/teams')) return Response.json({teams: [team], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
     if (valid && url === '/api/games/first/session') return Response.json({
       sessionId: 'phone', game: {id: 'first', phase: 'before_start'}, team, boardId: null, hostAccess: null,
     })
@@ -71,7 +71,7 @@ test('a guest joins and resumes the bilingual lobby without requesting a board',
   vi.stubGlobal('fetch', async (url: string) => {
     requests.push(url)
     if (url.endsWith('/session')) return joined ? Response.json(context) : Response.json({code: 'session_required'}, {status: 401})
-    if (url.endsWith('/teams')) return Response.json({teams: [{...team, alreadyJoined: false}]})
+    if (url.endsWith('/teams')) return Response.json({teams: [context.team], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
     if (url.endsWith('/join')) {
       joined = true
       return Response.json(context)
@@ -107,7 +107,7 @@ test('a guest can switch languages, correct their PIN and return in their chosen
   vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
     if (url.endsWith('/boards/board-id')) return Response.json({...context, score: emptyScore, phase: 'playing', spaces: []})
     if (url.endsWith('/session')) return joined ? Response.json(context) : Response.json({ code: 'session_required' }, { status: 401 })
-    if (url.endsWith('/teams')) return Response.json({ teams: [{ ...team, alreadyJoined: true }] })
+    if (url.endsWith('/teams')) return Response.json({teams: [{...team, isHostTeam: false}], phase: 'playing', canCreateTeam: false, canClaimHost: false})
     if (options?.body === JSON.stringify({ pin: '0123' })) {
       joined = true
       return Response.json(context)
@@ -115,7 +115,7 @@ test('a guest can switch languages, correct their PIN and return in their chosen
     return Response.json({ code: 'invalid_pin' }, { status: 401 })
   })
   const page = render(<App />)
-  fireEvent.click(await screen.findByRole('button', {name: /Party Guests.*Ya se unieron/i}))
+  fireEvent.click(await screen.findByRole('button', {name: 'Party Guests'}))
   fireEvent.click(screen.getByRole('button', {name: 'English'}))
   screen.getByRole('heading', {name: 'Join Party Guests?'})
   fireEvent.click(screen.getByRole('button', {name: 'Continue'}))
@@ -146,7 +146,7 @@ test('families correct a mismatched PIN and taken team name in either language',
         team: {id: 'guest', displayName: input.displayName, isHostTeam: false},
       })
     }
-    if (url.endsWith('/teams')) return Response.json({teams: []})
+    if (url.endsWith('/teams')) return Response.json({teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
     throw new Error('Unexpected request')
   })
   render(<App />)

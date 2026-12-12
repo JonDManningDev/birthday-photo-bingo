@@ -8,7 +8,6 @@
 .team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em; text-align: left; overflow-wrap: anywhere; }
 .name { width: 100%; min-height: 44px; font: inherit; }
 .back { background: var(--tertiary); }
-.team small { background: var(--badge); padding: 0.25em; }
 .label { display: block; margin: 1rem 0 0.5rem; }
 .pin { font: inherit; max-width: 100%; min-height: 44px; width: 8ch; text-align: center; letter-spacing: 0.15em; }
 .actions { margin-block-start: 1rem; display: flex; flex-wrap: wrap; gap: .6rem; }

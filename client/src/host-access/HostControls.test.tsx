@@ -48,7 +48,7 @@ test('only an unclaimed lobby offers host sign-in, which opens controls immediat
   const team = {id: 'host', displayName: 'Family', isHostTeam: true}
   let claimed = false
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/teams')) return Response.json({teams: claimed ? [team] : []})
+    if (url.endsWith('/teams')) return Response.json({teams: claimed ? [team] : [], phase: 'before_start', canCreateTeam: true, canClaimHost: !claimed})
     if (url.endsWith('/host/claim') && init?.body === JSON.stringify({displayName: 'Family', pin: '0123'})) {
       claimed = true
       return Response.json({
