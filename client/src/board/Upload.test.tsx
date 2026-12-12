@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 test('a guest can continue a slow upload beyond five minutes while using another challenge', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   const spaces = ['Balloon pals', 'High five'].map((title, i) => ({id: String(i + 1), bingoLineKeys: [], position: i + 1,
     currentPhotoVersionId: null, challenge: {title: {en: title, es: i ? 'Choca esos cinco' : 'Con globos'},
       description: {en: 'Meet a guest', es: 'Conoce a alguien'}, artworkKey: 'balloon'}}))
@@ -86,19 +86,19 @@ test('a guest can continue a slow upload beyond five minutes while using another
 })
 
 test('a returning guest sees a late photo on the board and in challenge detail', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   vi.stubGlobal('fetch', async (url: string) => url.endsWith('/session') ? Response.json(session)
     : Response.json({...session, score: emptyScore, phase: 'ended', spaces: [{id: 'one', bingoLineKeys: [], position: 1, currentPhotoVersionId: 'accepted',
       processingStatus: 'pending', isScoringEligible: false, challenge: {title: {en: 'Balloon pals', es: 'Con globos'},
         description: {en: 'Meet a guest', es: 'Conoce a alguien'}, artworkKey: 'balloon'}}]}))
   render(<App />)
   fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Photo added after game end/}))
-  expect(screen.getByRole('status').textContent).toBe('Photo added after game end')
+  expect(screen.getAllByRole('status').map(node => node.textContent)).toContain('Photo added after game end')
   expect(screen.queryByRole('link', {name: 'Upload'})).toBeNull()
 })
 
 test('the acceptance receipt updates totals and line highlights while the board read is still pending', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   const spaces = ['Balloon pals', 'High five', 'Birthday wish', 'Party hats'].map((title, i) => ({
     id: String(i + 1), bingoLineKeys: [], position: i + 1, currentPhotoVersionId: i ? 'v' + i : null,
     challenge: {title: {en: title, es: title}, description: {en: 'Smile', es: 'Sonríe'}, artworkKey: 'camera'},
@@ -133,7 +133,7 @@ test.each([
   ['pre-upgrade', 'bingo.attempt.', false],
   ['current', 'bingo.attempt.v2.', true],
 ] as const)('a %s lost reply recovers without replacing a newer board total', async (_version, prefix, celebrate) => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   const attemptKey = prefix + 'party.team.device.one'
   localStorage.setItem(attemptKey, 'original')
   history.replaceState(null, '', '/?game=party')

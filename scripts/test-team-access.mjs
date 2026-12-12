@@ -89,6 +89,41 @@ test('preparing a lobby makes a separate game without issuing boards or starting
       assert.deepEqual(await resumed.selectFrom('photo_upload_attempts').select('id').execute(), [])
       assert.deepEqual(await resumed.selectFrom('scoring_events').where('game_id', '=', gameId).select('id').execute(), [])
     })
+    await t.test('a private phase read tracks Start and End, even for a phone that missed Start', async () => {
+      const read = (viewer, etag, url = base + '/phase') => restarted.inject({url, headers: {
+        ...viewer?.headers, ...(etag && {'if-none-match': etag}),
+      }})
+      const lobby = await read(first)
+      assert.equal(lobby.statusCode, 200)
+      assert.deepEqual(lobby.json(), {phase: 'before_start', startedAt: null, endedAt: null})
+      assert.equal(lobby.headers['cache-control'], 'private, no-store')
+      assert.equal(lobby.headers.vary, 'Cookie')
+      assert.equal(lobby.headers['x-team-session'], first.context.sessionId)
+      const tag = lobby.headers.etag
+      assert.ok(tag)
+      assert.equal((await read(first, tag)).statusCode, 304)
+      const teammate = await read(second, tag)
+      assert.equal(teammate.statusCode, 200)
+      assert.notEqual(teammate.headers.etag, tag)
+      assert.equal((await read(null, '*')).statusCode, 401)
+      assert.equal((await read(first, tag, '/api/games/' + fixtureId(1) + '/phase')).statusCode, 401)
+      assert.equal((await read(first, tag, base + '/phase?teamId=guest')).statusCode, 400)
+
+      const startedAt = '2026-12-12T00:00:00.000Z'
+      const endedAt = '2026-12-12T01:00:00.000Z'
+      await resumed.updateTable('games').set({started_at: new Date(startedAt)}).where('id', '=', gameId).execute()
+      const playing = await read(first, tag)
+      assert.deepEqual(playing.json(), {phase: 'playing', startedAt, endedAt: null})
+      await resumed.updateTable('games').set({ended_at: new Date(endedAt)}).where('id', '=', gameId).execute()
+      const ended = await read(first, playing.headers.etag)
+      assert.deepEqual(ended.json(), {phase: 'ended', startedAt, endedAt})
+      assert.deepEqual((await read(second, teammate.headers.etag)).json(), ended.json())
+      await resumed.updateTable('team_sessions').set({expires_at: new Date(0)})
+        .where('id', '=', first.context.sessionId).execute()
+      const expired = await read(first, ended.headers.etag)
+      assert.equal(expired.statusCode, 401)
+      assert.equal(expired.json().code, 'session_expired')
+    })
   })
 })
 

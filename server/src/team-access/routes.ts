@@ -1,16 +1,29 @@
 import {readHostSession} from '../host-access/service.js'
+import { conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 import { cookieValue, hostCookie, sessionCookie } from './cookie.js'
-import { errorSchema, gameParams, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
+import { errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
 import { joinTeam, listTeams, sessionSeconds } from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kysely<DB> }) {
   app.get<{ Params: { gameId: string } }>('/api/games/:gameId/teams', {
     schema: { params: gameParams, response: { 200: teamList } },
   }, async request => ({ teams: await listTeams(db, request.params.gameId) }))
+
+  app.get<{Params: {gameId: string}}>('/api/games/:gameId/phase', {
+    schema: {
+      params: gameParams, querystring: {type: 'object', additionalProperties: false},
+      response: {200: gamePhase, 401: errorSchema},
+    },
+  }, async (request, reply) => {
+    const session = await requireTeamSession(db, request, reply)
+    if (!session) return reply
+    reply.header('X-Team-Session', session.sessionId)
+    return conditionalResponse(reply, {...session.game, sessionId: session.sessionId})
+  })
 
   // Reserve guesses before PIN verification so simultaneous requests share the same limit.
   const guesses = new Map<string, { used: number, expires: number }>()

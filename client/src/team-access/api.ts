@@ -52,3 +52,15 @@ export const joinTeam = (gameId: string, teamId: string, pin: string) =>
   request<SessionContext>(base(gameId) + '/teams/' + encodeURIComponent(teamId) + '/join', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
   })
+
+export type Phase = SessionContext['game']['phase']
+
+export async function readPhase(gameId: string, sessionId: string, signal: AbortSignal, etag?: string) {
+  const response = await fetch(base(gameId) + '/phase', {
+    credentials: 'same-origin', cache: 'no-store', signal, headers: etag ? {'If-None-Match': etag} : {},
+  })
+  if (response.status === 304 && etag) return null
+  const data = await readJson<{phase: Phase, startedAt: string | null, endedAt: string | null}>(response)
+  if (response.headers.get('X-Team-Session') !== sessionId) throw new TeamAccessError('session_changed')
+  return {phase: data.phase, etag: response.headers.get('ETag') ?? undefined}
+}
