@@ -3,11 +3,12 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import type {TeamBoard} from '../board/api'
 import {TeamAccessError, type TeamSession} from '../team-access/api'
 import {uploadPhoto, type SubmissionScore} from './api'
-import {prepareGalleryPhoto} from './prepare'
+import {prepareGalleryPhoto} from './preparationQueue'
 import {duringTransfer} from './transfer'
 
-export type Draft = {name: string, state: 'preparing' | 'invalid' | 'ready'}
+export type Draft = {name: string, state: 'queued' | 'preparing' | 'invalid' | 'ready'}
 interface Selection {
+  cancel: AbortController
   requested: boolean
   jpeg?: Blob
 }
@@ -38,6 +39,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     return () => {
       for (const attempt of active.values()) attempt.request?.abort()
       active.clear()
+      for (const job of jobs.values()) job.cancel.abort()
       jobs.clear()
     }
   }, [])
@@ -96,7 +98,10 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
 
   const recoverBoard = useCallback((board: TeamBoard, resumed: boolean) => {
     for (const space of board.spaces) {
-      if (space.currentPhotoVersionId && selections.current.delete(space.id)) {
+      const selection = selections.current.get(space.id)
+      if (space.currentPhotoVersionId && selection) {
+        selection.cancel.abort()
+        selections.current.delete(space.id)
         setDrafts(current => ({...current, [space.id]: undefined}))
       }
       let attempt = attempts.current.get(space.id)
@@ -131,23 +136,24 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
   }
 
   async function select(spaceId: string, file: File) {
-    const job: Selection = {requested: false}
+    selections.current.get(spaceId)?.cancel.abort()
+    const job: Selection = {requested: false, cancel: new AbortController()}
     selections.current.set(spaceId, job)
     const name = file.name
     setDrafts(current => ({...current, [spaceId]: {name, state: 'preparing'}}))
     let jpeg: Blob
     try {
-      jpeg = await prepareGalleryPhoto(file)
+      jpeg = await prepareGalleryPhoto(file, job.cancel.signal)
     } catch {
       if (selections.current.get(spaceId) !== job) return
       selections.current.delete(spaceId)
-      if (job.requested) setUploads(current => ({...current, [spaceId]: 'invalid'}))
-      else setDrafts(current => ({...current, [spaceId]: {name, state: 'invalid'}}))
+      setDrafts(current => ({...current, [spaceId]: {name, state: 'invalid'}}))
       return
     }
     if (selections.current.get(spaceId) !== job) return
     if (job.requested) {
       selections.current.delete(spaceId)
+      setDrafts(current => ({...current, [spaceId]: undefined}))
       submit(spaceId, jpeg)
     } else {
       job.jpeg = jpeg
@@ -159,12 +165,12 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     const job = selections.current.get(spaceId)
     if (!job || job.requested) return false
     job.requested = true
-    setDrafts(current => ({...current, [spaceId]: undefined}))
     if (job.jpeg) {
+      setDrafts(current => ({...current, [spaceId]: undefined}))
       selections.current.delete(spaceId)
       submit(spaceId, job.jpeg)
     } else {
-      setUploads(current => ({...current, [spaceId]: 'preparing'}))
+      setDrafts(current => ({...current, [spaceId]: {name: current[spaceId]!.name, state: 'queued'}}))
     }
     return true
   }

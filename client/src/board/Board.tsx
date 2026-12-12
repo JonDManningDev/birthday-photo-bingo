@@ -52,10 +52,16 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   const closeButton = useRef<HTMLButtonElement>(null)
   const words = boardCopy[language]
   const selected = board?.spaces.find(space => space.id === route.spaceId)
-  const upload = selected && photoStatus(selected, uploads[selected.id])
+  function statusFor(space: BoardSpace) {
+    const state = drafts[space.id]?.state
+    if (state === 'queued') return photoStatus(space, 'preparing')
+    if (state === 'invalid') return photoStatus(space, 'invalid')
+    return photoStatus(space, uploads[space.id])
+  }
+  const upload = selected && statusFor(selected)
   const eligible = selected?.challenge && !selected.currentPhotoVersionId && board?.phase !== 'before_start'
   const needsFile = upload === 'reselect' || upload === 'invalid' || upload === 'too_large' || upload === 'failed'
-  const canPick = eligible && (!upload || needsFile)
+  const canPick = eligible && (!upload || needsFile || upload === 'preparing')
   const showPicker = route.picker && canPick
   const uploadWords = uploadCopy[language]
   const complete = board?.spaces.filter(space => isComplete(space, uploads[space.id])).length ?? 0
@@ -146,7 +152,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
       <div className={styles.grid}>{board.spaces.map(space =>
-        <BoardTile key={space.id} space={space} language={language} upload={photoStatus(space, uploads[space.id])}
+        <BoardTile key={space.id} space={space} language={language} upload={statusFor(space)}
           hasDraft={!!drafts[space.id]} open={open} />,
       )}</div>
     </section>}
@@ -169,7 +175,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
         title={title} language={language} restoreSession={restoreSession} />}
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
-      {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</RouteLink>}
+      {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile || upload === 'preparing' ? uploadWords.choose : uploadWords.upload}</RouteLink>}
     </section>}
   </>
   return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration,

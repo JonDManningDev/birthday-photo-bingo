@@ -1,7 +1,7 @@
 export const uploadCopy = {
   en: {upload: 'Upload', title: 'Upload a photo', camera: 'Take a photo', library: 'Choose from library',
     imageStatus: (name?: string) => name ? 'Selected image: ' + name : 'No image selected',
-    preparing: 'Preparing photo…', ready: 'Ready to upload',
+    preparing: 'Preparing photo…', queued: 'Preparing photo… Upload queued.', ready: 'Ready to upload',
     back: 'Go back', uploading: 'Uploading', processing: 'Complete · Processing', after_end: 'Photo added after game end',
     retry: 'Retry upload', choose: 'Select or retake photo',
     failed: 'The transfer was interrupted. Check your connection and retry.',
@@ -10,7 +10,7 @@ export const uploadCopy = {
     reselect: 'Select or retake your photo to finish uploading.', occupied: 'A teammate has added a photo.'},
   es: {upload: 'Subir', title: 'Subir una foto', camera: 'Tomar una foto', library: 'Elegir de la galería',
     imageStatus: (name?: string) => name ? 'Imagen seleccionada: ' + name : 'Ninguna imagen seleccionada',
-    preparing: 'Preparando foto…', ready: 'Lista para subir',
+    preparing: 'Preparando foto…', queued: 'Preparando foto… Subida en cola.', ready: 'Lista para subir',
     back: 'Volver', uploading: 'Subiendo', processing: 'Completa · Procesando', after_end: 'Foto agregada después de terminar el juego',
     retry: 'Reintentar subida', choose: 'Elegir o tomar otra foto',
     failed: 'Se interrumpió la transferencia. Comprueba tu conexión y vuelve a intentarlo.',
