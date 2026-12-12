@@ -13,7 +13,7 @@ export async function readReadiness(db: Kysely<DB>, gameId: string) {
     .select(eb => [
       jsonArrayFrom(eb.selectFrom('teams as t').whereRef('t.game_id', '=', 'g.id')
         .select(['t.id', 't.display_name as displayName', 't.is_host_team as isHostTeam'])
-        .select(eb => eb('t.pin_hash', 'is not', null).as('hasPin'))
+        .select(eb => eb.or([eb('t.pin_hash', 'is not', null), eb('t.pin_ciphertext', 'is not', null)]).as('hasPin'))
         .orderBy('t.display_name').orderBy('t.id')).as('invited'),
       jsonObjectFrom(eb.selectFrom('game_challenges as c').whereRef('c.game_id', '=', 'g.id')
         .select(eb => [

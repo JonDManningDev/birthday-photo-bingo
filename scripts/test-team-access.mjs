@@ -1,10 +1,99 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {sql} from 'kysely'
 import { test } from 'node:test'
 import { createApp } from '../server/src/app.ts'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
+
+test('the current lobby creates a guest team and its creator membership together', async t => {
+  const {run, settings, cleanup} = disposableProject()
+  t.after(cleanup)
+  run('local:services')
+  run('local:migrate')
+  run('local:party')
+  const env = settings('services.env')
+  const db = connectDatabase(env.DATABASE_URL)
+  const app = createApp(db, undefined, undefined, env)
+  t.after(async () => { await app.close(); await db.destroy() })
+  const {id} = (await app.inject({url: '/api/games/current'})).json()
+  const base = '/api/games/' + id
+  const create = (payload, headers) => app.inject({method: 'POST', url: base + '/teams', payload, headers})
+  const payload = {displayName: ' Cousins ', pin: '0123', confirmPin: '0123'}
+  const first = await create(payload)
+  assert.equal(first.statusCode, 200)
+  const {sessionId, team} = first.json()
+  assert.deepEqual(first.json(), {
+    sessionId, team: {id: team.id, displayName: 'Cousins', isHostTeam: false},
+    game: {id, phase: 'before_start'}, boardId: null, hostAccess: null,
+  })
+  const rows = await db.selectFrom('teams').selectAll().execute()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].pin_hash, null)
+  assert.ok(rows[0].pin_ciphertext && rows[0].pin_ciphertext !== payload.pin)
+  assert.deepEqual(await db.selectFrom('team_sessions').select('id').execute(), [{id: sessionId}])
+  const headers = {cookie: first.headers['set-cookie'].split(';')[0]}
+  assert.deepEqual((await app.inject({url: base + '/session', headers})).json(), first.json())
+  await t.test('a second device joins after restart and retries keep the first session and expiry', async () => {
+    const reopened = createApp(db, undefined, undefined, settings('services.env'))
+    t.after(() => reopened.close())
+    const join = (pin, headers) => reopened.inject({
+      method: 'POST', url: base + '/teams/' + team.id.toUpperCase() + '/join', payload: {pin}, headers,
+    })
+    assert.equal((await join('4321')).statusCode, 401)
+    const another = await join(payload.pin)
+    assert.equal(another.statusCode, 200)
+    assert.notEqual(another.json().sessionId, sessionId)
+    assert.deepEqual(another.json().team, team)
+    const again = await join(payload.pin, headers)
+    assert.deepEqual(again.json(), first.json())
+    assert.equal(again.headers['set-cookie'], undefined)
+    assert.equal((await db.selectFrom('team_sessions').select('id').execute()).length, 2)
+  })
+  await t.test('the server refuses missing, malformed and incorrect keys without disclosing them', async () => {
+    for (const key of [undefined, 'wrong', randomBytes(32).toString('base64')]) {
+      const invalid = createApp(db, undefined, undefined, {...env, GUEST_PIN_KEY: key})
+      await assert.rejects(invalid.ready(), error => error.message.includes('GUEST_PIN_KEY')
+        && !error.message.includes(env.GUEST_PIN_KEY) && (!key || !error.message.includes(key)))
+      await invalid.close()
+    }
+  })
+  await t.test('creation rejects bad inputs, conflicting names and a stale device', async () => {
+    for (const displayName of [' A ', ' ', 'x'.repeat(31)]) {
+      assert.equal((await create({...payload, displayName})).json().code, 'invalid_name')
+    }
+    for (const pin of ['012', '00ab', '01234', 1234]) {
+      assert.equal((await create({...payload, pin})).statusCode, 400)
+    }
+    assert.equal((await create({...payload, isHostTeam: true})).statusCode, 400)
+    assert.equal((await create({...payload, confirmPin: '1111'})).json().code, 'pin_mismatch')
+    assert.equal((await create({...payload, displayName: 'Others'}, headers)).json().code, 'already_joined')
+    assert.equal((await create({...payload, displayName: 'COUSINS'})).json().code, 'name_taken')
+    const before = await db.selectFrom('team_sessions').select('id').execute()
+    const attempts = await Promise.all(['Tíos', 'TÍOS'].map(displayName => create({...payload, displayName})))
+    assert.deepEqual(attempts.map(r => r.statusCode).sort(), [200, 409])
+    assert.equal((await db.selectFrom('team_sessions').select('id').execute()).length, before.length + 1)
+    const other = attempts.find(r => r.statusCode === 200).json().team
+    const tryJoin = () => app.inject({method: 'POST', url: base + '/teams/' + other.id + '/join', headers, payload: {pin: payload.pin}})
+    assert.equal((await tryJoin()).json().code, 'already_joined')
+    await db.updateTable('teams').set({pin_ciphertext: rows[0].pin_ciphertext}).where('id', '=', other.id).execute()
+    assert.equal((await tryJoin()).statusCode, 503, 'ciphertext is bound to its team')
+  })
+  await t.test('a failed session insert rolls back the team', async () => {
+    const admin = connectDatabase(env.MIGRATION_DATABASE_URL)
+    try {
+      await sql`alter table team_sessions add constraint reject_membership check (false) not valid`.execute(admin)
+      const failure = await create({...payload, displayName: 'New team'})
+      assert.equal(failure.statusCode, 503)
+      assert.equal(failure.headers['set-cookie'], undefined)
+      assert.equal(await db.selectFrom('teams').select('id').where('display_name', '=', 'New team').executeTakeFirst(), undefined)
+    } finally {
+      await admin.destroy()
+    }
+  })
+})
 
 test('preparing a lobby makes a separate game without issuing boards or starting scoring', async t => {
   const {run, settings, cleanup} = disposableProject()

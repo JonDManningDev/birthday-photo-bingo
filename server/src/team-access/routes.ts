@@ -1,14 +1,16 @@
+import type {Access} from '../access.js'
+import {hostSessionCookie} from '../host-access/session.js'
 import {readHostSession} from '../host-access/policies.js'
 import { conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
-import { cookieValue, hostCookie, sessionCookie } from './cookie.js'
-import { currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
-import { joinTeam, listTeams, readCurrentGame, sessionSeconds } from './service.js'
+import { cookieValue, hostCookie, teamCookie, teamSessionToken } from './cookie.js'
+import { createBody, currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
+import { createTeam, joinTeam, listTeams, readCurrentGame } from './service.js'
 
-export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kysely<DB> }) {
+export async function registerTeamAccess(app: FastifyInstance, { db, access }: { db: Kysely<DB>, access: Access }) {
   app.get('/api/games/current', {
     schema: {
       querystring: {type: 'object', additionalProperties: false},
@@ -36,6 +38,19 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
     return conditionalResponse(reply, {...session.game, sessionId: session.sessionId})
   })
 
+  app.post<{Params: {gameId: string}, Body: {displayName: string, pin: string, confirmPin: string}}>('/api/games/:gameId/teams', {
+    schema: {params: gameParams, querystring: {type: 'object', additionalProperties: false}, body: createBody,
+      response: {200: sessionContext, 400: errorSchema, 409: errorSchema}},
+  }, async (request, reply) => {
+    const result = await createTeam(db, request.params.gameId, access.guestPinKey, request.body, teamSessionToken(request.headers.cookie))
+    if (typeof result === 'string') {
+      return reply.code(result === 'invalid_name' || result === 'pin_mismatch' ? 400 : 409).send({code: result, requestId: request.id})
+    }
+    if (!result?.token) throw new Error('Unable to establish team membership.')
+    reply.header('Set-Cookie', teamCookie(result.token))
+    return result.context
+  })
+
   // Reserve guesses before PIN verification so simultaneous requests share the same limit.
   const guesses = new Map<string, { used: number, expires: number }>()
   const sweep = setInterval(() => {
@@ -44,7 +59,8 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
   app.addHook('onClose', async () => { clearInterval(sweep) })
 
   app.post<{ Params: { gameId: string, teamId: string }, Body: { pin: string } }>('/api/games/:gameId/teams/:teamId/join', {
-    schema: { params: joinParams, body: joinBody, response: { 200: sessionContext, 401: errorSchema, 429: errorSchema } },
+    schema: { params: joinParams, querystring: {type: 'object', additionalProperties: false}, body: joinBody,
+      response: {200: sessionContext, 400: errorSchema, 401: errorSchema, 409: errorSchema, 429: errorSchema} },
   }, async (request, reply) => {
     const { gameId, teamId } = request.params
     const key = request.ip + '/' + teamId.toLowerCase()
@@ -59,10 +75,17 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
       return reply.code(429).send({ code: 'too_many_guesses', requestId: request.id })
     }
     window.used++
-    const result = await joinTeam(db, gameId, teamId, request.body.pin)
-    if (!result) return reply.code(401).send({ code: 'invalid_pin', requestId: request.id })
-    window.used--
-    reply.header('Set-Cookie', `${sessionCookie}=${result.token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${sessionSeconds}`)
+    const result = await joinTeam(db, access, gameId, teamId, request.body.pin, request.ip, teamSessionToken(request.headers.cookie))
+    if (result !== 'invalid_pin') window.used--
+    if (typeof result === 'number') {
+      reply.header('Retry-After', result)
+      return reply.code(429).send({code: 'too_many_guesses', requestId: request.id})
+    }
+    if (typeof result === 'string') {
+      return reply.code(result === 'already_joined' ? 409 : 401).send({code: result, requestId: request.id})
+    }
+    if (result.token) reply.header('Set-Cookie', teamCookie(result.token))
+    if (result.grant) reply.header('Set-Cookie', hostSessionCookie(result.grant.token, result.grant.maxAge))
     return result.context
   })
 
@@ -72,7 +95,7 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
     const context = await requireTeamSession(db, request, reply)
     if (!context) return reply
     if (!context.team.isHostTeam) return context
-    const host = await readHostSession(db, context.game.id, context.sessionId, cookieValue(hostCookie, request.headers.cookie))
+    const host = await readHostSession(db, context.game.id, context.sessionId, cookieValue(hostCookie, request.headers.cookie), access.host.tag)
     return host ? {...context, hostAccess: {hostSessionId: host.hostSessionId, expiresAt: host.expiresAt.toISOString()}} : context
   })
 }

@@ -13,6 +13,10 @@ export const joinParams = {
 export const joinBody = {
   type: 'object', required: ['pin'], properties: { pin: { type: 'string', pattern: '^[0-9]{4}$' } }, additionalProperties: false,
 } as const
+export const createBody = {
+  type: 'object', required: ['displayName', 'pin', 'confirmPin'], additionalProperties: false,
+  properties: {displayName: {type: 'string'}, pin: joinBody.properties.pin, confirmPin: joinBody.properties.pin},
+} as const
 export const errorSchema = {
   type: 'object', required: ['code', 'requestId'], properties: { code: { type: 'string' }, requestId: { type: 'string' } },
 } as const
