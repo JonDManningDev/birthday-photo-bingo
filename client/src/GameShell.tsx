@@ -49,10 +49,10 @@ function useGameView(session: TeamSession, host: HostState, language: Language, 
     ? {gameId: session.game.id, sessionId: session.sessionId, hostSessionId: access.hostSessionId}
     : null
   const view = scope && {scope, language, closeHost, restoreSession, phase, observePhase}
-  const hostPage = showHost && <div className={styles.host}>
-    {view && waiting && <GameReadiness key={view.scope.hostSessionId} {...view} />}
-    {view && !waiting && <HostDashboard key={view.scope.hostSessionId} {...view} />}
-    <HostControls key={access?.hostSessionId ?? 'sign-in'} host={host} session={session} restoreSession={restoreSession} language={language} />
+  const hostPage = showHost && <div key={access?.hostSessionId ?? 'sign-in'} className={styles.host}>
+    {view && waiting && <GameReadiness {...view} />}
+    {view && !waiting && <HostDashboard {...view} />}
+    <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />
   </div>
   return {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry}
 }
