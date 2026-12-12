@@ -254,4 +254,58 @@ test('guests can recover interrupted gallery submissions from their own device s
     await page.getByRole('status').filter({hasText: /Foto agregada/}).waitFor()
     assert.equal(await page.getByRole('dialog').count(), 0)
   })
+
+  await t.test('replacing an interrupted staged photo submits only the newly selected photo', async () => {
+    await button('English').click()
+    await button('Close').click()
+    await page.route('**/accept', route => route.abort(), {times: 1})
+    await upload(11)
+    await button('Retry upload').waitFor()
+    const original = operations.at(-3)
+    const start = operations.length
+    await page.getByRole('link', {name: 'Select or retake photo'}).click()
+    await page.getByLabel('Choose from library').setInputFiles({...file, name: 'replacement.png',
+      buffer: await readFile('prototype-assets/board-es-preview.png')})
+    await page.getByText('Ready to upload').waitFor()
+    await button('Close').click()
+    await page.getByRole('main').getByRole('link').nth(11).click()
+    await page.getByText(/replacement.png/).waitFor()
+    const refreshed = page.waitForResponse('**/boards/*')
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event('online')))
+    await refreshed
+    await page.getByText('Ready to upload').waitFor()
+    const accepted = page.waitForResponse('**/accept')
+    await button('Upload').click()
+    const receipt = await (await accepted).json()
+    assert.equal(receipt.state, 'accepted')
+    assert.notEqual('PUT ' + receipt.attemptId, original)
+    assert.deepEqual(operations.slice(start), ['PUT ' + receipt.attemptId, 'bytes', 'POST accept'])
+    await page.getByRole('status').filter({hasText: /Photo added/}).waitFor()
+    assert.deepEqual(await storedPhotos(), [])
+  })
+
+  await t.test('a delayed grant cannot send bytes after a board refresh confirms a teammate won', async () => {
+    await button('Close').click()
+    const other = await browser.newPage(options)
+    await join(other)
+    const held = Promise.withResolvers()
+    await page.route(api, async route => {
+      const response = await route.fetch()
+      held.resolve(() => route.fulfill({response}))
+    }, {times: 1})
+    await upload(12)
+    const release = await held.promise
+    const start = operations.length
+    const winner = other.waitForResponse('**/accept')
+    await upload(12, other)
+    assert.equal((await (await winner).json()).state, 'accepted')
+    await other.close()
+    await button('Close').click()
+    const tile = page.getByRole('main').getByRole('link').nth(12)
+    await tile.getByText(/Photo added|teammate/).waitFor()
+    await release()
+    await tile.getByText(/teammate/).waitFor()
+    assert.equal(operations.slice(start).includes('bytes'), false)
+    assert.deepEqual(await storedPhotos(), [])
+  })
 })

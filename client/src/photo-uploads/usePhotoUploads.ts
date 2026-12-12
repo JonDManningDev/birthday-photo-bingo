@@ -46,12 +46,13 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
   const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({})
   const selections = useRef(new Map<string, Selection>())
   const [memoryOnly, setMemoryOnly] = useState<Record<string, boolean>>({})
-  const [uploads, setUploads] = useState<Record<string, UploadState>>({})
+  const [uploads, setUploads] = useState<Record<string, UploadState | undefined>>({})
   const [awards, setAwards] = useState<{score: SubmissionScore, presented: () => void}[]>([])
   const award = awards[0]
   const attempts = useRef(new Map<string, Attempt>())
   const scope = [gameId, session.team.id, session.sessionId, ''].join('.')
   const prefix = 'bingo.attempt.v2.' + scope
+  const replacedPrefix = 'bingo.replaced.' + scope
   const legacyPrefix = 'bingo.attempt.' + scope
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
           const expiresAt = Date.now() + 24 * 60 * 60 * 1000
           retain(attempt, selected, expiresAt)
           const saved = await savePhoto({id: attempt.id, scope, spaceId, jpeg: selected, expiresAt})
+          controller.signal.throwIfAborted()
           setMemoryOnly(current => ({...current, [spaceId]: !saved}))
         }
         if (attempt.expiresAt && attempt.expiresAt <= Date.now()) discard(attempt)
@@ -98,6 +100,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
       show(state)
       if (state !== 'reselect') {
         discard(attempt)
+        storeValue(replacedPrefix + spaceId, null)
         const eventKey = score && 'bingo.celebrated.' + scope + score.eventId
         if (!attempt.historical && score && score.pointsEarned > 0 && eventKey && !readStoredValue(eventKey)) {
           // Backgrounded pages and queued dialogs must remain recoverable until shown.
@@ -131,7 +134,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     } finally {
       if (attempt.request === controller) delete attempt.request
     }
-  }, [gameId, session.sessionId, prefix, legacyPrefix, scope, restoreSession, refreshBoard])
+  }, [gameId, session.sessionId, prefix, replacedPrefix, legacyPrefix, scope, restoreSession, refreshBoard])
 
   const recoverBoard = useCallback(async (board: TeamBoard, resumed: boolean, signal: AbortSignal) => {
     const saved = resumed ? await recoveryPhotos(gameId, scope) : undefined
@@ -151,7 +154,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         const legacy = readStoredValue(legacyPrefix + space.id)
         const photo = saved?.get(space.id)
         const id = current ?? photo?.id ?? legacy ?? space.pendingAttemptId
-        if (!id) continue
+        if (!id || (!space.currentPhotoVersionId && (selection || id === readStoredValue(replacedPrefix + space.id)))) continue
         // Only already accepted legacy attempts can carry backfilled awards.
         const historical = !current && !!legacy && !!space.currentPhotoVersionId
         attempt = {id, state: 'uploading', historical}
@@ -162,27 +165,41 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         attempts.current.set(space.id, attempt)
       } else {
         if (space.currentPhotoVersionId && attempt.file) discard(attempt)
-        if (!resumed || !['failed', 'reselect', 'uploading'].includes(attempt.state)) continue
+        if (space.currentPhotoVersionId && attempt.request && !attempt.completed) {
+          // Stop a delayed grant or PUT. The winner may be our own attempt
+          // with a lost reply, so check its receipt without sending bytes.
+          attempt.request.abort()
+          delete attempt.request
+        } else if (!resumed || !['failed', 'reselect', 'uploading'].includes(attempt.state)) continue
       }
       attempt.completed = !!space.currentPhotoVersionId
       void transfer(space.id, attempt, true)
     }
-  }, [prefix, legacyPrefix, transfer, scope, gameId])
+  }, [prefix, replacedPrefix, legacyPrefix, transfer, scope, gameId])
 
   function submit(spaceId: string, file?: Blob) {
-    let attempt = attempts.current.get(spaceId)
-    if (attempt?.request) return
-    if (!attempt || attempt.state === 'invalid' || attempt.state === 'too_large') {
-      if (!file) return
-      attempt = {id: crypto.randomUUID(), state: 'uploading'}
+    if (file) {
+      const attempt: Attempt = {id: crypto.randomUUID(), state: 'uploading'}
       attempts.current.set(spaceId, attempt)
       void transfer(spaceId, attempt, false, file)
-      return
+    } else {
+      const attempt = attempts.current.get(spaceId)
+      if (attempt) void transfer(spaceId, attempt, true)
     }
-    void transfer(spaceId, attempt, true, file)
   }
 
   async function select(spaceId: string, file: File, requested = false) {
+    const previous = attempts.current.get(spaceId)
+    if (previous) {
+      // Retaking withdraws the old submission even if the server still lists
+      // its staged bytes. Keep its receipt recoverable if it already committed.
+      previous.request?.abort()
+      discard(previous)
+      attempts.current.delete(spaceId)
+      storeValue(replacedPrefix + spaceId, previous.id)
+      setUploads(current => ({...current, [spaceId]: undefined}))
+      setMemoryOnly(current => ({...current, [spaceId]: false}))
+    }
     selections.current.get(spaceId)?.cancel.abort()
     const job: Selection = {requested, cancel: new AbortController()}
     selections.current.set(spaceId, job)

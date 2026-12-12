@@ -267,7 +267,7 @@ test.each([true, false])('restores the server attempt and accepts reselection wi
     calls.push((options.method ?? 'GET') + ' ' + url.split('/').at(-1))
     if (url.endsWith('/accept')) return Response.json({code: 'invalid_image'}, {status: 422})
     if (url === 'https://storage.test/upload') return new Response(null)
-    return Response.json({state: 'upload_required', attemptId: 'original', uploadUrl: 'https://storage.test/upload'})
+    return Response.json({state: 'upload_required', attemptId: url.split('/').at(-1), uploadUrl: 'https://storage.test/upload'})
   })
   render(<App />)
   fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Select or retake/}))
@@ -277,7 +277,7 @@ test.each([true, false])('restores the server attempt and accepts reselection wi
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))
   expect(screen.getByRole('alert').textContent).toMatch(/No se pudo abrir la imagen/)
   expect(screen.queryByRole('button', {name: 'Reintentar subida'})).toBeNull()
-  expect(calls).toEqual(['GET original', 'GET original', 'PUT original', 'PUT upload', 'POST accept'])
+  expect(calls).toEqual(['GET original', expect.stringMatching(/^PUT [a-f0-9-]+$/), 'PUT upload', 'POST accept'])
 })
 
 test('a new selection after image rejection survives a lost begin reply', async () => {
