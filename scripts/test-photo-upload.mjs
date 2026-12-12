@@ -30,7 +30,7 @@ async function uploadGame(t) {
   const queue = new pg.Client({connectionString: env.WORKER_DATABASE_URL})
   await queue.connect()
   closeClients.push(() => queue.end())
-  const app = createApp(db, storage, {maxBytes: 4096, maxPixels: 1000}, env)
+  const app = createApp(db, storage, undefined, env)
   closeClients.push(async () => { await app.close(); storage.close(); await db.destroy() })
   const base = '/api/games/' + fixtureId(1)
   const pins = {...settings('team-pins.env'), HOST_PIN: env.HOST_PIN}
@@ -49,7 +49,7 @@ async function uploadGame(t) {
   const status = (id = attemptId, cookie = guest.cookie) => app.inject({
     url: base + '/photo-upload-attempts/' + id, headers: {cookie},
   })
-  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
+  const bytes = await sharp({create: {width: 4, height: 4, channels: 3, background: 'red'}}).jpeg().toBuffer()
   const accept = (id, cookie = guest.cookie) => app.inject({method: 'POST',
     url: base + '/photo-upload-attempts/' + id + '/accept', headers: {cookie}})
   async function stage(space, cookie = guest.cookie) {
@@ -57,7 +57,7 @@ async function uploadGame(t) {
     const response = await begin(cookie, space.id, id)
     assert.equal(response.json().state, 'upload_required')
     const url = response.json().uploadUrl
-    assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
+    assert.ok((await fetch(url, {method: 'PUT', body: bytes, headers: {'content-type': 'image/jpeg'}})).ok)
     return {id, url, cookie}
   }
 
@@ -88,7 +88,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
   assert.equal(first.json().attemptId, attemptId)
   const url = new URL(first.json().uploadUrl)
   const key = url.pathname.slice(('/' + env.S3_BUCKET + '/').length)
-  assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
+  assert.ok((await fetch(url, {method: 'PUT', body: bytes, headers: {'content-type': 'image/jpeg'}})).ok)
   assert.deepEqual((await status()).json(), {state: 'staged', attemptId})
   assert.deepEqual(Buffer.from(await storage.readObject(key)), bytes)
   assert.equal((await fetch(url.origin + url.pathname)).status, 403)
@@ -187,30 +187,62 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.ok((await fetch(url, {method: 'PUT', body: 'different bytes'})).ok)
     assert.deepEqual((await status()).json(), receipt)
     assert.deepEqual((await accept(attemptId)).json(), receipt)
-    const source = await db.selectFrom('photo_versions').select('source_object_key')
+    const source = await db.selectFrom('photo_versions').select(['source_object_key', 'large_object_key'])
       .where('id', '=', receipt.photoVersionId).executeTakeFirstOrThrow()
+    assert.equal(source.large_object_key, source.source_object_key)
+    assert.notEqual(source.large_object_key, key)
     assert.deepEqual(Buffer.from(await storage.readObject(source.source_object_key)), bytes)
   })
 
-  await t.test('rejects invalid or oversized bytes and preserves an empty space', async () => {
+  await t.test('only a fully decoded metadata-free gallery JPEG within both limits can complete a space', async () => {
+    await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
     const staged = await stage(spaces[3])
-    const jpeg = await sharp(bytes).jpeg().toBuffer()
-    const wide = await sharp({create: {width: 40, height: 40, channels: 3, background: 'blue'}}).png().toBuffer()
-    for (const [image, code, status] of [
-      [bytes.subarray(0, bytes.length - 12), 'invalid_image', 422],
-      [jpeg.subarray(0, jpeg.length - 12), 'invalid_image', 422],
-      [await sharp(bytes).gif().toBuffer(), 'invalid_image', 422],
-      [Buffer.alloc(4097), 'image_too_large', 413],
-      [wide, 'image_too_large', 413],
+    const put = async (image, type) => {
+      const headers = type ? {'content-type': type} : {}
+      assert.ok((await fetch(staged.url, {method: 'PUT', body: image, headers})).ok)
+      return accept(staged.id)
+    }
+    const jpeg = (width, height) => sharp({create: {width, height, channels: 3, background: 'blue'}}).jpeg().toBuffer()
+    const large = await jpeg(2048, 1024)
+    // JPEG permits fill bytes before a marker. Keep a valid image at exactly the size boundary.
+    const padded = size => Buffer.concat([large.subarray(0, -2), Buffer.alloc(size - large.length, 0xff), large.subarray(-2)])
+    const comment = Buffer.from([0xff, 0xfe, 0, 5, 71, 80, 83])
+    const counts = async () => (await queue.query(`select
+      (select count(*) from photo_versions) as versions,
+      (select count(*) from graphile_worker.jobs where task_identifier = 'process_photo') as jobs`)).rows[0]
+    const before = await counts()
+    const events = () => db.selectFrom('scoring_events').select('id').orderBy('id').execute()
+    const history = await events()
+    for (const [name, image, code = 'invalid_image', type = 'image/jpeg'] of [
+      ['wrong declaration', bytes, 'invalid_image', 'image/png'],
+      ['missing declaration', bytes, 'invalid_image', null],
+      ['PNG', await sharp(bytes).png().toBuffer()],
+      ['GIF', await sharp(bytes).gif().toBuffer()],
+      ['missing end', large.subarray(0, -2)],
+      ['corrupt scan', Buffer.concat([large.subarray(0, -512), large.subarray(-2)])],
+      ['trailing data', Buffer.concat([bytes, bytes])],
+      ['EXIF', await sharp(bytes).withExif({IFD0: {Artist: 'guest'}}).jpeg().toBuffer()],
+      ['XMP', await sharp(bytes).withXmp('<xmp>location</xmp>').jpeg().toBuffer()],
+      ['arbitrary ICC profile', await sharp(bytes).withIccProfile('p3').jpeg().toBuffer()],
+      ['comment after scan', Buffer.concat([bytes.subarray(0, -2), comment, bytes.subarray(-2)])],
+      ['oversized', padded(2097153), 'image_too_large'],
+      ['wide', await jpeg(2049, 10), 'image_too_large'],
+      ['tall', await jpeg(10, 2049), 'image_too_large'],
     ]) {
-      assert.ok((await fetch(staged.url, {method: 'PUT', body: image})).ok)
-      const response = await accept(staged.id)
-      assert.equal(response.json().code, code)
-      assert.equal(response.statusCode, status)
+      const response = await put(image, type)
+      assert.equal(response.json().code, code, name)
+      assert.equal(response.statusCode, code === 'invalid_image' ? 422 : 413, name)
       assert.equal((await read()).json().spaces[3].currentPhotoVersionId, null)
     }
-    assert.ok((await fetch(staged.url, {method: 'PUT', body: jpeg})).ok)
-    assert.equal((await accept(staged.id)).json().state, 'accepted')
+    assert.deepEqual(await counts(), before)
+    assert.deepEqual(await events(), history)
+    const boundary = padded(2097152)
+    const receipt = (await put(boundary, 'image/jpeg')).json()
+    assert.equal(receipt.state, 'accepted')
+    const {large_object_key: key} = await db.selectFrom('photo_versions').select('large_object_key')
+      .where('id', '=', receipt.photoVersionId).executeTakeFirstOrThrow()
+    assert.deepEqual(Buffer.from(await storage.readObject(key)), boundary)
+    await db.updateTable('games').set({ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
   })
 
   await t.test('first of two teammates wins one queued version after End', async () => {

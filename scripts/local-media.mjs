@@ -14,7 +14,7 @@ export function startMedia(env, signingEndpoint, port) {
   }
   const s3 = 'S3_ENDPOINT=http://garage:3900\nS3_REGION=garage\n'
   const signing = 'S3_SIGNING_ENDPOINT=' + (signingEndpoint ?? settings.S3_SIGNING_ENDPOINT) + '\n'
-  const limits = ['PHOTO_MAX_BYTES', 'PHOTO_MAX_PIXELS'].filter(name => env[name] !== undefined)
+  const limits = ['PHOTO_MAX_BYTES', 'PHOTO_MAX_EDGE'].filter(name => env[name] !== undefined)
     .map(name => {
       if (!/^\d+$/.test(env[name])) throw new Error('Invalid ' + name)
       return name + '=' + env[name] + '\n'
