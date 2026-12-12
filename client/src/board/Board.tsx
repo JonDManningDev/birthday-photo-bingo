@@ -138,8 +138,8 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   const celebration = award && <Celebration key={award.score.eventId} score={award.score} language={language}
     eventKey={award.eventKey} presented={award.presented} dismiss={dismissAward} />
   const title = selected?.challenge?.title[language] ?? words.free
+  const uploading = Object.values(uploads).includes('uploading')
   const content = <>
-    {warn && <p aria-live="polite">{uploadWords.memoryOnly}</p>}
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {phase === 'ended' && <p role="status">{words.cutoff}</p>}
@@ -184,9 +184,12 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
       {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile || upload === 'preparing' ? uploadWords.choose : uploadWords.upload}</RouteLink>}
     </section>}
+    <div aria-live="polite" aria-atomic="true" className={styles.recovery}
+      data-message={uploading || warn ? uploadWords.memoryOnly : undefined}>
+      {warn && <span>{uploadWords.memoryOnly}</span>}
+    </div>
   </>
-  return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration,
-    uploading: Object.values(uploads).includes('uploading')}
+  return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration, uploading}
 }
 
 function photoStatus(space: BoardSpace, upload?: UploadState): UploadState | undefined {

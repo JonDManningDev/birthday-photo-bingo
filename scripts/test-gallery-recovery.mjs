@@ -329,4 +329,46 @@ test('guests can recover interrupted gallery submissions from their own device s
     assert.equal(operations.slice(start).includes('bytes'), false)
     assert.deepEqual(await storedPhotos(), [])
   })
+
+  for (const [index, spanish] of [[13, false], [14, true]]) {
+    await t.test('a delayed storage failure leaves ' + (spanish ? 'Spanish board' : 'English detail') + ' controls in place', async () => {
+      if (spanish) {
+        await button('Close').click()
+        await button('Español').click()
+      }
+      await page.evaluate(async () => {
+        globalThis.document.documentElement.style.fontSize = '125%'
+        await globalThis.document.fonts.ready
+        const original = globalThis.IDBObjectStore.prototype.put
+        globalThis.IDBObjectStore.prototype.put = function () {
+          globalThis.IDBObjectStore.prototype.put = original
+          const tx = this.transaction
+          const handler = tx.onabort
+          tx.onabort = event => { globalThis.failSave = () => handler.call(tx, event) }
+          tx.abort()
+        }
+      })
+      const grant = Promise.withResolvers()
+      await page.route(api, route => { grant.resolve(route) }, {times: 1})
+      await upload(index, page, spanish)
+      if (spanish) await button('Cerrar').click()
+      const control = spanish ? page.getByRole('progressbar') : button('Close')
+      const top = () => control.evaluate(node => node.offsetTop)
+      await page.waitForFunction(() => typeof globalThis.failSave === 'function')
+      const before = await top()
+      await page.evaluate(() => {
+        globalThis.failSave()
+        delete globalThis.failSave
+      })
+      const warning = page.getByText(spanish ? /Mantén la aplicación abierta/ : /Keep the app open/)
+      await warning.waitFor()
+      const warned = await top()
+      const accepted = page.waitForResponse('**/accept')
+      await (await grant.promise).continue()
+      assert.equal((await (await accepted).json()).state, 'accepted')
+      await warning.waitFor({state: 'hidden'})
+      assert.equal(warned, before)
+      assert.equal(await top(), before)
+    })
+  }
 })

@@ -1,3 +1,12 @@
+.recovery {
+  display: grid; font-size: .85rem; line-height: 1.35;
+}
+.recovery:not(:empty) { position: sticky; bottom: 0; }
+.recovery[data-message]::before, .recovery span {
+  grid-area: 1 / 1; padding: .4rem; background: var(--selection-surface); color: var(--selection-mark);
+}
+.recovery[data-message]::before { content: attr(data-message); visibility: hidden; }
+
 .board:not([hidden]) {
   display: grid;
   min-height: 100%;
