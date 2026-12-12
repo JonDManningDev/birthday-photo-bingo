@@ -4,13 +4,24 @@ Guests meet through a shared photo game and take home a collection of their part
 
 ## Language
 
+**Current game**: The one game guests reach through the party link, from the waiting **lobby** through play and after scoring ends.
+
 **Team**: A family, couple or individual joining the game together. Each competing team shares one **board** across its members’ phones.
 
-**Team PIN**: The shared four-digit code guests use to join their **team** from a phone.
+**Last member**: The only device still signed in to a **team**. A phone with a valid sign-in counts even when the app is closed or offline.
+
+**Lobby**: The gathering place where guests can join a **team** for the **current game**. Guests can also create teams until scoring ends.
+
+**Guest team**: A **team** other than the **host team**.
+
+**Team PIN**: The four-digit code a **guest team** chooses when it forms. Other members use it to join the same **team**.
 
 **Host**: The organizer who controls the game and receives the party-wide collection.
 
-**Host team**: The **host**’s designated **team**. Its members can sign in to host controls, and the **host** decides during setup whether the team also competes.
+**Host PIN**: The four-digit code chosen by the **host** to create or join the **host team** and access host controls.
+_Avoid_: Host password, recovery code
+
+**Host team**: The **team** created through **Sign in as host**. Signing out of host controls preserves that role. Before Start, the **last member** can leave and delete the team, reopening the role.
 
 **Host and play**: The participation choice in which the **host team** competes for **bingos** and **milestone bonuses** alongside the other **teams**.
 
