@@ -8,6 +8,8 @@ import { readBoard, type BoardSpace, type TeamBoard } from './api'
 import { PhotoPreview } from './PhotoPreview'
 import { boardCopy } from './language'
 import { ChallengeArt } from './ChallengeArt'
+import { boardLines } from '../../../server/src/boards/geometry'
+import type { SubmissionScore } from '../photo-uploads/api'
 import { PhotoPicker } from '../photo-uploads/PhotoPicker'
 import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
 import { uploadCopy } from '../photo-uploads/language'
@@ -26,7 +28,23 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   const {route, boardHref, open, returnToBoard, returnToDetail} = navigation
   const [reading, setReading] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState === 'visible')
-  const refreshBoard = useCallback(() => {
+  const refreshBoard = useCallback((score?: SubmissionScore | null) => {
+    if (score) setBoard(current => {
+      // Awards only accumulate during play. A recovered receipt can predate a newer read.
+      if (!current || current.score.bingoCount >= score.bingoCount) return current
+      const lines = boardLines.filter(line => score.lineKeys.includes(line.key))
+      return {
+        ...current,
+        score: {
+          bingoCount: score.bingoCount, bonusPoints: score.bonusPoints, totalPoints: score.totalPoints,
+          lineKeys: [...current.score.lineKeys, ...score.lineKeys],
+        },
+        spaces: current.spaces.map(space => ({
+          ...space,
+          bingoLineKeys: [...space.bingoLineKeys, ...lines.filter(line => line.positions.includes(space.position)).map(line => line.key)],
+        })),
+      }
+    })
     if (document.visibilityState === 'visible') setReload(value => value + 1)
   }, [])
   const {uploads, submit, recoverBoard} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
@@ -75,6 +93,13 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     void refresh()
     return () => controller.abort()
   }, [gameId, session, restoreSession, reload, recoverBoard])
+
+  const away = route.leaderboard || !!route.spaceId
+  const wasAway = useRef(away)
+  useEffect(() => {
+    if (wasAway.current && !away) refreshBoard()
+    wasAway.current = away
+  }, [away, refreshBoard])
 
   const pendingPreview = board?.spaces.some(space => space.processingStatus === 'pending' ||
     (!space.currentPhotoVersionId && ['processing', 'after_end', 'occupied'].includes(uploads[space.id] ?? '')))

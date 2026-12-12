@@ -150,9 +150,26 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     await accepted(3, png)
     await waitForStatus(3, 'ready')
     compose(['stop', 'worker'])
+    const paths = ['/boards/' + guest.boardId, '/leaderboard']
+    const tags = await Promise.all(paths.map(async path => {
+      const response = await request(path, 'GET', guest.cookie)
+      assert.equal(response.status, 200)
+      const tag = response.headers.get('etag')
+      assert.ok(tag)
+      await response.json()
+      return tag
+    }))
     const id = await accepted(2, png)
     const score = {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2}
-    assert.deepEqual((await board()).score, score)
+    const [newBoard, standings] = await Promise.all(paths.map(async (path, i) => {
+      const response = await fetch(base + path, {headers: {cookie: guest.cookie, 'If-None-Match': tags[i]}})
+      assert.equal(response.status, 200)
+      assert.notEqual(response.headers.get('etag'), tags[i])
+      return response.json()
+    }))
+    assert.deepEqual(newBoard.score, score)
+    assert.equal(standings.standings[0].id, fixtureId(3))
+    assert.equal(standings.standings[0].totalPoints, 2)
     await queue.query(`select id from graphile_worker.reschedule_jobs(
       array(select id from graphile_worker.jobs where key = $1), max_attempts := 1::smallint)`, ['process_photo:' + id])
     const workerFile = join(root, '.local', env.BINGO_LOCAL_PROJECT, 'worker.env')

@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { App } from '../App'
+import type { TeamBoard } from '../board/api'
+import { emptyScore } from '../board/score.fixture'
+
+const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+const board = {...session, score: emptyScore, phase: 'playing', spaces: []}
+const standings = [{...session.team, bingoCount: 1, bonusPoints: 1, totalPoints: 2, rank: 1}]
+const current = {sessionId: session.sessionId, phase: 'playing', standings}
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  history.replaceState(null, '', '/')
+})
+
+test('visible standings poll conditionally every five seconds and stop when hidden or away', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const validators: (string | null)[] = []
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/board')) return Response.json(board)
+    validators.push(new Headers(options.headers).get('If-None-Match'))
+    if (validators.length === 1) return Response.json(current, {headers: {ETag: '"first"'}})
+    return new Response(null, {status: 304})
+  })
+  render(<App />)
+  await screen.findByText('0 points')
+  vi.useFakeTimers()
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Leaderboard'})) })
+  const table = screen.getByRole('table')
+  await advance(4999)
+  expect(validators).toEqual([null])
+  await advance(1)
+  expect(validators).toEqual([null, '"first"'])
+  expect(screen.getByRole('table')).toBe(table)
+  expect(screen.queryByRole('alert')).toBeNull()
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  await advance(30000)
+  expect(validators).toHaveLength(2)
+  visibility.mockReturnValue('visible')
+  await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+  expect(validators).toHaveLength(3)
+  await act(async () => { fireEvent(window, new Event('online')) })
+  expect(validators).toEqual([null, '"first"', '"first"', '"first"'])
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Board'})) })
+  await advance(30000)
+  expect(validators).toHaveLength(4)
+})
+
+test('failed updates keep the last standings, back off, and recover on localized retry', async () => {
+  history.replaceState(null, '', '/#view=leaderboard')
+  let reads = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/board')) return Response.json(board)
+    reads++
+    if (reads === 2 || reads === 3) return Response.json({code: 'unavailable'}, {status: 503})
+    return Response.json({...current, standings: reads === 1 ? standings :
+      [{...standings[0], bingoCount: 2, bonusPoints: 2, totalPoints: 4}]})
+  })
+  vi.useFakeTimers()
+  await act(async () => { render(<App />) })
+  await advance(5000)
+  expect(screen.getByRole('button', {name: 'Try again'})).toBeTruthy()
+  expect(screen.getByRole('cell', {name: '2'})).toBeTruthy()
+  await advance(9999)
+  expect(reads).toBe(2)
+  await advance(1)
+  expect(reads).toBe(3)
+  await advance(19999)
+  expect(reads).toBe(3)
+  fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Volver a intentar'})) })
+  expect(screen.getByRole('cell', {name: '4'})).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await advance(5000)
+  expect(reads).toBe(5)
+})
+
+test('after End standings stay still until a guest requests an update or returns to the page', async () => {
+  history.replaceState(null, '', '/#view=leaderboard')
+  let reads = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/board')) return Response.json({...board, phase: 'ended'})
+    reads++
+    if (reads === 3) return new Response(null, {status: 304})
+    return Response.json({...current, phase: reads === 1 ? 'playing' : 'ended'}, {headers: {ETag: '"final"'}})
+  })
+  vi.useFakeTimers()
+  await act(async () => { render(<App />) })
+  await advance(5000)
+  await act(async () => { fireEvent(window, new Event('online')) })
+  await advance(60000)
+  expect(reads).toBe(2)
+  expect(screen.getByRole('button', {name: 'Refresh'})).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Actualizar'})) })
+  await advance(60000)
+  expect(reads).toBe(3)
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Tablero'})) })
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Posiciones'})) })
+  expect(reads).toBe(4)
+})
+
+test('teammates catch up on board re-entry, foreground and reconnect without awards or idle polling', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const validators: (string | null)[] = []
+  let score: TeamBoard['score'] = emptyScore
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/leaderboard')) return Response.json(current)
+    validators.push(new Headers(options.headers).get('If-None-Match'))
+    return Response.json({...board, score}, {headers: {etag: '"' + score.totalPoints + '"'}})
+  })
+  vi.useFakeTimers()
+  await act(async () => { render(<App />) })
+  await advance(60000)
+  expect(validators).toEqual([null])
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Leaderboard'})) })
+  score = {lineKeys: ['row_1'], totalPoints: 2, bingoCount: 1, bonusPoints: 1}
+  await act(async () => { fireEvent.click(screen.getByRole('link', {name: 'Board'})) })
+  expect(validators).toEqual([null, '"0"'])
+  expect(screen.getByText('2 points')).toBeTruthy()
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  score = {lineKeys: ['row_1', 'row_2'], totalPoints: 3, bingoCount: 2, bonusPoints: 1}
+  visibility.mockReturnValue('visible')
+  await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+  expect(screen.getByText('3 points')).toBeTruthy()
+  score = {lineKeys: ['row_1', 'row_2', 'column_4'], totalPoints: 4, bingoCount: 3, bonusPoints: 1}
+  await act(async () => { fireEvent(window, new Event('online')) })
+  expect(screen.getByText('4 points')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await advance(60000)
+  expect(validators).toEqual([null, '"0"', '"2"', '"3"'])
+})
