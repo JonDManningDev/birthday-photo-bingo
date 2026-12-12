@@ -1,5 +1,5 @@
-import { drawBoardSpaces, issueBoard } from '../boards/service.js'
-import { sql, type Kysely } from 'kysely'
+import { drawBoardSpaces, issueBoard, startGame } from '../boards/service.js'
+import type { Kysely } from 'kysely'
 import type { DB } from './types.js'
 import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
 import { hashPin } from '../team-access/pin.js'
@@ -9,7 +9,7 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
   const hashes = await Promise.all(pins.map(hashPin))
   await db.transaction().execute(async tx => {
     const game = await tx.insertInto('games').values({
-      id: gameId, name: 'Birthday Photo Bingo', started_at: sql<Date>`current_timestamp`,
+      id: gameId, name: 'Birthday Photo Bingo',
     }).onConflict(c => c.column('id').doNothing()).returning('id').executeTakeFirst()
     await tx.insertInto('teams').values([
       { id: fixtureId(2), game_id: gameId, display_name: 'Birthday Crew', is_host_team: true },
@@ -59,7 +59,7 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
   })
   for (const teamKey of [2, 3]) {
     const teamId = fixtureId(teamKey)
-    const boardId = await issueBoard(db, teamId, fixtureRandom(teamKey))
+    const boardId = await issueBoard(db, teamId, fixtureRandom(teamKey), 'setup')
     const existing = await db.selectFrom('board_spaces').where('board_id', '=', boardId)
       .select(['position', 'game_challenge_id']).execute()
     if (existing.length === 16) continue
@@ -82,4 +82,5 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
       game_challenge_id: space.game_challenge_id ?? alternatives.next().value ?? null,
     }))).onConflict(c => c.columns(['board_id', 'position']).doNothing()).execute()
   }
+  await startGame(db, gameId)
 }

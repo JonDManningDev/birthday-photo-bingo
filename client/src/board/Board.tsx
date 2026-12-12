@@ -108,6 +108,9 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
           <span>{words.bingos(board.score.bingoCount)}</span>
           <span>{words.points(board.score.totalPoints)}</span>
         </div>
+        {board.openingScore && <p className={styles.opening}>
+          {words.opening(words.bingos(board.openingScore.bingoCount), board.openingScore.bonusPoints)}
+        </p>}
         <div><span>{words.progress(complete, board.spaces.length)}</span><span className={styles.phase}>{words[board.phase]}</span></div>
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
