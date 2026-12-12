@@ -25,6 +25,10 @@ export async function decodePhoto(file: File) {
   } catch (error) {
     if (!/^image\/hei[cf](-sequence)?$/i.test(file.type) && !/\.hei[cf]$/i.test(file.name)) throw error
   }
+  // The WASM codec has no subsampled decode. Budget for input bytes in
+  // JS, the binding and libheif, plus decoded planes and the bitmap.
+  const remaining = 512 * 1024 * 1024 - 3 * file.size
+  if (remaining <= 0) throw new Error('Unsafe HEIF size')
   const heif = await (decoder ??= loadDecoder())
   const context = heif.heif_context_alloc()
   try {
@@ -35,7 +39,7 @@ export async function decodePhoto(file: File) {
     try {
       const width = heif.heif_image_handle_get_width(handle)
       const height = heif.heif_image_handle_get_height(handle)
-      if (width < 1 || height < 1 || width * height > 50_000_000) throw new Error('Unsafe HEIF dimensions')
+      if (width < 1 || height < 1 || width * height * 10 > remaining) throw new Error('Unsafe HEIF dimensions')
       const decoded = await heif.heif_js_decode_image2(handle, heif.heif_colorspace.heif_colorspace_RGB,
         heif.heif_chroma.heif_chroma_interleaved_RGBA)
       if (!decoded || decoded.code) throw new Error('HEIF decoding failed')
@@ -44,7 +48,12 @@ export async function decodePhoto(file: File) {
         // excluding any row padding, before we release the WASM allocation.
         const {data, stride} = decoded.channels[0]
         const pixels = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength)
-        return await createImageBitmap(new ImageData(pixels, stride / 4, height), 0, 0, width, height)
+        const scale = 2048 / Math.max(width, height)
+        return await createImageBitmap(new ImageData(pixels, stride / 4, height), 0, 0, width, height, scale < 1 ? {
+          resizeWidth: Math.max(1, Math.round(width * scale)),
+          resizeHeight: Math.max(1, Math.round(height * scale)),
+          resizeQuality: 'high',
+        } : {})
       } finally {
         heif.heif_image_release(decoded.image)
       }
