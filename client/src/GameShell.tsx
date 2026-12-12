@@ -2,7 +2,10 @@ import type { ReactNode } from 'react'
 import { ChallengeArt } from './board/ChallengeArt'
 import type { Language } from './team-access/language'
 import { boardCopy } from './board/language'
-import { BoardRouteLink, type useBoardNavigation } from './board/navigation'
+import { RouteLink, useGameNavigation, type GameNavigation } from './navigation'
+import { useBoardPage } from './board/Board'
+import { Leaderboard } from './leaderboard/Leaderboard'
+import type { SessionContext } from './team-access/api'
 import { leaderboardCopy } from './leaderboard/language'
 import styles from './App.module.css'
 
@@ -25,16 +28,33 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
   </div>
 }
 
-export function GameFooter({language, teamName, navigation}: {
-  language: Language, teamName: string, navigation: ReturnType<typeof useBoardNavigation>,
+export function JoinedGame({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
+  gameId: string, session: SessionContext, restoreSession: () => void,
+}) {
+  const navigation = useGameNavigation()
+  const standings = navigation.route.leaderboard
+  // Keep transfers, queued awards and selections alive across both destinations.
+  const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings})
+  const footer = <GameFooter language={language} teamName={session.team.displayName} navigation={navigation} />
+  return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
+    title={standings ? leaderboardCopy[language].title : board.title}>
+    {standings
+      ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} />
+      : board.content}
+    {board.celebration}
+  </GameShell>
+}
+
+function GameFooter({language, teamName, navigation}: {
+  language: Language, teamName: string, navigation: GameNavigation,
 }) {
   const {route, boardHref, returnToBoard, open} = navigation
   return <>
-    <BoardRouteLink href={boardHref} navigate={returnToBoard} aria-current={route.leaderboard ? undefined : 'page'}>
+    <RouteLink href={boardHref} navigate={returnToBoard} aria-current={route.leaderboard ? undefined : 'page'}>
       {boardCopy[language].boardLink}
-    </BoardRouteLink>
-    <BoardRouteLink href="#view=leaderboard" navigate={href => { if (!route.leaderboard) open(href) }}
-      aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</BoardRouteLink>
+    </RouteLink>
+    <RouteLink href="#view=leaderboard" navigate={href => { if (!route.leaderboard) open(href) }}
+      aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</RouteLink>
     <span title={teamName}>{teamName}</span>
   </>
 }

@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { GameShell, GameFooter, type LanguageControls } from '../GameShell'
-import { Leaderboard } from '../leaderboard/Leaderboard'
-import { leaderboardCopy } from '../leaderboard/language'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
 import { PhotoPreview } from './PhotoPreview'
 import { boardCopy } from './language'
 import { ChallengeArt } from './ChallengeArt'
-import { boardLines } from '../../../server/src/boards/geometry'
+import { describeLine } from './lines'
 import type { SubmissionScore } from '../photo-uploads/api'
 import { PhotoPicker } from '../photo-uploads/PhotoPicker'
 import { Celebration } from '../photo-uploads/Celebration'
 import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
 import { uploadCopy } from '../photo-uploads/language'
-import {BoardRouteLink, detailHref, useBoardNavigation} from './navigation'
+import {RouteLink, detailHref, type GameNavigation} from '../navigation'
 import styles from './Board.module.css'
 
-export function Board({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
+export function useBoardPage({gameId, session, language, restoreSession, navigation, active}: {
+  language: Language, navigation: GameNavigation, active: boolean,
   gameId: string, session: SessionContext, restoreSession: () => void,
 }) {
   const [board, setBoard] = useState<TeamBoard>()
@@ -25,7 +23,6 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const navigation = useBoardNavigation()
   const {route, boardHref, open, returnToBoard, returnToDetail} = navigation
   const [reading, setReading] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState === 'visible')
@@ -33,7 +30,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     if (score) setBoard(current => {
       // Awards only accumulate during play. A recovered receipt can predate a newer read.
       if (!current || current.score.bingoCount >= score.bingoCount) return current
-      const lines = boardLines.filter(line => score.lineKeys.includes(line.key))
+      const lines = score.lineKeys.map(describeLine)
       return {
         ...current,
         score: {
@@ -42,7 +39,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         },
         spaces: current.spaces.map(space => ({
           ...space,
-          bingoLineKeys: [...space.bingoLineKeys, ...lines.filter(line => line.positions.includes(space.position)).map(line => line.key)],
+          bingoLineKeys: [...space.bingoLineKeys, ...lines.filter(line => line.spaces.includes(space.position)).map(line => line.key)],
         })),
       }
     })
@@ -95,7 +92,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     return () => controller.abort()
   }, [gameId, session, restoreSession, reload, recoverBoard])
 
-  const away = route.leaderboard || !!route.spaceId
+  const away = !active || !!route.spaceId
   const wasAway = useRef(away)
   useEffect(() => {
     if (wasAway.current && !away) refreshBoard()
@@ -118,7 +115,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
 
   const selectedId = selected?.id
   useLayoutEffect(() => {
-    if (route.leaderboard) return
+    if (!active) return
     if (selectedId) {
       lastTile.current = selectedId
       closeButton.current?.focus()
@@ -126,19 +123,12 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       document.getElementById('tile-' + lastTile.current)?.focus()
       lastTile.current = null
     }
-  }, [selectedId, showPicker, route.leaderboard])
+  }, [selectedId, showPicker, active])
 
-  const footer = <GameFooter language={language} teamName={session.team.displayName} navigation={navigation} />
-  const celebration = award && <Celebration key={award.eventId} score={award} language={language} dismiss={dismissAward} />
-  if (route.leaderboard) return <GameShell language={language} changeLanguage={changeLanguage}
-    title={leaderboardCopy[language].title} footer={footer}>
-    <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} />
-    {celebration}
-  </GameShell>
-
+  const celebration = award && <Celebration key={award.score.eventId} score={award.score} language={language}
+    presented={award.presented} dismiss={dismissAward} />
   const title = selected?.challenge?.title[language] ?? words.free
-  return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={showPicker ? uploadWords.title : selected ? words.detail : words.board}>
+  const content = <>
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {board && <section className={styles.board} hidden={!!selected} aria-label={words.board}>
@@ -178,11 +168,11 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
         title={title} language={language} restoreSession={restoreSession} />}
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
-      {canPick && <BoardRouteLink href={detailHref(selected.id) + '&view=upload'} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</BoardRouteLink>}
-      <BoardRouteLink href={boardHref} navigate={returnToBoard}>{words.back}</BoardRouteLink>
+      {canPick && <RouteLink href={detailHref(selected.id) + '&view=upload'} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</RouteLink>}
+      <RouteLink href={boardHref} navigate={returnToBoard}>{words.back}</RouteLink>
     </section>}
-    {celebration}
-  </GameShell>
+  </>
+  return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration}
 }
 
 function photoStatus(space: BoardSpace, upload?: UploadState): UploadState | undefined {
@@ -202,19 +192,18 @@ function BoardTile({space, language, open, upload}: {
   const completed = isComplete(space, upload)
   const words = boardCopy[language]
   const title = space.challenge?.title[language] ?? words.free
-  const lines = space.bingoLineKeys
+  const lines = space.bingoLineKeys.map(describeLine)
   const label = [title, upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete]
-  if (lines.length) label.push('Bingo', ...lines.map(words.lineName))
-  return <BoardRouteLink href={detailHref(space.id)} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
+  if (lines.length) label.push('Bingo', ...lines.map(line => line[language]))
+  return <RouteLink href={detailHref(space.id)} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
     data-bingo={lines.length > 0} aria-label={label.join(', ')} navigate={open}>
     {lines.length > 0 && <svg className={styles.lineMark} viewBox="0 0 16 16" aria-hidden="true">
-      {lines.map(key => <path key={key} d={key.startsWith('row_') ? 'M1 8H15' : key.startsWith('column_') ? 'M8 1V15'
-        : key === 'diagonal_up' ? 'M2 14L14 2' : 'M2 2L14 14'} />)}
+      {lines.map(line => <path key={line.key} d={line.path} />)}
     </svg>}
     <ChallengeArt artworkKey={space.challenge?.artworkKey ?? 'star'} className={styles.art} />
     <span>{title}</span>
     {upload && <small>{uploadCopy[language][upload]}</small>}
     {completed && !upload && <small>{words.complete}</small>}
     {completed && <span className={styles.mark} aria-hidden="true">✓</span>}
-  </BoardRouteLink>
+  </RouteLink>
 }

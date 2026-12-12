@@ -77,8 +77,10 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
       accepted_at: sql`'2026-12-01 19:00:00.123456Z'::timestamptz + ${index === 1 ? 0 : index} * interval '1 microsecond'`}).execute()
     await db.updateTable('board_spaces').set({current_photo_version_id: version}).where('id', '=', id).execute()
   }
-  const snapshot = () => Promise.all(['boards', 'board_spaces', 'team_sessions', 'photo_upload_attempts', 'photo_versions']
-    .map(table => db.selectFrom(table).selectAll().orderBy('id').execute()))
+  const snapshot = async () => Object.fromEntries(await Promise.all(
+    ['boards', 'board_spaces', 'team_sessions', 'photo_upload_attempts', 'photo_versions']
+      .map(async table => [table, await db.selectFrom(table).selectAll().orderBy('id').execute()]),
+  ))
   const before = await snapshot()
   run('local:migrate')
   const history = async () => (await sql`select e.id, team_id, sequence_number, event_type, photo_version_id,
@@ -94,7 +96,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   run('local:seed')
   assert.deepEqual(await history(), events)
   assert.deepEqual(await snapshot(), before)
-  for (const photo of before[4]) assert.deepEqual(Buffer.from(await storage.readObject(photo.source_object_key)), bytes)
+  for (const photo of before.photo_versions) assert.deepEqual(Buffer.from(await storage.readObject(photo.source_object_key)), bytes)
   const awards = await db.selectFrom('scoring_events as e').innerJoin('bingo_lines as b', 'b.scoring_event_id', 'e.id')
     .innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id').where('e.game_id', '=', game)
     .select(['e.photo_version_id', 'b.line_key', 'm.bingo_count']).execute()

@@ -3,16 +3,13 @@ import {emptyScore} from './score.fixture'
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {afterEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
-
-// jsdom exposes the element but doesn't implement native modal controls.
-HTMLDialogElement.prototype.showModal = function () { this.open = true }
-HTMLDialogElement.prototype.close = function () { this.open = false }
+import '../dialog.fixture'
 
 const game = '00000000-0000-4000-8000-000000000001'
 const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
 const space = {id: 'one', bingoLineKeys: [], currentPhotoVersionId: null, pendingAttemptId: null,
   challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose', es: 'Posa'}, artworkKey: 'balloon'}}
-const key = 'bingo.attempt.' + game + '.team.device.one'
+const key = 'bingo.attempt.v2.' + game + '.team.device.one'
 const receipt = {state: 'accepted', attemptId: 'original', photoVersionId: 'version', boardSpaceId: 'one', isScoringEligible: true,
   score: {eventId: 'event', lineKeys: [], bingoCounts: [], milestones: [], pointsEarned: 0, bingoCount: 0, bonusPoints: 0, totalPoints: 0}}
 
@@ -44,6 +41,39 @@ test('a missed multi-line award appears once on recovery even if a stale attempt
   localStorage.setItem(key, 'original')
   render(<App />)
   await screen.findByRole('link', {name: /Balloon pals.*Complete · Processing/})
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test.each([false, true])('a receipt arriving in the background waits for a visible page (discarded: %s)', async discarded => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  localStorage.setItem(key, 'original')
+  let respond!: () => void
+  let firstRead = true
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
+    if (firstRead) {
+      firstRead = false
+      await new Promise<void>(resolve => { respond = resolve })
+    }
+    return Response.json({...receipt, score: {eventId: 'first', lineKeys: ['row_1'], bingoCounts: [1], milestones: [1],
+      pointsEarned: 2, bingoCount: 1, bonusPoints: 1, totalPoints: 2}})
+  })
+  const page = render(<App />)
+  await screen.findByRole('link', {name: /Uploading/})
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  await act(async () => respond())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  if (discarded) page.unmount()
+  visibility.mockReturnValue('visible')
+  if (discarded) render(<App />)
+  else fireEvent(document, new Event('visibilitychange'))
+  await screen.findByRole('dialog', {name: '1st bingo!'})
+  fireEvent.click(screen.getByRole('button', {name: 'Keep playing'}))
+  cleanup()
+  render(<App />)
+  await screen.findByRole('link', {name: /Balloon pals/})
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -312,4 +342,3 @@ test('polls a pending preview while visible, checks once on return, and stops af
   await act(async () => { await vi.advanceTimersByTimeAsync(18000) })
   expect(reads).toBe(4)
 })
-

@@ -333,7 +333,7 @@ test('all ten lines count once and recovery preserves the original multi-line sc
 })
 
 test('two teams and a teammate contest the first milestone before a partially claimed jump', async t => {
-  const {join, pins, stage, play, read, guest, spaces, accept, queue, status} = await uploadGame(t)
+  const {app, base, db, join, pins, stage, play, read, guest, spaces, accept, queue, status} = await uploadGame(t)
   const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
   const teammate = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
   const other = (await read(crew)).json().spaces
@@ -355,14 +355,30 @@ test('two teams and a teammate contest the first milestone before a partially cl
   assert.equal(teammateBoard.spaces[3].pendingAttemptId, null)
   assert.deepEqual(teammateBoard.score, {lineKeys: ['row_1'], bingoCount: 1,
     bonusPoints: guestPlay.score.bonusPoints, totalPoints: guestPlay.score.totalPoints})
-  const plays = [guestPlay, replies[2]].sort((a, b) => b.score.pointsEarned - a.score.pointsEarned)
-  assert.ok(Date.parse(plays[0].acceptedAt) <= Date.parse(plays[1].acceptedAt))
+  // Two opening evaluations and six zero-point plays precede the race.
+  const events = await db.selectFrom('scoring_events')
+    .select(['id', 'team_id', 'sequence_number', 'photo_version_id'])
+    .where('game_id', '=', fixtureId(1)).where('sequence_number', '>', 8).orderBy('sequence_number').execute()
+  assert.deepEqual(events.map(event => event.sequence_number), [9, 10])
+  const plays = events.map(event => {
+    const receipt = event.team_id === guest.team.id ? guestPlay : replies[2]
+    assert.equal(event.photo_version_id, receipt.photoVersionId)
+    assert.equal(event.id, receipt.score.eventId)
+    return receipt
+  })
   assert.deepEqual(plays[0].score, {eventId: plays[0].score.eventId, lineKeys: ['row_1'], bingoCounts: [1],
     milestones: [1], pointsEarned: 2, bingoCount: 1, bonusPoints: 1, totalPoints: 2})
   assert.deepEqual(plays[1].score, {eventId: plays[1].score.eventId, lineKeys: ['row_1'], bingoCounts: [1],
     milestones: [], pointsEarned: 1, bingoCount: 1, bonusPoints: 0, totalPoints: 1})
   assert.equal((await read(guest)).json().score.totalPoints, guestPlay.score.totalPoints)
   assert.equal((await read(crew)).json().score.totalPoints, replies[2].score.totalPoints)
+  const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie: guest.cookie}})
+  assert.equal(leaderboard.statusCode, 200)
+  const [winner, runnerUp] = events[0].team_id === guest.team.id ? [guest.team, crew.team] : [crew.team, guest.team]
+  assert.deepEqual(leaderboard.json().standings, [
+    {...winner, rank: 1, bingoCount: 1, bonusPoints: 1, totalPoints: 2},
+    {...runnerUp, rank: 2, bingoCount: 1, bonusPoints: 0, totalPoints: 1},
+  ])
   const jobs = await queue.query("select key from graphile_worker.jobs where task_identifier = 'process_photo'")
   assert.equal(jobs.rowCount, 8)
   for (const play of plays) assert.equal(jobs.rows.filter(job => job.key === 'process_photo:' + play.photoVersionId).length, 1)

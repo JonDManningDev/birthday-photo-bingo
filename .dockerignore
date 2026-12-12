@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !tsconfig.base.json
+!board-lines.json
 !client
 !client/package.json
 !server

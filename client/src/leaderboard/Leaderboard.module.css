@@ -10,8 +10,8 @@
 .standings th:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
 .standings small { display: block; font-size: .8em; white-space: nowrap; }
 .standings td:last-child { font-family: var(--font-heading); font-size: 1.18em; }
-.standings tr[data-ours=true] { background: var(--bingo-surface); box-shadow: inset 4px 0 var(--bingo-mark); }
-.standings th small { color: var(--bingo-mark); white-space: normal; }
+.standings tr[data-ours=true] { background: var(--signed-in-team-surface); box-shadow: inset 4px 0 var(--signed-in-team-mark); }
+.standings th small { color: var(--signed-in-team-mark); white-space: normal; }
 
 /* At larger text sizes give team names a full line above their four score columns. */
 @container (max-width: 19.5rem) {

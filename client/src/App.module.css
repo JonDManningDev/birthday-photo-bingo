@@ -24,7 +24,7 @@
 .main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px; }
 .footer { padding: 4px 12px max(5px, env(safe-area-inset-bottom)); border-top: 4px solid var(--trim); }
 .footer a { padding-inline: .5em; font-family: var(--font-heading); overflow-wrap: anywhere; min-width: 0; }
-.footer a[aria-current] { background: var(--primary); color: var(--light-ink); border-color: var(--trim); }
+.footer a[aria-current] { background: var(--active-nav-surface); color: var(--active-nav-text); border-color: var(--active-nav-border); }
 .footer span { flex: 1; white-space: nowrap; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 24rem) {
   .footer { display: grid; grid-template-columns: minmax(max-content, 2fr) 3fr; gap: 3px; }

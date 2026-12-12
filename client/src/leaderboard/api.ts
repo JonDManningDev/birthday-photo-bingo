@@ -1,9 +1,7 @@
-import { TeamAccessError, type Team } from '../team-access/api'
+import type { ScoreTotals } from '../score'
+import { readConditional, type Team } from '../team-access/api'
 
-export interface Standing extends Team {
-  bingoCount: number
-  bonusPoints: number
-  totalPoints: number
+export interface Standing extends Team, ScoreTotals {
   rank: number
 }
 
@@ -14,16 +12,7 @@ export interface LeaderboardResponse {
 }
 
 export async function readLeaderboard(gameId: string, sessionId: string, signal: AbortSignal, etag?: string) {
-  const response = await fetch('/api/games/' + encodeURIComponent(gameId) + '/leaderboard', {
-    credentials: 'same-origin', cache: 'no-store', signal,
-    headers: etag ? {'If-None-Match': etag} : {},
-  })
-  if (response.status === 304 && etag) return null
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new TeamAccessError(error.code ?? 'unavailable')
-  }
-  const leaderboard: LeaderboardResponse = await response.json()
-  if (leaderboard.sessionId !== sessionId) throw new TeamAccessError('session_changed')
-  return {leaderboard, etag: response.headers.get('ETag') ?? undefined}
+  const path = '/api/games/' + encodeURIComponent(gameId) + '/leaderboard'
+  const result = await readConditional<LeaderboardResponse>(path, sessionId, signal, etag)
+  return result && {leaderboard: result.data, etag: result.etag}
 }

@@ -1,4 +1,4 @@
-import {BoardRouteLink} from '../board/navigation'
+import {RouteLink} from '../navigation'
 import { useLayoutEffect, useRef } from 'react'
 import type { Language } from '../team-access/language'
 import { uploadCopy } from './language'
@@ -20,6 +20,6 @@ export function PhotoPicker({language, title, detailHref, back, file, setFile, s
     </label>)}
     {file && <p role="status">{file.name}</p>}
     <button className={styles.primary} disabled={!file} onClick={() => { if (file) submit(file) }}>{words.upload}</button>
-    <BoardRouteLink href={detailHref} navigate={back}>{words.back}</BoardRouteLink>
+    <RouteLink href={detailHref} navigate={back}>{words.back}</RouteLink>
   </section>
 }
