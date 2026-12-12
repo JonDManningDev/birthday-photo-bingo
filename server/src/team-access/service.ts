@@ -1,7 +1,9 @@
 import {issueHostSession} from '../host-access/service.js'
+import {lockHostSession} from '../host-access/policies.js'
+import type {HostSession} from '../host-access/types.js'
 import type {Access} from '../access.js'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { sql, type Kysely } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import type { DB } from '../database/types.js'
 import {decryptPin, encryptPin, verifyPin} from './pin.js'
 import {activeMembership, createMembership, readTeamSession, validTeamName} from './membership.js'
@@ -31,6 +33,63 @@ export async function revealGuestPin(db: Kysely<DB>, key: Buffer, gameId: string
   if (member.is_host_team || member.id !== teamId.toLowerCase()) return 'forbidden'
   if (member.pin_ciphertext === null) return 'pin_unavailable'
   return {pin: decryptPin(member.pin_ciphertext, key, member.game_id, member.id)}
+}
+
+export async function previewDeparture(db: Kysely<DB>, gameId: string, sessionId: string, token?: string) {
+  if (!token) return 'session_required'
+  const member = await activeMembership(db, gameId, token)
+    .innerJoin('games as g', 'g.id', 't.game_id')
+    .select(['s.id', 's.team_id', 'g.started_at'])
+    .select(eb => eb.exists(eb.selectFrom('team_sessions as other')
+      .whereRef('other.team_id', '=', 's.team_id').whereRef('other.id', '!=', 's.id')
+      .where('other.revoked_at', 'is', null).where('other.expires_at', '>', sql<Date>`clock_timestamp()`)
+      .select('other.id')).as('hasOthers'))
+    .executeTakeFirst()
+  if (!member) return 'session_expired'
+  if (member.id !== sessionId.toLowerCase()) return 'session_changed'
+  return {deleteTeam: !member.started_at && !member.hasOthers, teamId: member.team_id}
+}
+
+export async function leaveTeam(db: Kysely<DB>, gameId: string, input: {sessionId: string, deleteTeam: boolean}, token?: string) {
+  return db.transaction().execute(async tx => {
+    // Joins, departures and Start all lock the game before reading its roster.
+    await tx.selectFrom('games').select('id').where('id', '=', gameId).forUpdate().executeTakeFirst()
+    const preview = await previewDeparture(tx, gameId, input.sessionId, token)
+    if (typeof preview === 'string') return preview
+    if (preview.deleteTeam !== input.deleteTeam) return 'confirmation_changed' as const
+    if (preview.deleteTeam) {
+      await deleteWaitingTeam(tx, preview.teamId)
+    } else {
+      await tx.updateTable('team_sessions').set({revoked_at: sql<Date>`clock_timestamp()`})
+        .where('id', '=', input.sessionId).execute()
+      await tx.updateTable('host_sessions').set({revoked_at: sql<Date>`clock_timestamp()`})
+        .where('team_session_id', '=', input.sessionId).where('revoked_at', 'is', null).execute()
+    }
+    return {left: true}
+  })
+}
+
+export async function removeGuestTeam(db: Kysely<DB>, host: HostSession, teamId: string) {
+  return db.transaction().execute(async tx => {
+    const game = await tx.selectFrom('games').select('started_at').where('id', '=', host.gameId)
+      .forUpdate().executeTakeFirstOrThrow()
+    if (!await lockHostSession(tx, host)) return 'host_access_required'
+    if (game.started_at) return 'already_started'
+    const team = await tx.selectFrom('teams').select('is_host_team')
+      .where('game_id', '=', host.gameId).where('id', '=', teamId).executeTakeFirst()
+    if (!team) return 'team_unavailable'
+    if (team.is_host_team) return 'forbidden'
+    await deleteWaitingTeam(tx, teamId)
+  })
+}
+
+async function deleteWaitingTeam(tx: Transaction<DB>, teamId: string) {
+  // Lock the parent sessions before removing grants so host sign-in cannot add a new one.
+  const sessions = tx.selectFrom('team_sessions').select('id').where('team_id', '=', teamId)
+  await sessions.forUpdate().execute()
+  await tx.deleteFrom('host_sessions').where('team_session_id', 'in', sessions).execute()
+  await tx.deleteFrom('team_sessions').where('team_id', '=', teamId).execute()
+  await tx.deleteFrom('teams').where('id', '=', teamId).execute()
 }
 
 export async function joinTeam(db: Kysely<DB>, access: Access, gameId: string, teamId: string,

@@ -16,6 +16,22 @@ export const joinBody = {
 export const revealBody = {
   type: 'object', required: ['sessionId'], properties: {sessionId: uuid}, additionalProperties: false,
 } as const
+export const leaveBody = {
+  type: 'object', required: ['sessionId', 'deleteTeam'], additionalProperties: false,
+  properties: {sessionId: uuid, deleteTeam: {type: 'boolean'}},
+} as const
+export const leavePreview = {
+  type: 'object', required: ['deleteTeam'], properties: {deleteTeam: {type: 'boolean'}},
+} as const
+export const departure = {
+  type: 'object', required: ['left'], properties: {left: {type: 'boolean'}},
+} as const
+export const removalBody = {
+  type: 'object', required: ['hostSessionId'], additionalProperties: false, properties: {hostSessionId: uuid},
+} as const
+export const removalResult = {
+  type: 'object', required: ['sessionId', 'hostSessionId'], properties: {sessionId: uuid, hostSessionId: uuid},
+} as const
 export const createBody = {
   type: 'object', required: ['displayName', 'pin', 'confirmPin'], additionalProperties: false,
   properties: {displayName: {type: 'string'}, pin: joinBody.properties.pin, confirmPin: joinBody.properties.pin},

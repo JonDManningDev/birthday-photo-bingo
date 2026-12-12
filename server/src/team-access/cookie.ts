@@ -13,6 +13,6 @@ export function cookieValue(name: string, cookie?: string) {
   return entry?.slice(name.length + 1)
 }
 
-export function teamCookie(token: string) {
-  return `${sessionCookie}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${sessionSeconds}`
+export function teamCookie(token = '') {
+  return `${sessionCookie}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${token ? sessionSeconds : 0}`
 }

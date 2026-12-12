@@ -1,8 +1,10 @@
 import type {Access} from '../access.js'
-import {hostSessionCookie} from '../host-access/session.js'
+import {hostSessionCookie, requireHostSession} from '../host-access/session.js'
 import {readHostSession} from '../host-access/policies.js'
 import { conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
+import {departure, leaveBody, leavePreview, removalBody, removalResult} from './json-schema.js'
+import {leaveTeam, previewDeparture, removeGuestTeam} from './service.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
@@ -62,6 +64,44 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
       return reply.code(status).send({code: result, requestId: request.id})
     }
     return result
+  })
+
+  const leaveSchema = {params: gameParams, querystring: {type: 'object', additionalProperties: false}}
+  const errors = {400: errorSchema, 401: errorSchema, 409: errorSchema}
+  app.post<{Params: {gameId: string}, Body: {sessionId: string}}>('/api/games/:gameId/session/leave-preview', {
+    schema: {...leaveSchema, body: revealBody, response: {200: leavePreview, ...errors}},
+  }, async (request, reply) => {
+    const result = await previewDeparture(db, request.params.gameId, request.body.sessionId, teamSessionToken(request.headers.cookie))
+    if (typeof result === 'string') return reply.code(401).send({code: result, requestId: request.id})
+    return result
+  })
+
+  app.post<{Params: {gameId: string}, Body: {sessionId: string, deleteTeam: boolean}}>('/api/games/:gameId/session/leave', {
+    schema: {...leaveSchema, body: leaveBody, response: {200: departure, ...errors}},
+  }, async (request, reply) => {
+    const result = await leaveTeam(db, request.params.gameId, request.body, teamSessionToken(request.headers.cookie))
+    if (typeof result === 'string') {
+      return reply.code(result === 'confirmation_changed' ? 409 : 401).send({code: result, requestId: request.id})
+    }
+    reply.header('Set-Cookie', [teamCookie(), hostSessionCookie()])
+    return result
+  })
+
+  app.delete<{Params: {gameId: string, teamId: string}, Body: {hostSessionId: string}}>('/api/games/:gameId/host/teams/:teamId', {
+    schema: {params: joinParams, querystring: leaveSchema.querystring, body: removalBody,
+      response: {200: removalResult, 403: errorSchema, ...errors}},
+  }, async (request, reply) => {
+    const host = await requireHostSession(db, request, reply)
+    if (!host) return reply
+    if (host.hostSessionId !== request.body.hostSessionId.toLowerCase()) {
+      return reply.code(403).send({code: 'host_access_required', requestId: request.id})
+    }
+    const error = await removeGuestTeam(db, host, request.params.teamId)
+    if (error) {
+      return reply.code(error === 'host_access_required' || error === 'forbidden' ? 403 : 409)
+        .send({code: error, requestId: request.id})
+    }
+    return {sessionId: host.sessionId, hostSessionId: host.hostSessionId}
   })
 
   // Reserve guesses before PIN verification so simultaneous requests share the same limit.
