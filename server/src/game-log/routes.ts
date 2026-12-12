@@ -12,13 +12,13 @@ import { readGameLog, readLogThumbnail } from './service.js'
 const path = '/api/games/:gameId/host/log'
 const querystring = {type: 'object', additionalProperties: false}
 
-export async function registerGameLog(app: FastifyInstance, {db, storage}: {
-  db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage> | undefined,
+export async function registerGameLog(app: FastifyInstance, {db, hostCredentialTag, storage}: {
+  db: Kysely<DB>, hostCredentialTag: string, storage: ReturnType<typeof createObjectStorage> | undefined,
 }) {
   app.get<{Params: {gameId: string}}>(path, {
     schema: {params: gameParams, querystring, response: {200: gameLog, 401: errorSchema, 403: errorSchema}},
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, hostCredentialTag, request, reply)
     if (!host) return reply
     const entries = await readGameLog(db, host.gameId)
     const log = {sessionId: host.sessionId, hostSessionId: host.hostSessionId, entries}
@@ -28,7 +28,7 @@ export async function registerGameLog(app: FastifyInstance, {db, storage}: {
   if (storage) app.get<{Params: {gameId: string, photoVersionId: string}}>(path + '/photos/:photoVersionId', {
     schema: {params: logPhotoParams, querystring, response: {200: renditionGrant, 401: errorSchema, 403: errorSchema, 404: errorSchema}},
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, hostCredentialTag, request, reply)
     if (!host) return reply
     const key = await readLogThumbnail(db, host.gameId, request.params.photoVersionId)
     if (!key) return reply.code(404).send({code: 'photo_unavailable', requestId: request.id})

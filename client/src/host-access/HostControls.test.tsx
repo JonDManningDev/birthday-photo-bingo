@@ -103,3 +103,25 @@ test('only an unclaimed lobby offers host sign-in, which opens controls immediat
   screen.getByLabelText('4-digit host PIN')
   expect(screen.queryByLabelText('4-digit team PIN')).toBeNull()
 })
+
+test('another tab signing out clears host controls immediately while retaining team membership', async () => {
+  history.replaceState(null, '', '/?game=party#view=host')
+  localStorage.setItem('bingo.language', 'en')
+  const member = {
+    sessionId: 'phone', game: {id: 'party', phase: 'ended'},
+    team: {id: 'host', displayName: 'Family', isHostTeam: true}, boardId: null,
+    hostAccess: {hostSessionId: 'controls', expiresAt: new Date(Date.now() + 60_000).toISOString()},
+  }
+  let stale = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session') && !stale) return Response.json(member)
+    return new Promise(() => {})
+  })
+  render(<App />)
+  await screen.findByRole('button', {name: 'Share game'})
+  stale = true
+  localStorage.removeItem('bingo.host.party')
+  fireEvent(window, new StorageEvent('storage', {key: 'bingo.host.party', newValue: null}))
+  expect(screen.queryByRole('button', {name: 'Share game'})).toBeNull()
+  screen.getByRole('button', {name: 'Family'})
+})

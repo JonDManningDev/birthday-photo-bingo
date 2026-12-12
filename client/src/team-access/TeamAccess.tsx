@@ -1,4 +1,6 @@
-import {HostClaim} from '../host-access/HostClaim'
+import {RequestButton, RequestError} from '../RequestControls'
+import {openHostControls, resetGameRoute} from '../navigation'
+import {HostSignIn} from '../host-access/HostClaim'
 import {hostCopy} from '../host-access/language'
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
@@ -90,30 +92,65 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }, Math.max(0, remaining))
     return () => window.clearTimeout(timeout)
   }, [access, setAccess])
-  const joinedKey = 'bingo.joined.' + gameId
-  const joinedHere = useRef(false)
-
-  const rememberJoin = useCallback(() => {
-    joinedHere.current = true
-    storeValue(joinedKey, 'yes')
-  }, [joinedKey])
-
-  const leftTeam = useCallback(() => {
-    pendingRead.current?.abort()
-    joinedHere.current = false
-    storeValue(joinedKey, null)
-    history.replaceState(null, '', window.location.pathname + window.location.search)
-    restoreSession()
-  }, [joinedKey, restoreSession])
+  const hostKey = 'bingo.host.' + gameId
+  useEffect(() => {
+    if (sessionId) storeValue(hostKey, access ? 'yes' : null)
+  }, [hostKey, sessionId, access])
 
   useEffect(() => {
-    // Tabs share the team cookie. Drop private views immediately, even after phase polling ends.
-    function changed(event: StorageEvent) {
-      if (event.key === joinedKey && !event.newValue && !readStoredValue(joinedKey)) leftTeam()
+    if (!access) return
+    // Revocation affects controls only. Keep the team board and its drafts mounted.
+    function revoke(event: StorageEvent) {
+      if (event.key === hostKey && event.newValue === null) setAccess(null)
     }
-    window.addEventListener('storage', changed)
-    return () => window.removeEventListener('storage', changed)
-  }, [joinedKey, leftTeam])
+    window.addEventListener('storage', revoke)
+    return () => window.removeEventListener('storage', revoke)
+  }, [access, hostKey, setAccess])
+
+  const joinedKey = 'bingo.joined.' + gameId
+  const joinedHere = useRef(false)
+  const [initialMarker] = useState(() => readStoredValue(joinedKey))
+  const lastMarker = useRef(initialMarker)
+
+  // A fresh opaque marker distinguishes even a leave and rejoin while another tab sleeps.
+  // Only a user action rotates it. Restoring from the cookie must not wake peers repeatedly.
+  const rememberJoin = useCallback((newJoin: boolean) => {
+    joinedHere.current = true
+    if (newJoin || !readStoredValue(joinedKey)) storeValue(joinedKey, crypto.randomUUID())
+    lastMarker.current = readStoredValue(joinedKey)
+  }, [joinedKey])
+
+  const resetMembership = useCallback(() => {
+    pendingRead.current?.abort()
+    joinedHere.current = false
+    setForm(undefined)
+    resetGameRoute()
+    restoreSession()
+  }, [restoreSession])
+
+  const leftTeam = useCallback(() => {
+    storeValue(joinedKey, null)
+    storeValue(hostKey, null)
+    lastMarker.current = null
+    resetMembership()
+  }, [hostKey, joinedKey, resetMembership])
+
+  useEffect(() => {
+    function synchronize() {
+      const current = readStoredValue(joinedKey)
+      if (lastMarker.current === current) return
+      lastMarker.current = current
+      resetMembership()
+    }
+    window.addEventListener('storage', synchronize)
+    document.addEventListener('visibilitychange', synchronize)
+    window.addEventListener('pageshow', synchronize)
+    return () => {
+      window.removeEventListener('storage', synchronize)
+      document.removeEventListener('visibilitychange', synchronize)
+      window.removeEventListener('pageshow', synchronize)
+    }
+  }, [joinedKey, resetMembership])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -125,7 +162,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           pendingRead.current = controller
           const session = await readSession(gameId, signal)
           if (!signal.aborted) {
-            rememberJoin()
+            rememberJoin(false)
             setView(joinedView(session))
             setForm(undefined)
           }
@@ -136,7 +173,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           pendingRead.current = null
           setView({kind: 'loading'})
           // The cookie can belong to a different game on this host.
-          expired = joinedHere.current || readStoredValue(joinedKey) === 'yes'
+          expired = joinedHere.current || readStoredValue(joinedKey) !== null
         }
         const lobby = await readLobby(gameId, signal)
         if (!signal.aborted) setView({kind: 'picker', lobby, expired})
@@ -239,16 +276,16 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     if (view.kind !== 'picker') return <OpeningGame language={language} />
 
     function joined(session: SessionContext) {
-      rememberJoin()
+      rememberJoin(true)
       setForm(undefined)
-      if (session.hostAccess) window.location.hash = 'view=host'
+      if (session.hostAccess) openHostControls()
       setView({...joinedView(session), created: form?.kind === 'create'})
     }
     const back = () => setForm(undefined)
 
     const {teams, canCreateTeam, canClaimHost} = view.lobby
     const refresh = () => refreshLobby.current?.()
-    if (form?.kind === 'host') return <HostClaim gameId={gameId} language={language} joined={joined}
+    if (form?.kind === 'host') return <HostSignIn mode="claim" gameId={gameId} language={language} joined={joined}
       back={back} refresh={refresh} closed={canClaimHost ? undefined : teams.some(team => team.isHostTeam) ? 'host_claimed' : 'claim_closed'} />
     const removed = form && 'team' in form && !teams.some(team => team.id === form.team.id)
     if (form?.kind === 'confirm') return <section className={styles.panel}>
@@ -337,11 +374,11 @@ function PinForm({gameId, team, language, joined, back, available, refresh}: {
         autoComplete="off" maxLength={4} required value={confirmPin} disabled={busy}
         onChange={event => setConfirmPin(event.target.value)} />
     </>}
-    {error && <p role="alert">{team?.isHostTeam && error === 'invalid_pin' ? hostCopy[language].invalid_pin : words[error]}</p>}
+    <RequestError reserve={words.already_joined}
+      message={error && (team?.isHostTeam && error === 'invalid_pin' ? hostCopy[language].invalid_pin : words[error])} />
     <div className={styles.actions}>
-      <button className={styles.primary} disabled={busy || closed}>
-        {team ? busy ? words.joining : words.join : busy ? words.creating : words.submit}
-      </button>
+      <RequestButton className={styles.primary} busy={busy} disabled={closed}
+        label={team ? words.join : words.submit} progress={team ? words.joining : words.creating} />
       <button className={styles.back} type="button" disabled={busy} onClick={back}>{team ? words.back : words.cancel}</button>
     </div>
   </form>

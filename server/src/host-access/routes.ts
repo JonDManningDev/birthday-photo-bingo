@@ -24,7 +24,7 @@ export async function registerHostAccess(app: FastifyInstance, {db, access, appU
   app.get<{Params: Params}>(path + 'invitation', {
     schema: {...schema, response: {...schema.response, 200: invitation, 503: errorSchema}},
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, access.host.tag, request, reply)
     if (!host) return reply
     if (!appUrl || (await readCurrentGame(db))?.id !== host.gameId) {
       return reply.code(503).send({code: 'unavailable', requestId: request.id})
@@ -35,7 +35,7 @@ export async function registerHostAccess(app: FastifyInstance, {db, access, appU
   app.post<{Params: Params & {teamId: string}, Body: {pin: string}}>(path + 'teams/:teamId/reset-pin', {
     schema: {...schema, params: joinParams, body: joinBody, response: {...schema.response, 200: pinReset}},
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, access.host.tag, request, reply)
     if (!host) return reply
     const error = await resetGuestPin(db, host, access.guestPinKey, request.params.teamId, request.body.pin)
     if (error) return reply.code(error === 'host_access_required' ? 403 : 409).send({code: error, requestId: request.id})
@@ -44,10 +44,10 @@ export async function registerHostAccess(app: FastifyInstance, {db, access, appU
 
   function verify(request: FastifyRequest, reply: FastifyReply, pin: string) {
     const result = access.host.verify(request.ip, pin)
-    if (typeof result === 'number') {
-      reply.header('Retry-After', result).code(429).send({code: 'too_many_guesses', requestId: request.id})
-    } else if (!result) reply.code(401).send({code: 'invalid_pin', requestId: request.id})
-    return result === true
+    if (result.status === 'too_many_guesses') {
+      reply.header('Retry-After', result.retryAfter).code(429).send({code: result.status, requestId: request.id})
+    } else if (result.status === 'invalid_pin') reply.code(401).send({code: result.status, requestId: request.id})
+    return result.status === 'verified'
   }
 
   app.post<{Params: Params, Body: {displayName: string, pin: string}}>(path + 'claim', {
@@ -79,7 +79,7 @@ export async function registerHostAccess(app: FastifyInstance, {db, access, appU
   app.delete<{Params: Params}>(path + 'session', {
     schema,
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, access.host.tag, request, reply)
     if (!host) return reply
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     if (!await signOutHost(db, host)) return reply.code(403).send({code: 'host_access_required', requestId: request.id})

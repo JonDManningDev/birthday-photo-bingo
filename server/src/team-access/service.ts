@@ -113,8 +113,8 @@ export async function joinTeam(db: Kysely<DB>, access: Access, gameId: string, t
 
     if (team.is_host_team) {
       const verified = access.host.verify(ip, pin)
-      if (typeof verified === 'number') return verified
-      if (!verified) return 'invalid_pin' as const
+      if (verified.status === 'too_many_guesses') return verified
+      if (verified.status === 'invalid_pin') return verified.status
     } else if (team.pin_ciphertext !== null) {
       const expected = decryptPin(team.pin_ciphertext, access.guestPinKey, game.id, team.id)
       if (!timingSafeEqual(Buffer.from(pin), Buffer.from(expected))) return 'invalid_pin' as const
@@ -122,8 +122,10 @@ export async function joinTeam(db: Kysely<DB>, access: Access, gameId: string, t
       return 'invalid_pin' as const
     }
 
-    const member = await createMembership(tx, game.id, team.id, existingToken)
-    if (!member) return 'already_joined' as const
+    // Repeating a join keeps the original expiry.
+    const current = await readTeamSession(tx, game.id, existingToken)
+    if (current && current.team.id !== team.id) return 'already_joined' as const
+    const member = current ? {token: null, context: current} : await createMembership(tx, game.id, team.id)
     if (team.is_host_team) {
       const grant = await issueHostSession(tx, member.context.sessionId, access.host.tag)
       return {...member, grant, context: {...member.context, hostAccess: grant.hostAccess}}

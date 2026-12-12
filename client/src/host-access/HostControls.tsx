@@ -1,3 +1,4 @@
+import {RequestButton, RequestError} from '../RequestControls'
 import {useState} from 'react'
 import {TeamAccessError, type TeamSession, type HostAccess} from '../team-access/api'
 import {copy, type Language} from '../team-access/language'
@@ -40,12 +41,12 @@ export function HostControls({session, language, host, restoreSession}: Props) {
     }
   }
 
-  if (!host.access) return <HostSignIn gameId={session.game.id} language={language} restoreSession={restoreSession}
+  if (!host.access) return <HostSignIn mode="sign-in" gameId={session.game.id} language={language} restoreSession={restoreSession}
     joined={result => result.sessionId === session.sessionId ? host.setAccess(result.hostAccess) : restoreSession()} />
 
   return <section className={styles.panel}>
     <p>{words.signedIn}</p>
-    {failed && <p role="alert">{copy[language].unavailable}</p>}
-    <button disabled={busy} onClick={signOut}>{busy ? words.signingOut : words.signOut}</button>
+    <RequestError reserve={copy[language].unavailable} message={failed ? copy[language].unavailable : undefined} />
+    <RequestButton busy={busy} onClick={signOut} label={words.signOut} progress={words.signingOut} />
   </section>
 }

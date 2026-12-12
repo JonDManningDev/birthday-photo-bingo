@@ -1,3 +1,5 @@
+import {RequestButton} from '../RequestControls'
+import {Modal} from '../Modal'
 import {useLayoutEffect, useRef, useState} from 'react'
 import {whenTransfersIdle} from '../photo-uploads/transfer'
 import {leaveTeam, previewDeparture, revealGuestPin, TeamAccessError, type TeamSession} from './api'
@@ -44,25 +46,18 @@ export function TeamInformation(props: TeamProps) {
 function TeamDialog({close, ...props}: TeamProps & {close: () => void}) {
   const {session, language} = props
   const words = copy[language]
-  const dialog = useRef<HTMLDialogElement>(null)
   const [leaving, setLeaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  useLayoutEffect(() => {
-    const popup = dialog.current!
-    popup.showModal()
-    return () => popup.close()
-  }, [])
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="team-title"
-    onCancel={event => submitting ? event.preventDefault() : close()}>
+  return <Modal busy={submitting} close={close} className={styles.dialog} aria-labelledby="team-title">
     <h2 id="team-title">{words.title}</h2>
     {props.uploading && <p role="status">{words.uploading}</p>}
     {leaving ? <ConfirmLeave {...props} submitting={submitting} setSubmitting={setSubmitting} cancel={() => setLeaving(false)} /> : <>
       <p>{session.team.displayName}</p>
       {!session.team.isHostTeam && <GuestPin {...props} />}
       <button disabled={props.uploading} onClick={() => setLeaving(true)}>{words.leave}</button>
-      <button className="tertiary" onClick={() => { dialog.current?.close(); close() }}>{words.close}</button>
+      <button className="tertiary" onClick={close}>{words.close}</button>
     </>}
-  </dialog>
+  </Modal>
 }
 
 function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, submitting, setSubmitting, uploading}: TeamProps & {
@@ -105,7 +100,12 @@ function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, subm
         setSubmitting(false)
         setDeleteTeam(undefined)
         setReview(value => value + 1)
-      } else restoreSession()
+      } else if (error instanceof TeamAccessError) {
+        restoreSession()
+      } else {
+        // The server may have committed despite a lost reply. Clear every tab and recheck the cookie.
+        leftTeam()
+      }
     }
   }
   return <>
@@ -116,7 +116,8 @@ function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, subm
         : <>
           <p>{deleteTeam ? words.last(session.team.displayName) : words.device(session.team.displayName)}</p>
           {deleteTeam && session.team.isHostTeam && <p>{words.host}</p>}
-          <button disabled={submitting || uploading} onClick={confirm}>{submitting ? words.leaving : deleteTeam ? words.remove : words.confirm}</button>
+          <RequestButton busy={submitting} disabled={uploading} onClick={confirm}
+            label={deleteTeam ? words.remove : words.confirm} progress={words.leaving} />
         </>}
     <button className="tertiary" autoFocus disabled={submitting} onClick={cancel}>{accessCopy[language].cancel}</button>
   </>

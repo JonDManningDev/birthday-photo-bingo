@@ -15,6 +15,7 @@
   --gold-light: #ffedac; --gold-dark: #824a0d;
   --page: #fbf3dd; --surface: #fffaf0; --header: #124d3c; --trim: var(--lime);
   --ink: #20382d; --light-ink: var(--cream); --border: #b5a787;
+  --dialog-backdrop: #102c26b0;
   --tertiary: #d6d8d6; --skeleton: #e4dcc6;
   --selection-surface: var(--gold-light); --selection-mark: var(--gold-dark);
   --button: #f3e8c8; --primary: var(--forest); --badge: #d7efb5;

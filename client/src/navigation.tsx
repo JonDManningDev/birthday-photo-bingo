@@ -1,5 +1,13 @@
 import {useLayoutEffect, useRef, useState, type ComponentProps} from 'react'
 
+export function openHostControls() {
+  window.location.hash = 'view=host'
+}
+
+export function resetGameRoute() {
+  history.replaceState(null, '', window.location.pathname + window.location.search)
+}
+
 export function detailHref(id: string) {
   return '#space=' + encodeURIComponent(id)
 }

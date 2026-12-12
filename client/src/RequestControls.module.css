@@ -1,0 +1,10 @@
+.action {
+  display: inline-grid;
+  place-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.action[data-pending=true] { background: var(--skeleton); color: var(--ink); opacity: 1; }
+.error { display: grid; line-height: 1.5; overflow-wrap: anywhere; }
+.action::before, .error::before { content: attr(data-reserve); visibility: hidden; }
+.action::before, .error::before, .action > span, .error > span { grid-area: 1 / 1; }

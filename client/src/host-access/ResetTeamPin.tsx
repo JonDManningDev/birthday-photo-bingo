@@ -1,3 +1,5 @@
+import {RequestButton, RequestError} from '../RequestControls'
+import {Modal} from '../Modal'
 import {useLayoutEffect, useRef, useState, type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {TeamAccessError, type Team} from '../team-access/api'
@@ -41,18 +43,12 @@ export function ResetTeamPin(props: Props) {
 
 function ResetDialog({scope, team, language, handleAccessError, title, close}: Props & {title: string, close: () => void}) {
   const words = resetCopy[language]
-  const dialog = useRef<HTMLDialogElement>(null)
   const write = useRef<AbortController>(undefined)
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'pending' | 'saved' | 'unavailable' | 'team_unavailable'>()
   const busy = status === 'pending'
-  const saveLabel = busy ? words.pending : words.save
   const valid = /^[0-9]{4}$/.test(pin)
-  useLayoutEffect(() => {
-    const popup = dialog.current!
-    popup.showModal()
-    return () => { write.current?.abort(); popup.close() }
-  }, [])
+  useLayoutEffect(() => () => write.current?.abort(), [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -71,22 +67,21 @@ function ResetDialog({scope, team, language, handleAccessError, title, close}: P
     }
   }
 
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="reset-team-pin"
-    onCancel={event => { if (busy) event.preventDefault(); else close() }}>
+  return <Modal busy={busy} close={close} className={styles.dialog} aria-labelledby="reset-team-pin">
     <form className={styles.panel} onSubmit={submit}>
       <h2 id="reset-team-pin">{title}</h2>
       {status === 'saved' ? <p role="status">{words.saved}</p> : <>
         <label htmlFor="replacement-pin">{words.label}</label>
         <input id="replacement-pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4}"
           required disabled={busy || status === 'team_unavailable'} value={pin} onChange={event => { setPin(event.target.value); setStatus(undefined) }} />
-        {(status === 'unavailable' || status === 'team_unavailable') && <p role="alert">{copy[language][status]}</p>}
-        <button className={styles.primary} aria-label={saveLabel} data-saving={busy} disabled={busy || !valid || status === 'team_unavailable'}>
-          <span role="status">{saveLabel}</span>
-        </button>
+        <RequestError reserve={copy[language].unavailable}
+          message={status === 'unavailable' || status === 'team_unavailable' ? copy[language][status] : undefined} />
+        <RequestButton className={styles.primary} busy={busy} disabled={!valid || status === 'team_unavailable'}
+          label={words.save} progress={words.pending} />
       </>}
       <button type="button" className="tertiary" disabled={busy} onClick={close}>
         {status === 'saved' ? words.close : copy[language].cancel}
       </button>
     </form>
-  </dialog>
+  </Modal>
 }

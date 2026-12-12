@@ -21,7 +21,6 @@ export async function claimHost(db: Kysely<DB>, gameId: string, name: string, ta
       .onConflict(oc => oc.doNothing()).returning('id').executeTakeFirst()
     if (!team) return 'name_taken' as const
     const member = await createMembership(tx, gameId, team.id)
-    if (!member?.token) throw new Error('Failed to establish membership.')
     const grant = await issueHostSession(tx, member.context.sessionId, tag)
     return {token: member.token, grant, context: {...member.context, hostAccess: grant.hostAccess}}
   })

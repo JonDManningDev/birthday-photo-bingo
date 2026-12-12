@@ -10,11 +10,8 @@ export function validTeamName(displayName: string) {
 export const sessionSeconds = 30 * 24 * 60 * 60
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
 
-// Called with the game's roster locked. Repeating a join keeps the original expiry.
-export async function createMembership(tx: Transaction<DB>, gameId: string, teamId: string, existingToken?: string) {
-  const current = await readTeamSession(tx, gameId, existingToken)
-  if (current) return current.team.id === teamId ? {token: null, context: current} : null
-
+// Called with the game's roster locked after ruling out an existing session.
+export async function createMembership(tx: Transaction<DB>, gameId: string, teamId: string) {
   const token = randomBytes(32).toString('base64url')
   await tx.insertInto('team_sessions').values({
     team_id: teamId, token_hash: tokenHash(token),

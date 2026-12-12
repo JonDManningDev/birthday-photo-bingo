@@ -42,12 +42,12 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
     })
     const appUrl = invitationUrl(env.APP_URL)
     const access = await configureAccess(db, env)
-    party.decorate('hostCredentialTag', access.host.tag)
+    const hostCredentialTag = access.host.tag
     party.register(registerTeamAccess, {db, access})
     party.register(registerHostAccess, {db, access, appUrl})
-    party.register(registerGameReadiness, { db })
-    party.register(registerHostDashboard, { db })
-    party.register(registerGameLog, { db, storage })
+    party.register(registerGameReadiness, { db, hostCredentialTag })
+    party.register(registerHostDashboard, { db, hostCredentialTag })
+    party.register(registerGameLog, { db, hostCredentialTag, storage })
     party.register(registerBoards, { db })
     party.register(registerLeaderboard, { db })
     if (storage) {

@@ -24,6 +24,6 @@
   overflow: auto;
   color: var(--ink);
 }
-.confirmation::backdrop { background: #102c26b0; }
+.confirmation::backdrop { background: var(--dialog-backdrop); }
 .confirmation button { width: 100%; margin-top: .55rem; }
 .confirm { background: var(--gold-dark); color: var(--light-ink); font-family: var(--font-heading); }

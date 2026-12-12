@@ -260,3 +260,27 @@ test('another tab starting a transfer during confirmation blocks departure until
   fireEvent.click(submit)
   await screen.findByText('Choose your team')
 })
+
+test('losing a committed leave reply clears the shared visit and upload route without an expiry warning', async () => {
+  localStorage.setItem('bingo.language', 'en')
+  history.replaceState(null, '', '/?game=party#space=one&view=upload')
+  let left = false
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path.endsWith('/session')) return left ? signedOut() : Response.json(player)
+    if (path.endsWith('/teams')) return Response.json(lobby)
+    if (path.endsWith('/session/leave-preview')) return Response.json({deleteTeam: false})
+    if (path.endsWith('/session/leave')) {
+      left = true
+      throw new TypeError('Connection lost')
+    }
+    return Response.json({...player, score: emptyScore, phase: 'playing', spaces: [space]})
+  })
+  render(<App />)
+  await screen.findByLabelText('Choose from library')
+  click('Cousins')
+  click('Leave team')
+  fireEvent.click(await screen.findByRole('button', {name: 'Leave on this device'}))
+  await screen.findByText('Choose your team')
+  expect(window.location.hash).toBe('')
+  expect(screen.queryByRole('alert')).toBeNull()
+})

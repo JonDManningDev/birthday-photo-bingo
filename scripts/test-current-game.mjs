@@ -18,7 +18,7 @@ test('party setup creates a single waiting game with bilingual challenges and no
   const {run, env, settings, cleanup} = disposableProject()
   t.after(cleanup)
   await runTogether(env, 'local:setup')
-  const db = connectDatabase(settings('services.env').DATABASE_URL)
+  let db = connectDatabase(settings('services.env').DATABASE_URL)
   t.after(() => db.destroy())
   const games = await db.selectFrom('games').selectAll().execute()
   assert.equal(games.length, 1)
@@ -38,24 +38,38 @@ test('party setup creates a single waiting game with bilingual challenges and no
     .select('c.challenge_id').distinct().execute()
   assert.equal(pool.length, 16)
 
-  await t.test('setup preserves the current membership, pool, board and opening score through End', async () => {
+  await t.test('setup and service restarts preserve the current membership, pool, board and opening score through End', async () => {
     const gameId = games[0].id
     const team = await db.insertInto('teams').values({
       game_id: gameId, display_name: 'Cousins', pin_hash: await hashPin('0425'),
     }).returning('id').executeTakeFirstOrThrow()
     const base = '/api/games/' + gameId
-    const app = createApp(db, undefined, undefined, settings('services.env'))
+    let app = createApp(db, undefined, undefined, settings('services.env'))
     t.after(() => app.close())
     const joined = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin: '0425'}})
     assert.equal(joined.statusCode, 200)
     const headers = {cookie: joined.headers['set-cookie'].split(';')[0]}
     const restore = async (phase, boardId) => {
-      run('local:party', 'pipe')
+      if (phase === 'ended') run('local:party', 'pipe')
+      else {
+        await app.close()
+        await db.destroy()
+        run('local:down', 'pipe')
+        run('local:setup', 'pipe')
+        db = connectDatabase(settings('services.env').DATABASE_URL)
+        app = createApp(db, undefined, undefined, settings('services.env'))
+      }
       assert.deepEqual((await app.inject({url: '/api/games/current'})).json(), {id: gameId})
       const session = await app.inject({url: base + '/session', headers})
       assert.deepEqual(session.json(), {...joined.json(), boardId, game: {id: gameId, phase}})
     }
+    const poolBeforeStart = await db.selectFrom('game_challenges').selectAll().orderBy('id').execute()
     await restore('before_start', null)
+    assert.deepEqual(await db.selectFrom('game_challenges').selectAll().orderBy('id').execute(), poolBeforeStart)
+    const revealed = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/reveal-pin',
+      headers, payload: {sessionId: joined.json().sessionId}})
+    assert.equal(revealed.statusCode, 200)
+    assert.ok(revealed.json().pin === '0425')
     const boardId = await issueBoard(db, team.id, Math.random, 'setup')
     await startGame(db, gameId)
     const snapshot = () => Promise.all(['boards', 'board_spaces', 'scoring_events', 'game_challenges', 'game_categories']

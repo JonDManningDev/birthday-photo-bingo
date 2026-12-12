@@ -65,6 +65,32 @@ async function expire(page, project, host = false) {
   await page.reload()
 }
 
+// Hold the actual request and check the control's layout in its containing panel.
+async function checkPending(page, action, path, message, error) {
+  await page.evaluate(() => globalThis.document.fonts.ready)
+  const bounds = target => target.evaluate(el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+  const before = await bounds(action)
+  const gate = Promise.withResolvers()
+  await page.route(path, async route => {
+    await gate.promise
+    if (error === 'offline') await route.abort()
+    else await route.continue()
+  }, {times: 1})
+  try {
+    await action.click()
+    await page.getByRole('status').filter({hasText: message}).waitFor({timeout: 3000})
+    const pending = button(page, message)
+    assert.ok(await pending.isDisabled())
+    assert.deepEqual(await bounds(pending), before)
+  } finally {
+    gate.resolve()
+  }
+  if (error) {
+    await alert(page, error === 'offline' ? /Check your connection|Revisa tu conexión/ : error)
+    assert.deepEqual(await bounds(action), before)
+  }
+}
+
 async function claim(page, secret, retry = false) {
   await button(page, /Sign in as host|Iniciar sesión como anfitrión/).click()
   await page.getByLabel(/Team name|Nombre del equipo/).fill('Fiesta')
@@ -72,8 +98,7 @@ async function claim(page, secret, retry = false) {
   const submit = button(page, /^(Sign in|Iniciar sesión)$/)
   if (retry) {
     await field.fill(secret === '0000' ? '0001' : '0000')
-    await submit.click()
-    await alert(page, /Incorrect host PIN|PIN de anfitrión incorrecto/)
+    await checkPending(page, submit, '**/host/claim', /Signing in…|Iniciando sesión…/, /Incorrect host PIN|PIN de anfitrión incorrecto/)
   }
   await field.fill(secret)
   await submit.click()
@@ -97,8 +122,7 @@ async function create(page, team, check = false) {
     await alert(page, /do not match|no coinciden/)
     await name.fill('fIESTA')
     await confirm.fill(pin)
-    await submit.click()
-    await alert(page, /already taken|otro equipo/)
+    await checkPending(page, submit, '**/teams', /Creating…|Creando…/, /already taken|otro equipo/)
   } else {
     await button(page, /Create a team|Crear un equipo/).click()
     await field.fill(pin)
@@ -124,8 +148,7 @@ async function join(page, team, code, retry = false) {
   const submit = button(page, /Join team|Unirme al equipo/)
   if (retry) {
     await field.fill(pin)
-    await submit.click()
-    await alert(page, /Incorrect PIN|PIN incorrecto/)
+    await checkPending(page, submit, '**/join', /Joining…|Uniéndote…/, /Incorrect PIN|PIN incorrecto/)
   }
   await field.fill(code)
   await submit.click()
@@ -336,12 +359,14 @@ for (const [locale, competes] of [['en-US', true], ['es-GT', false]]) {
     await leave(host, 'Fiesta')
     await host.getByText(/available again|volverá a estar disponible/).waitFor()
     const remove = page => button(page, /Leave and delete team|Salir y eliminar el equipo/)
-    await remove(host).click()
+    await checkPending(host, remove(host), '**/session/leave', /Leaving…|Saliendo…/)
     await claimButton.waitFor()
     await claim(host, secret)
     await join(other, 'Fiesta', secret)
     await button(other, /Share game|Compartir juego/).waitFor()
-    await button(host, /Sign out of host controls|Cerrar sesión de anfitrión/).click()
+    const signOut = button(host, /Sign out of host controls|Cerrar sesión de anfitrión/)
+    await checkPending(host, signOut, '**/host/session', /Signing out…|Cerrando sesión…/, 'offline')
+    await signOut.click()
     await host.getByText(/Get ready to host!|¡Prepara el juego!/).waitFor()
     const controls = page => link(page, /Host controls|Anfitrión/)
     await controls(host).click()
@@ -362,7 +387,12 @@ for (const [locale, competes] of [['en-US', true], ['es-GT', false]]) {
     assert.equal(await controls(guest).count(), 0)
     await reset(host, guest)
     const mate = await visit()
+    const shared = await mate.context().newPage()
+    await shared.goto(url)
+    await button(shared, 'Primos').click()
     await join(mate, 'Primos', replacement, true)
+    await shared.getByRole('contentinfo').getByRole('button', {name: 'Primos'}).waitFor()
+    await shared.close()
     const tab = await guest.context().newPage()
     await tab.goto(url)
     await button(tab, 'Primos').waitFor()
@@ -380,7 +410,9 @@ for (const [locale, competes] of [['en-US', true], ['es-GT', false]]) {
     await create(guest, 'Temporal')
     await button(mate, 'Temporal').click()
     await button(host, /Remove team · Temporal|Eliminar equipo · Temporal/).click()
-    await button(host.getByRole('dialog'), /Remove team|Eliminar equipo/).click()
+    const confirmRemoval = button(host.getByRole('dialog'), /Remove team|Eliminar equipo/)
+    await checkPending(host, confirmRemoval, '**/host/teams/*', /Removing…|Eliminando…/, 'offline')
+    await confirmRemoval.click()
     await alert(mate, /no longer available|ya no está disponible/)
     await guest.reload()
     await alert(guest, /session has ended|sesión terminó/)
@@ -466,8 +498,51 @@ for (const [locale, competes] of [['en-US', true], ['es-GT', false]]) {
     await filter.selectOption('late')
     await entries.getByRole('button', {name: /Late photo|Foto tardía/}).click()
     await entries.getByRole('img').evaluate(image => image.decode())
+    const sibling = await mate.context().newPage()
+    await sibling.goto(url)
+    await selectPhoto(sibling, 6)
+    await mate.route('**/session/leave', async route => {
+      const response = await route.fetch()
+      assert.ok(response.ok())
+      await route.abort('connectionreset')
+    }, {times: 1})
+    await leave(mate, 'Primos')
+    await depart(mate).click()
+    for (const page of [mate, sibling]) {
+      await button(page.getByRole('main'), 'Primos').waitFor()
+      assert.equal(await page.getByRole('alert').count(), 0)
+      assert.equal(await page.getByText(/bingo.jpg/).count(), 0)
+      assert.equal(new URL(page.url()).hash, '')
+    }
+    await join(mate, 'Primos', pin)
+    await selectPhoto(sibling, 6)
+    const cdp = await sibling.context().newCDPSession(sibling)
+    await cdp.send('Page.setWebLifecycleState', {state: 'frozen'})
+    try {
+      await leave(mate, 'Primos')
+      await depart(mate).click()
+      await join(mate, 'Amigos', pin)
+    } finally {
+      await cdp.send('Page.setWebLifecycleState', {state: 'active'})
+    }
+    await sibling.getByRole('contentinfo').getByRole('button', {name: 'Amigos'}).waitFor()
+    await sibling.getByRole('progressbar', {name: /^0 (of|de) 16/}).waitFor()
+    assert.equal(await sibling.getByText(/bingo.jpg/).count(), 0)
+    assert.equal(new URL(sibling.url()).hash, '')
+    await sibling.close()
+    console.log('Post-End lost leave reply and frozen tab team switch checked')
     await expire(mate, project)
     await alert(mate, /session has ended|sesión terminó/)
+    const hostTab = await host.context().newPage()
+    await hostTab.goto(host.url())
+    const share = page => button(page, /Share game|Compartir juego/)
+    await share(hostTab).waitFor()
+    await button(host, /Sign out of host controls|Cerrar sesión de anfitrión/).click()
+    await share(hostTab).waitFor({state: 'hidden'})
+    await button(hostTab, 'Fiesta').waitFor()
+    assert.equal(await button(hostTab, /Game log|Registro del juego/).count(), 0)
+    await other.reload()
+    await share(other).waitFor()
     assert.equal(await scores.count(), 0)
     console.log('End, late submission, final standings and game log checked')
   })

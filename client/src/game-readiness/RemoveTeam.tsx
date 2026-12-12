@@ -1,3 +1,4 @@
+import {RequestButton, RequestError} from '../RequestControls'
 import {useLayoutEffect, useRef, useState} from 'react'
 import type {HostScope} from '../host-access/api'
 import {TeamAccessError, type Team} from '../team-access/api'
@@ -51,9 +52,9 @@ export function RemoveTeam({team, scope, language, disabled, refresh, handleAcce
       onCancel={event => { if (busy) event.preventDefault() }}>
       <h2>{words.title(team.displayName)}</h2>
       <p>{words.warning}</p>
-      {failed && <p role="alert">{copy[language].unavailable}</p>}
+      <RequestError reserve={copy[language].unavailable} message={failed ? copy[language].unavailable : undefined} />
       <button className="tertiary" disabled={busy} onClick={() => dialog.current?.close()}>{copy[language].cancel}</button>
-      <button disabled={busy} onClick={remove}>{busy ? words.removing : words.remove}</button>
+      <RequestButton busy={busy} onClick={remove} label={words.remove} progress={words.removing} />
     </dialog>
   </>
 }

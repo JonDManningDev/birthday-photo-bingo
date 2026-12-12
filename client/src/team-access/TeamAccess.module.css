@@ -14,4 +14,4 @@
 .pin { font: inherit; max-width: 100%; min-height: 44px; width: 8ch; text-align: center; letter-spacing: 0.15em; }
 .actions { margin-block-start: 1rem; display: flex; flex-wrap: wrap; gap: .6rem; }
 .primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }
-:lang(es) .primary:disabled { font-family: var(--font-body); }
+:lang(es) .primary { font-family: var(--font-body); }

@@ -28,10 +28,10 @@ export async function configureAccess(db: Kysely<DB>, env: NodeJS.ProcessEnv) {
         if (attempts.get(ip) === window) attempts.delete(ip)
       }, 60_000).unref()
     }
-    if (window.count >= 5) return Math.ceil((window.until - now) / 1000)
-    if (timingSafeEqual(Buffer.from(guess), expected)) return true
+    if (window.count >= 5) return {status: 'too_many_guesses', retryAfter: Math.ceil((window.until - now) / 1000)} as const
+    if (timingSafeEqual(Buffer.from(guess), expected)) return {status: 'verified'} as const
     window.count++
-    return false
+    return {status: 'invalid_pin'} as const
   }
   return {guestPinKey: key, host: {verify, tag}}
 }

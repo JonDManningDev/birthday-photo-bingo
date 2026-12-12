@@ -56,7 +56,6 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
     if (typeof result === 'string') {
       return reply.code(result === 'invalid_name' || result === 'pin_mismatch' ? 400 : 409).send({code: result, requestId: request.id})
     }
-    if (!result?.token) throw new Error('Unable to establish team membership.')
     reply.header('Set-Cookie', teamCookie(result.token))
     return result.context
   })
@@ -99,7 +98,7 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
     schema: {params: joinParams, querystring: leaveSchema.querystring, body: removalBody,
       response: {200: removalResult, 403: errorSchema, ...errors}},
   }, async (request, reply) => {
-    const host = await requireHostSession(db, request, reply)
+    const host = await requireHostSession(db, access.host.tag, request, reply)
     if (!host) return reply
     if (host.hostSessionId !== request.body.hostSessionId.toLowerCase()) {
       return reply.code(403).send({code: 'host_access_required', requestId: request.id})
@@ -138,8 +137,8 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
     window.used++
     const result = await joinTeam(db, access, gameId, teamId, request.body.pin, request.ip, teamSessionToken(request.headers.cookie))
     if (result !== 'invalid_pin') window.used--
-    if (typeof result === 'number') {
-      reply.header('Retry-After', result)
+    if (typeof result !== 'string' && 'retryAfter' in result) {
+      reply.header('Retry-After', result.retryAfter)
       return reply.code(429).send({code: 'too_many_guesses', requestId: request.id})
     }
     if (typeof result === 'string') {

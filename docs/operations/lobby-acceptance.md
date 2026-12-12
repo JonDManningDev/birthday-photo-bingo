@@ -13,6 +13,16 @@ On 12 December 2026 an agent ran the combined game from the root of an isolated 
 
 Chrome 158.0.8127.109 ran headless. The lobby used 320 × 480 touch emulation with 125% root font size and a 1024 × 768 desktop context in both languages. The invitation used 1024 × 900 English and 320 × 480 Spanish with touch and 125% text. The role-based reset test first failed in both languages because Chrome gave the Save PIN button an empty accessible name. The button now explicitly uses its translated label, including while saving. The full local suite ran before that client-only fix. The build, unit, phone, lobby and invitation checks ran again with the fix.
 
+## Review follow-up on 12 December 2026
+
+The follow-up ran from an isolated Windows worktree based on `fb0bc30` using the same Node, npm, Chrome and viewport settings. The agent reproduced a second lobby tab that missed a join, an incorrect expiry warning when the leave reply was lost, a host dashboard that stayed open after another tab signed out and a missing pending announcement on the host form.
+
+- `npm.cmd run verify` passed with 94 client tests, two Compose checks, one Fastify check, type checks, lint and both builds.
+- `npm.cmd run verify:local` passed all 96 checks without skips. Before Start and again during play the test closed Fastify and its database pool, ran `local:down` and `local:setup`, then opened a fresh pool and Fastify instance. The original cookie restored the same game and membership. The selected pool and guest PIN survived the first restart. The board, spaces, opening score, challenges and categories survived the second. The End check repeated party setup. The separate processing suite exercised worker recovery.
+- `npm.cmd run test:local:invitation` passed the same 18 QR decodes, clipboard and print checks.
+- `npm.cmd run test:local:lobby` passed both languages. The five-second polls arrived at 4,999 ms and 5,000 ms. Chrome measured the positions and sizes of the host sign-in, sign-out, create, join, removal and departure buttons during delayed requests and checked the translated pending status. Invalid inputs and interrupted requests exercised error and retry paths.
+- A tab already in a join confirmation restored the membership created in its sibling. After End, Playwright forwarded a leave request, confirmed a successful response and dropped it before delivery to the page. Both tabs cleared their private views and returned to the roster without an expiry warning. Chrome froze a tab with a selected JPEG through a leave and different-team join. On resuming, that tab opened the new board without the prior draft or upload URL. Signing out of host controls cleared another tab’s dashboard, preserved the team and left the independent host signed in.
+
 ## Story review
 
 | Stories | Evidence and observed result |
