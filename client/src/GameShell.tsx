@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import { ChallengeArt } from './board/ChallengeArt'
 import type { Language } from './team-access/language'
+import { boardCopy } from './board/language'
+import { BoardRouteLink, type useBoardNavigation } from './board/navigation'
+import { leaderboardCopy } from './leaderboard/language'
 import styles from './App.module.css'
 
 export interface LanguageControls { language: Language, changeLanguage: () => void }
@@ -20,4 +23,18 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
     <main className={styles.main}>{children}</main>
     {footer && <footer className={styles.footer}>{footer}</footer>}
   </div>
+}
+
+export function GameFooter({language, teamName, navigation}: {
+  language: Language, teamName: string, navigation: ReturnType<typeof useBoardNavigation>,
+}) {
+  const {route, boardHref, returnToBoard, open} = navigation
+  return <>
+    <BoardRouteLink href={boardHref} navigate={returnToBoard} aria-current={route.leaderboard ? undefined : 'page'}>
+      {boardCopy[language].boardLink}
+    </BoardRouteLink>
+    <BoardRouteLink href="#view=leaderboard" navigate={href => { if (!route.leaderboard) open(href) }}
+      aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</BoardRouteLink>
+    <span title={teamName}>{teamName}</span>
+  </>
 }

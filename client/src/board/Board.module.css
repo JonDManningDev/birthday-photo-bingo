@@ -39,4 +39,3 @@
 .detail h2 { margin: .3rem 0; font-size: 1.4rem; }
 .detail p { line-height: 1.55; }
 .detailTop button { min-width: 44px; font-size: 1.25rem; }
-.boardLink { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); opacity: 1; }

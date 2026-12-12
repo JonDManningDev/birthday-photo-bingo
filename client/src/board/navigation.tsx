@@ -6,7 +6,8 @@ export function detailHref(id: string) {
 
 function currentRoute() {
   const hash = new URLSearchParams(window.location.hash.slice(1))
-  return {spaceId: hash.get('space'), picker: hash.get('view') === 'upload'}
+  const view = hash.get('view')
+  return {leaderboard: view === 'leaderboard', spaceId: view === 'leaderboard' ? null : hash.get('space'), picker: view === 'upload'}
 }
 
 export function useBoardNavigation() {
@@ -40,7 +41,8 @@ export function useBoardNavigation() {
   }
 
   function returnToBoard() {
-    if (route.spaceId) history.go(route.picker ? -2 : -1)
+    if (route.leaderboard) open(boardHref)
+    else if (route.spaceId) history.go(route.picker ? -2 : -1)
   }
 
   return {route, boardHref, open, returnToBoard, returnToDetail: () => history.back()}

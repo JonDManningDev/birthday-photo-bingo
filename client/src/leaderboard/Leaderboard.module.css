@@ -1,0 +1,25 @@
+.standings {
+  width: 100%; border-collapse: collapse; text-align: center;
+  background: var(--surface); font-size: .94rem; line-height: 1.3;
+}
+.standings th, .standings td { padding: .65rem .25rem; font-weight: normal; border-bottom: 2px solid var(--border); }
+.standings thead th {
+  position: sticky; top: -12px; background: var(--header); color: var(--light-ink);
+  font-family: var(--font-heading); font-size: .85rem;
+}
+.standings th:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.standings small { display: block; font-size: .8em; white-space: nowrap; }
+.standings td:last-child { font-family: var(--font-heading); font-size: 1.18em; }
+.standings tr[data-ours=true] { background: var(--bingo-surface); box-shadow: inset 4px 0 var(--bingo-mark); }
+.standings th small { color: var(--bingo-mark); white-space: normal; }
+
+/* At larger text sizes give team names a full line above their four score columns. */
+@container (max-width: 19.5rem) {
+  .standings, .standings thead, .standings tbody { display: block; }
+  .standings thead { position: sticky; top: -12px; }
+  .standings thead th { position: static; font-size: .72rem; }
+  .standings tr { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; border-bottom: 2px solid var(--border); }
+  .standings th, .standings td { padding: .2rem 0; border: 0; }
+  .standings th:nth-child(2) { grid-column: 1 / -1; grid-row: 1; text-align: center; padding-inline: .3rem; }
+  .standings small { white-space: normal; font-size: .7em; }
+}

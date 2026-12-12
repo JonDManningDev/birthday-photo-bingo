@@ -1,14 +1,14 @@
 import {BoardRouteLink} from '../board/navigation'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { Language } from '../team-access/language'
 import { uploadCopy } from './language'
 import styles from './PhotoPicker.module.css'
 
-export function PhotoPicker({language, title, detailHref, back, submit}: {
+export function PhotoPicker({language, title, detailHref, back, file, setFile, submit}: {
+  file: File | undefined, setFile: (file: File) => void,
   language: Language, title: string, detailHref: string, back: () => void, submit: (file: File) => void,
 }) {
   const words = uploadCopy[language]
-  const [file, setFile] = useState<File>()
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => { heading.current?.focus() }, [])
   return <section className={styles.panel}>

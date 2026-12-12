@@ -318,6 +318,12 @@ Open **Balloon pals** on Party Guests' board, switch to Español, and read **Con
 
 Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify checks covering both teams, access denial, conditional reads, game phase and edited wording. The Windows Chrome walkthrough verified a centered four-row board with both fonts loaded at 390 × 740, unchanged challenge detail after revalidation, browser Back and Forward, and the last row at 320 × 430 with text enlarged to 150%.
 
+### Compare team scores
+
+Open **Leaderboard** or **Posiciones** in the footer. Find the highlighted **Your team** or **Tu equipo** row. Each bingo and each bonus adds one point. Teams with equal totals share a rank, with their names in alphabetical order. Use **Board** or **Tablero** to return to the grid, or browser Back to resume the previous challenge or picker. A selected file stays in memory for its space during navigation within the session.
+
+The `test:local:board` suite also checks leaderboard totals, ties, zero scores, session expiry and game isolation. In an isolated desktop Chrome 158.0.8127.109 session, a disposable game showed totals of 7, 6, 6 and 5 at ranks 1, 2, 2 and 3. Both languages fit at 320 × 430 with normal and 150% text. The walkthrough covered direct entry, Back and Forward, an interrupted read and retry, and session expiry. Returning to the picker restored the selected HEIC file. A delayed PNG transfer completed once while standings were open. The browser harness forwarded the signed PUT to disposable Garage with a test CORS response header. The two-phone Safari run remains pending.
+
 ## Planned device and hosted testing
 
 The guest submission path and media processing use the phone gateway above. The development PC has BlueStacks available for Android browser checks.
