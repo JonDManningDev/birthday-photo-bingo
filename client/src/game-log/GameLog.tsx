@@ -124,10 +124,10 @@ function LogEntries({session, language, host, expiresAt, restoreSession}: Props 
                 <span>{words.lines} · {score.lineKeys.map(key => describeLine(key)[language]).join(', ') || words.none}</span>
                 <span>{words.bonuses} · {score.milestones.join(', ') || words.none}</span>
               </>}
-              {photoVersionId && (entry.processingStatus === 'ready'
-                ? <PhotoImage path={logPhotoPath(gameId, photoVersionId)} language={language}
-                    alt={challenge?.[language] ?? words.events[entry.type]} restoreSession={restoreSession} denied={closeHost} />
-                : <span>{entry.processingStatus === 'failed' ? words.failed : words.pending}</span>)}
+              {entry.processingStatus && <span>{words.current} · {words.status[entry.processingStatus]}</span>}
+              {photoVersionId && entry.processingStatus === 'ready' &&
+                <PhotoImage path={logPhotoPath(gameId, photoVersionId)} language={language}
+                  alt={challenge?.[language] ?? words.events[entry.type]} restoreSession={restoreSession} denied={closeHost} />}
             </div>}
           </li>
         })}

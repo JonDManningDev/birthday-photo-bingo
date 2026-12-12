@@ -4,12 +4,13 @@ import type { LineKey } from '../score'
 export interface LogEntry {
   id: string
   type: 'start' | 'end' | 'opening' | 'walk_in' | 'upload' | 'submission' | 'late'
+    | 'processing_failed' | 'processing_retried' | 'processing_completed'
   occurredAt: string
   hostSessionId?: string | null
   team?: string
   challenge?: {en: string, es: string}
   photoVersionId?: string
-  processingStatus?: string
+  processingStatus?: 'pending' | 'failed' | 'ready'
   score?: {lineKeys: LineKey[], milestones: number[], pointsEarned: number}
 }
 

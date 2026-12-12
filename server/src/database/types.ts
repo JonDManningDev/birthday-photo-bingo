@@ -126,6 +126,13 @@ export interface MilestoneBonuses {
   scoring_event_id: string;
 }
 
+export interface PhotoProcessingEvents {
+  event_type: string;
+  id: Generated<string>;
+  occurred_at: Generated<Timestamp>;
+  photo_version_id: string;
+}
+
 export interface PhotoUploadAttempts {
   board_space_id: string;
   created_at: Generated<Timestamp>;
@@ -192,6 +199,7 @@ export interface DB {
   host_credentials: HostCredentials;
   host_sessions: HostSessions;
   milestone_bonuses: MilestoneBonuses;
+  photo_processing_events: PhotoProcessingEvents;
   photo_upload_attempts: PhotoUploadAttempts;
   photo_versions: PhotoVersions;
   scoring_events: ScoringEvents;
