@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {setTimeout as delay} from 'node:timers/promises'
+import {waitForBlockedRequest} from './wait-for-blocked-request.mjs'
 import {sql} from 'kysely'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
@@ -130,17 +130,6 @@ test('host access belongs to one phone in one game', async t => {
     assert.deepEqual(await restore(phone.cookie), phone.session)
   })
 })
-
-async function waitForBlockedRequest(trx) {
-  let waiting = false
-  for (let i = 0; i < 250 && !waiting; i++) {
-    await sql`select pg_stat_clear_snapshot()`.execute(trx)
-    const blocked = await sql`select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting`.execute(trx)
-    waiting = blocked.rows[0].waiting
-    if (!waiting) await delay(20)
-  }
-  assert.ok(waiting)
-}
 
 const secret = () => randomBytes(24).toString('base64url')
 

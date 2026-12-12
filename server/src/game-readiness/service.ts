@@ -1,4 +1,5 @@
-import type {Kysely} from 'kysely'
+import {sql, type Kysely} from 'kysely'
+import {drawBoard, evaluateOpenings} from '../boards/service.js'
 import {jsonArrayFrom, jsonObjectFrom} from 'kysely/helpers/postgres'
 import {lockHostSession, type HostSession} from '../host-access/service.js'
 import {boardPositions} from '../boards/geometry.js'
@@ -39,6 +40,27 @@ export async function readReadiness(db: Kysely<DB>, gameId: string) {
     phase, hostTeamCompetes: game.hostTeamCompetes, teams, competitorCount,
     challengeCount, requiredCount, targetSize: game.targetSize, blockers,
   }
+}
+
+export async function confirmStart(db: Kysely<DB>, host: HostSession, hostTeamCompetes: boolean) {
+  return db.transaction().execute(async tx => {
+    const game = await tx.selectFrom('games').where('id', '=', host.gameId)
+      .select('started_at').forUpdate().executeTakeFirstOrThrow()
+    if (!await lockHostSession(tx, host)) return 'host_access_required' as const
+    if (game.started_at) return {startedAt: game.started_at.toISOString()}
+    const review = await readReadiness(tx, host.gameId)
+    if (review.hostTeamCompetes !== hostTeamCompetes) return 'participation_changed' as const
+    if (review.blockers.length) return 'not_ready' as const
+
+    const start = await tx.updateTable('games').where('id', '=', host.gameId)
+      .set({started_at: sql<Date>`clock_timestamp()`, started_by_host_session_id: host.hostSessionId})
+      .returning('started_at').executeTakeFirstOrThrow()
+    for (const team of review.teams) {
+      if (team.competes) await drawBoard(tx, host.gameId, team.id)
+    }
+    await evaluateOpenings(tx, host.gameId)
+    return {startedAt: start.started_at!.toISOString()}
+  })
 }
 
 export async function saveParticipation(db: Kysely<DB>, host: HostSession, hostTeamCompetes: boolean) {

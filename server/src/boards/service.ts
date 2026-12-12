@@ -1,5 +1,5 @@
 import { jsonArrayFrom, jsonBuildObject, jsonObjectFrom } from 'kysely/helpers/postgres'
-import { sql, type Kysely } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import { claimedMilestones, insertAwards, nextSequenceNumber, scorePlay } from '../scoring/service.js'
 import type { DB } from '../database/types.js'
 import { boardLines, boardPositions } from './geometry.js'
@@ -47,25 +47,29 @@ export async function startGame(db: Kysely<DB>, gameId: string) {
       .where('id', '=', gameId).where('started_at', 'is', null).returning('id').executeTakeFirst()
     if (!started) return
 
-    const openings = await tx.insertInto('scoring_events')
-      .columns(['game_id', 'team_id', 'event_type', 'sequence_number', 'occurred_at'])
-      .expression(tx.selectFrom('teams as t').innerJoin('games as g', 'g.id', 't.game_id')
-        .innerJoin('boards as b', 'b.team_id', 't.id')
-        .where('g.id', '=', gameId)
-        .where(eb => eb.or([eb('t.is_host_team', '=', false), eb('g.host_team_competes', '=', true)]))
-        .select(eb => ['t.game_id', 't.id as team_id', eb.val('game_start').as('event_type'),
-          sql<number>`row_number() over (order by t.id)`.as('sequence_number'),
-          eb.ref('g.started_at').$notNull().as('occurred_at')]))
-      .returning(['id', 'team_id']).execute()
-    const free = await tx.selectFrom('board_spaces as s').innerJoin('boards as b', 'b.id', 's.board_id')
-      .innerJoin('teams as t', 't.id', 'b.team_id').where('t.game_id', '=', gameId)
-      .where('s.game_challenge_id', 'is', null).select(['b.team_id', 's.position']).execute()
-    // Every team competes at the same instant, before any milestone has been claimed.
-    for (const event of openings) {
-      const positions = free.filter(s => s.team_id === event.team_id).map(s => s.position)
-      await insertAwards(tx, event.id, scorePlay(new Set(positions), new Set(), new Set()))
-    }
+    await evaluateOpenings(tx, gameId)
   })
+}
+
+export async function evaluateOpenings(tx: Transaction<DB>, gameId: string) {
+  const openings = await tx.insertInto('scoring_events')
+    .columns(['game_id', 'team_id', 'event_type', 'sequence_number', 'occurred_at'])
+    .expression(tx.selectFrom('teams as t').innerJoin('games as g', 'g.id', 't.game_id')
+      .innerJoin('boards as b', 'b.team_id', 't.id')
+      .where('g.id', '=', gameId)
+      .where(eb => eb.or([eb('t.is_host_team', '=', false), eb('g.host_team_competes', '=', true)]))
+      .select(eb => ['t.game_id', 't.id as team_id', eb.val('game_start').as('event_type'),
+        sql<number>`row_number() over (order by t.id)`.as('sequence_number'),
+        eb.ref('g.started_at').$notNull().as('occurred_at')]))
+    .returning(['id', 'team_id']).execute()
+  const free = await tx.selectFrom('board_spaces as s').innerJoin('boards as b', 'b.id', 's.board_id')
+    .innerJoin('teams as t', 't.id', 'b.team_id').where('t.game_id', '=', gameId)
+    .where('s.game_challenge_id', 'is', null).select(['b.team_id', 's.position']).execute()
+  // Every team competes at the same instant, before any milestone has been claimed.
+  for (const event of openings) {
+    const positions = free.filter(s => s.team_id === event.team_id).map(s => s.position)
+    await insertAwards(tx, event.id, scorePlay(new Set(positions), new Set(), new Set()))
+  }
 }
 
 export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.random, mode: 'setup' | 'walk_in' = 'walk_in') {
@@ -80,10 +84,7 @@ export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.r
       .select('id').executeTakeFirst()
     if (existing) return existing.id
 
-    const spaces = await drawBoardSpaces(tx, team.game_id, random)
-    const board = await tx.insertInto('boards').values({ team_id: teamId, generated_at: sql<Date>`clock_timestamp()` })
-      .returning('id').executeTakeFirstOrThrow()
-    await tx.insertInto('board_spaces').values(spaces.map(space => ({ board_id: board.id, ...space }))).execute()
+    const {board, spaces} = await drawBoard(tx, team.game_id, teamId, random)
     if (team.started_at && !team.ended_at) {
       const free = new Set(spaces.filter(s => s.game_challenge_id === null).map(s => s.position))
       const awards = scorePlay(free, new Set(), await claimedMilestones(tx, team.game_id))
@@ -96,6 +97,14 @@ export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.r
     }
     return board.id
   })
+}
+
+export async function drawBoard(tx: Transaction<DB>, gameId: string, teamId: string, random = Math.random) {
+  const spaces = await drawBoardSpaces(tx, gameId, random)
+  const board = await tx.insertInto('boards').values({ team_id: teamId, generated_at: sql<Date>`clock_timestamp()` })
+    .returning('id').executeTakeFirstOrThrow()
+  await tx.insertInto('board_spaces').values(spaces.map(space => ({ board_id: board.id, ...space }))).execute()
+  return {board, spaces}
 }
 
 export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: () => number) {

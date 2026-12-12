@@ -343,7 +343,9 @@ Before Start, sign in to **Host controls** on a prepared game. **Host and play**
 
 Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:setup` for the automatic fixture or prepare a fresh game for live play.
 
-Run `npm.cmd run test:local:readiness` for a disposable check of both host phones, participation changes, incomplete preparation, board issuance, upload denial and standings. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
+Choose **Start game** or **Iniciar juego** on the final review. If another phone changes the participation choice, return to setup and review the saved choice again. Start issues all competing boards and opening scores together. If the reply is lost, retry safely. The original Start time, boards and awards stay in place. The host log shows one Start with the initiating host session and a separate opening evaluation for each competing team. Automatically started games keep their original time and unknown host.
+
+Run `npm.cmd run test:local:readiness` to check both modes, conflicting edits, revocation, incomplete preparation, upload denial and standings. It also interrupts the second board in a disposable game and retries with two signed-in hosts, checking their shared Start time, boards and tied bonuses. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
 
 ### Join a team from a local browser
 

@@ -127,10 +127,16 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   assert.equal(authenticated.statusCode, 200)
   assert.ok(authenticated.json().hostAccess.expiresAt)
   const cookie = [host, authenticated].map(r => r.headers['set-cookie'].split(';')[0]).join('; ')
+  const original = await app.inject({method: 'POST', url: base + '/host/start', headers: {cookie}, payload: {hostTeamCompetes: true}})
+  assert.equal(original.statusCode, 200)
+  assert.equal(original.json().startedAt, '2026-12-01T18:00:00.123Z')
   const log = await app.inject({url: base + '/host/log', headers: {cookie}})
   assert.equal(log.statusCode, 200)
   const oldPhoto = log.json().entries.filter(e => e.photoVersionId === fixtureId(901))
   assert.deepEqual(oldPhoto.map(e => [e.type, e.processingStatus]), [['submission', 'failed']])
+  assert.deepEqual(log.json().entries.filter(entry => entry.type === 'start'), [
+    {id: 'start', type: 'start', occurredAt: '2026-12-01T18:00:00.123Z', hostSessionId: null},
+  ])
   const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
   assert.deepEqual(leaderboard.json().standings.map(team => [team.id, team.totalPoints]), [[guests, 2], [crew, 0]])
   for (const team of [fixtureId(5), fixtureId(6)]) {

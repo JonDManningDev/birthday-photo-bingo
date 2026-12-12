@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {randomBytes, randomUUID} from 'node:crypto'
 import {test} from 'node:test'
-import {issueBoard, startGame} from '../server/src/boards/service.ts'
+import {sql} from 'kysely'
+import {waitForBlockedRequest} from './wait-for-blocked-request.mjs'
+import {issueBoard} from '../server/src/boards/service.ts'
 import {createObjectStorage} from '../server/src/storage/object-storage.ts'
 import {createApp} from '../server/src/app.ts'
 import {connectDatabase} from '../server/src/database/connect.ts'
@@ -14,32 +16,12 @@ test('host review and participation in a prepared game', async t => {
   run('local:services')
   run('local:migrate')
   run('local:storage')
-  const gameId = randomUUID()
-  run('local:prepare', 'pipe', gameId)
   const db = connectDatabase(settings('services.env').DATABASE_URL)
   const storage = createObjectStorage({...settings('services.env'), ...settings('storage.env')})
   const app = createApp(db, storage)
   t.after(async () => { await app.close(); storage.close(); await db.destroy() })
-  const base = '/api/games/' + gameId
-  const password = randomBytes(24).toString('base64url')
-  await setupHostCredentials(db, gameId, password)
-  const pins = settings('team-pins-' + gameId + '.env')
-  const {teams} = (await app.inject({url: base + '/teams'})).json()
-  const [crew, guests] = teams
-  async function join(team = crew, pin = pins.BIRTHDAY_CREW_PIN) {
-    const result = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin}})
-    assert.equal(result.statusCode, 200)
-    return {cookie: result.headers['set-cookie'].split(';')[0], session: result.json()}
-  }
-  async function signIn({cookie}) {
-    const result = await app.inject({method: 'POST', url: base + '/host/session', headers: {cookie}, payload: {password}})
-    assert.equal(result.statusCode, 200)
-    return cookie + '; ' + result.headers['set-cookie'].split(';')[0]
-  }
-  const review = (cookie, etag) => app.inject({url: base + '/host/readiness',
-    headers: {cookie, ...(etag && {'if-none-match': etag})}})
-  const first = await join()
-  const host = await signIn(first)
+  const prepare = () => prepareGame(run, settings, db, app)
+  const {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save} = await prepare()
   const ready = await review(host)
   assert.equal(ready.statusCode, 200)
   assert.deepEqual(ready.json(), {
@@ -53,10 +35,6 @@ test('host review and participation in a prepared game', async t => {
   assert.equal((await review(host, ready.headers.etag)).statusCode, 304)
   assert.equal((await review(first.cookie, ready.headers.etag)).statusCode, 403)
 
-  const save = (cookie, hostTeamCompetes, extra = {}) => app.inject({method: 'PUT', url: base + '/host/participation',
-    headers: {cookie}, payload: {hostTeamCompetes, ...extra}})
-  const second = await signIn(await join())
-  const guest = await join(guests, pins.PARTY_GUESTS_PIN)
   await t.test('only signed-in hosts can save and see the shared participation choice', async () => {
     assert.equal((await review(guest.cookie, '*')).statusCode, 403)
     for (const denied of [guest.cookie, first.cookie]) assert.equal((await save(denied, false)).statusCode, 403)
@@ -84,17 +62,56 @@ test('host review and participation in a prepared game', async t => {
     await db.deleteFrom('game_challenge_categories').where('game_challenge_id', 'in', copy.map(c => c.id)).execute()
     await db.deleteFrom('game_challenges').where('game_id', '=', gameId).execute()
     assert.deepEqual((await review(host)).json().blockers, ['empty_pool'])
+    assert.equal((await start(host, true)).json().code, 'not_ready')
     await db.insertInto('game_challenges').values(copy.slice(0, 3)).execute()
     assert.deepEqual((await review(host)).json().blockers, [])
     await db.insertInto('game_challenges').values(copy.slice(3)).execute()
   })
 
+  await t.test('a host revoked while Start waits for the game lock cannot issue boards', async () => {
+    const revoked = await signIn(await join())
+    let pending
+    await db.transaction().execute(async tx => {
+      await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+      pending = start(revoked, true).then(reply => reply)
+      await waitForBlockedRequest(tx)
+      const signedOut = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: revoked}})
+      assert.equal(signedOut.statusCode, 200)
+    })
+    assert.equal((await pending).statusCode, 403)
+    assert.deepEqual((await review(host)).json(), ready.json())
+  })
+
+  await t.test('an interrupted seed blocks a live Start', async () => {
+    const partial = await prepare()
+    await issueBoard(db, partial.guests.id, Math.random, 'setup')
+    assert.deepEqual((await partial.review(partial.host)).json().blockers, ['existing_boards'])
+    assert.equal((await partial.start(partial.host, true)).json().code, 'not_ready')
+  })
+
   await t.test('Host only keeps team access without boards, uploads or a rank, even after host sign-out', async () => {
-    assert.equal((await save(host, false)).statusCode, 200)
+    // Hold the game lock until the participation edit from the other phone is queued ahead of Start.
+    let editing, launching
+    await db.transaction().execute(async tx => {
+      await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+      editing = save(host, false).then(reply => reply)
+      await waitForBlockedRequest(tx)
+      launching = start(second, true).then(reply => reply)
+    })
+    assert.equal((await editing).statusCode, 200)
     await assert.rejects(issueBoard(db, crew.id, Math.random, 'setup'), {message: 'no result'})
-    const boardId = await issueBoard(db, guests.id, Math.random, 'setup')
-    assert.deepEqual((await review(host)).json().blockers, ['existing_boards'])
-    await startGame(db, gameId)
+    for (const cookie of [first.cookie, guest.cookie]) assert.equal((await start(cookie, false)).statusCode, 403)
+    assert.equal((await start(host, false, {hostSessionId: randomUUID()})).statusCode, 400)
+    const staleReview = await launching
+    assert.equal(staleReview.statusCode, 409)
+    assert.equal(staleReview.json().code, 'participation_changed')
+    const launched = await start(host, false)
+    assert.equal(launched.statusCode, 200)
+    const {startedAt, sessionId} = launched.json()
+    assert.equal(sessionId, first.session.sessionId)
+    const restored = (await app.inject({url: base + '/session', headers: {cookie: guest.cookie}})).json()
+    assert.equal(restored.sessionId, guest.session.sessionId)
+    const boardId = restored.boardId
     await assert.rejects(issueBoard(db, crew.id), {message: 'no result'})
     const stale = await save(second, true)
     assert.equal(stale.statusCode, 409)
@@ -104,12 +121,21 @@ test('host review and participation in a prepared game', async t => {
     assert.equal(status.hostTeamCompetes, false)
     const board = await app.inject({url: base + '/boards/' + boardId, headers: {cookie: guest.cookie}})
     assert.equal(board.statusCode, 200)
-    assert.equal(board.json().spaces.length, 16)
+    const titles = board.json().spaces.map(space => space.challenge.title.en)
+    assert.equal(new Set(titles).size, 16)
+    assert.ok(titles.includes('Camera crew'))
     const signedOut = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: host}})
     assert.equal(signedOut.statusCode, 200)
     assert.equal(signedOut.json().boardId, null)
     assert.equal(signedOut.json().team.isHostTeam, true)
     assert.equal((await review(host, '*')).statusCode, 403)
+    const {entries} = (await app.inject({url: base + '/host/log', headers: {cookie: second}})).json()
+    assert.deepEqual(entries.map(e => [e.type, e.team, e.occurredAt, e.score?.pointsEarned]), [
+      ['opening', 'Party Guests', startedAt, 0], ['start', undefined, startedAt, undefined],
+    ])
+    assert.ok(entries[1].hostSessionId)
+    assert.equal((await start(second, false)).json().startedAt, startedAt)
+    assert.deepEqual((await app.inject({url: base + '/host/log', headers: {cookie: second}})).json().entries, entries)
     const upload = await app.inject({method: 'PUT', url: base + '/photo-upload-attempts/' + randomUUID(),
       headers: {cookie: host}, payload: {boardSpaceId: board.json().spaces[0].id}})
     assert.equal(upload.statusCode, 403)
@@ -118,4 +144,96 @@ test('host review and participation in a prepared game', async t => {
     await signIn(first)
     assert.equal((await join(guests, pins.PARTY_GUESTS_PIN)).session.boardId, boardId)
   })
+
+  await t.test('a failed second board rolls back Start, then both hosts confirm one set of tied openings', async () => {
+    const game = await prepare()
+    const read = async (cookie, path) => {
+      const result = await app.inject({url: game.base + path, headers: {cookie}})
+      assert.equal(result.statusCode, 200)
+      return result.json()
+    }
+    const log = async () => (await read(game.host, '/host/log')).entries
+    const board = async cookie => read(cookie, '/boards/' + (await read(cookie, '/session')).boardId)
+    // Leave one required challenge. Every layout has at least seven bingos.
+    const removed = db.selectFrom('game_challenges').where('game_id', '=', game.gameId).where('is_required', '=', false).select('id')
+    await db.deleteFrom('game_challenge_categories').where('game_challenge_id', 'in', removed).execute()
+    await db.deleteFrom('game_challenges').where('id', 'in', removed).execute()
+    const owner = connectDatabase(settings('services.env').MIGRATION_DATABASE_URL)
+    try {
+      await owner.schema.alterTable('boards').addCheckConstraint('fail_guest_draw',
+        sql`team_id <> ${sql.lit(game.guests.id)}`).execute()
+      const failed = await game.start(game.host, true)
+      assert.equal(failed.statusCode, 503)
+      assert.deepEqual(await log(), [])
+      for (const cookie of [game.host, game.guest.cookie]) {
+        const waiting = await read(cookie, '/session')
+        assert.equal(waiting.game.phase, 'before_start')
+        assert.equal(waiting.boardId, null)
+      }
+      assert.deepEqual((await game.review(game.host)).json().blockers, [])
+      await owner.schema.alterTable('boards').dropConstraint('fail_guest_draw').execute()
+    } finally {
+      await owner.destroy()
+    }
+
+    const replies = await Promise.all([game.start(game.host, true), game.start(game.second, true)])
+    const startedAt = replies[0].json().startedAt
+    for (const reply of replies) {
+      assert.equal(reply.statusCode, 200)
+      assert.equal(reply.json().startedAt, startedAt)
+    }
+    const entries = await log()
+    assert.deepEqual(entries.map(entry => entry.type), ['opening', 'opening', 'start'])
+    assert.ok(entries[2].hostSessionId)
+    assert.ok(entries.every(entry => entry.occurredAt === startedAt))
+    const phones = [game.host, game.guest.cookie]
+    const boards = await Promise.all(phones.map(board))
+    const teammate = await board(game.second)
+    assert.notEqual(teammate.sessionId, boards[0].sessionId)
+    assert.deepEqual(teammate, {...boards[0], sessionId: teammate.sessionId})
+    for (const [index, team] of [game.crew, game.guests].entries()) {
+      const {spaces, score} = boards[index]
+      assert.equal(spaces.length, 16)
+      assert.deepEqual(spaces.filter(s => s.challenge).map(s => s.challenge.title.en), ['Camera crew'])
+      assert.ok([7, 8].includes(score.bingoCount))
+      assert.equal(score.bonusPoints, score.bingoCount)
+      assert.deepEqual(entries.find(entry => entry.team === team.displayName).score.milestones,
+        score.bingoCount === 7 ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6, 7, 8])
+    }
+    assert.equal((await game.start(game.second, true)).json().startedAt, startedAt)
+    assert.deepEqual(await log(), entries)
+    assert.deepEqual(await Promise.all(phones.map(board)), boards)
+  })
 })
+
+async function prepareGame(run, settings, db, app) {
+  const gameId = randomUUID()
+  run('local:prepare', 'pipe', gameId)
+  const base = '/api/games/' + gameId
+  const password = randomBytes(24).toString('base64url')
+  await setupHostCredentials(db, gameId, password)
+  const pins = settings('team-pins-' + gameId + '.env')
+  const {teams} = (await app.inject({url: base + '/teams'})).json()
+  const [crew, guests] = teams
+  async function join(team = crew, pin = pins.BIRTHDAY_CREW_PIN) {
+    const result = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin}})
+    assert.equal(result.statusCode, 200)
+    return {cookie: result.headers['set-cookie'].split(';')[0], session: result.json()}
+  }
+  async function signIn({cookie}) {
+    const result = await app.inject({method: 'POST', url: base + '/host/session', headers: {cookie}, payload: {password}})
+    assert.equal(result.statusCode, 200)
+    return cookie + '; ' + result.headers['set-cookie'].split(';')[0]
+  }
+  const review = (cookie, etag) => app.inject({url: base + '/host/readiness',
+    headers: {cookie, ...(etag && {'if-none-match': etag})}})
+  const first = await join()
+  const host = await signIn(first)
+  const save = (cookie, hostTeamCompetes, extra = {}) => app.inject({method: 'PUT', url: base + '/host/participation',
+    headers: {cookie}, payload: {hostTeamCompetes, ...extra}})
+  const start = (cookie, hostTeamCompetes, extra = {}) => app.inject({method: 'POST', url: base + '/host/start',
+    headers: {cookie}, payload: {hostTeamCompetes, ...extra}})
+  const second = await signIn(await join())
+  const guest = await join(guests, pins.PARTY_GUESTS_PIN)
+  return {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save}
+}

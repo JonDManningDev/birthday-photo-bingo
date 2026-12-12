@@ -101,6 +101,7 @@ export interface Games {
   id: Generated<string>;
   name: string;
   started_at: Timestamp | null;
+  started_by_host_session_id: string | null;
 }
 
 export interface HostCredentials {
