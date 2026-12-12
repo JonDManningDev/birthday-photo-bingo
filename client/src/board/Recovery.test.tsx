@@ -117,7 +117,8 @@ test.each([
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/session')) return Response.json(session)
     if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
-    if (url.endsWith('/leaderboard')) return Response.json({sessionId: session.sessionId, phase: 'playing', standings: []})
+    if (url.endsWith('/leaderboard')) return Response.json({sessionId: session.sessionId, phase: 'playing',
+      standings: [{...session.team, bingoCount: 0, bonusPoints: 0, totalPoints: 0, rank: 1}]})
     if (!url.endsWith('/accept')) return Response.json({state: 'staged', attemptId: url.split('/').at(-1)})
     await new Promise<void>(resolve => { accept = resolve })
     return Response.json({...receipt, attemptId: url.split('/').at(-2), score})
