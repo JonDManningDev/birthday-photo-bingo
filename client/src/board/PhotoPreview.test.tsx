@@ -22,7 +22,7 @@ test('opens the accepted thumbnail in both languages and renews a failed large-i
     if (url.endsWith('/photos/version/large')) return Response.json({url: '/image/large-' + ++grants})
     return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{id: 'one', bingoLineKeys: [], position: 1,
       challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose!', es: '¡Posa!'}, artworkKey: 'balloon'},
-      currentPhotoVersionId: 'version', processingStatus: 'ready', isScoringEligible: true}]})
+      currentPhotoVersionId: 'version', galleryAvailable: true, processingStatus: 'ready', isScoringEligible: true}]})
   })
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }

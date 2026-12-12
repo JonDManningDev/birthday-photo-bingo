@@ -12,6 +12,7 @@ export interface LogEntry {
   challenge?: {en: string, es: string}
   photoVersionId?: string
   processingStatus?: 'pending' | 'failed' | 'ready'
+  thumbnailOnly?: boolean
   score?: {lineKeys: LineKey[], milestones: number[], pointsEarned: number}
 }
 

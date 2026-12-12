@@ -153,6 +153,15 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     compose(['stop', 'worker'])
     const jpeg = await portrait(1024, 2048)
     const {photoVersionId: id} = await accepted(1, jpeg)
+    const pending = (await board()).spaces[1]
+    assert.equal(pending.galleryAvailable, true)
+    assert.equal(pending.processingStatus, 'pending')
+    assert.deepEqual(await checkJpeg(id, 'large', 1024, 2048, true), jpeg)
+    assert.equal((await rendition(id, 'thumbnail')).status, 404)
+    assert.equal((await rendition(id, 'large', guest, crew.controls)).status, 403)
+    assert.equal((await rendition(id, 'large', crew, crew.controls)).status, 404)
+    assert.equal((await rendition(id, 'large', guest, '')).status, 401)
+    assert.equal((await request('/host/log/photos/' + id, 'GET', host)).status, 404)
 
     // Hold the thumbnail PUT response after Garage persists it, before the worker records completion.
     const proxy = `const http = require('node:http')
@@ -241,11 +250,15 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
         ['process_photo:' + id])).rowCount, 'first automatic retry')
       assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]), [['submission', 'pending']])
       await waitForStatus(2, 'failed')
+      assert.equal((await board()).spaces[2].galleryAvailable, true)
+      assert.deepEqual(await checkJpeg(id, 'large', 700, 350), jpeg)
+      assert.equal((await request('/host/log/photos/' + id, 'GET', host)).status, 404)
       const failedPreview = await dashboard()
       assert.deepEqual(await retry(), receipt)
       assert.deepEqual(failedPreview.counts, {accepted: 4, outstanding: 0, late: 0, failed: 1, processing: 0})
       assert.deepEqual(failedPreview.teams.find(team => team.id === guest.team.id).attention,
-        [{challenge: spaces[2].challenge.title, status: 'failed'}])
+        [{challenge: spaces[2].challenge.title, status: 'thumbnail_failed'}])
+      assert.equal((await photoLog(id))[0].thumbnailOnly, true)
       assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]),
         [['processing_failed', 'failed'], ['submission', 'failed']])
       assert.deepEqual((await board()).score, score)
@@ -275,6 +288,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     assert.deepEqual((await dashboard()).counts, {accepted: 4, outstanding: 0, late: 0, failed: 0, processing: 1})
     assert.deepEqual(queued.map(e => e.type), ['processing_retried', 'processing_failed', 'submission'])
     assert.equal((await board()).spaces[2].processingStatus, 'pending')
+    assert.deepEqual(await checkJpeg(id, 'large', 700, 350), jpeg)
     assert.throws(() => run('local:retry-photo', 'pipe', id))
     assert.deepEqual(await photoLog(id), queued)
     compose(['start', 'worker'])
@@ -306,9 +320,11 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     const late = await accepted(4, small, rejoined.cookie)
     assert.equal(late.isScoringEligible, false)
     assert.equal(late.score, null)
+    assert.deepEqual(await checkJpeg(late.photoVersionId, 'large', 64, 96, true), small)
     const leave = await request('/session/leave', 'POST', rejoined.cookie, {sessionId: rejoined.sessionId, deleteTeam: false})
     assert.equal(leave.status, 200)
     assert.equal((await request('/boards/' + guest.boardId, 'GET', rejoined.cookie)).status, 401)
+    assert.equal((await rendition(late.photoVersionId, 'large', guest, rejoined.cookie)).status, 401)
     compose(['start', 'worker'])
     await waitForStatus(4, 'ready')
     assert.equal((await rendition(late.photoVersionId, 'thumbnail', guest, rejoined.cookie)).status, 401)
@@ -377,6 +393,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
         await db.query('update board_spaces set current_photo_version_id = $1 where id = $2', [id, spaces[space].id])
         await db.query('select jobs_api.enqueue_photo_processing($1)', [id])
         assert.equal((await rendition(id, 'large')).status, 404)
+        assert.equal((await board()).spaces[space].galleryAvailable, false)
       }
     } finally {
       await db.end()
@@ -384,10 +401,44 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     }
     for (const {space, id, bytes, large, thumbnail} of originals) {
       await waitForStatus(space, 'ready')
+      assert.equal((await photoLog(id))[0].thumbnailOnly, false)
+      assert.equal((await board()).spaces[space].galleryAvailable, true)
       assert.notDeepEqual(await checkJpeg(id, 'large', ...large), bytes)
       await checkJpeg(id, 'thumbnail', ...thumbnail)
       assert.deepEqual(Buffer.from(await storage.readObject('source/' + id)), bytes)
     }
+  })
+
+  await t.test('a superseded job can finish for host history without replacing the current gallery', async () => {
+    compose(['stop', 'worker'])
+    const {photoVersionId: older} = await accepted(8, small)
+    const key = 'process_photo:' + older
+    // Arrange an existing replacement while the earlier job is delayed.
+    await queue.query(`select graphile_worker.reschedule_jobs(
+      array(select id from graphile_worker.jobs where key = $1), run_at := now() + interval '1 hour')`, [key])
+    const db = new pg.Client({connectionString: config.DATABASE_URL})
+    await db.connect()
+    try {
+      await db.query('update board_spaces set current_photo_version_id = null where id = $1', [spaces[8].id])
+    } finally {
+      await db.end()
+    }
+    const jpeg = await portrait(480, 640)
+    const {photoVersionId: current} = await accepted(8, jpeg)
+    assert.equal((await rendition(older, 'large')).status, 404)
+    compose(['start', 'worker'])
+    await waitForStatus(8, 'ready')
+    await queue.query(`select graphile_worker.reschedule_jobs(
+      array(select id from graphile_worker.jobs where key = $1), run_at := now())`, [key])
+    await until(async () => (await photoLog(older))[0].type === 'processing_completed', 'superseded thumbnail')
+    assert.equal((await board()).spaces[8].currentPhotoVersionId, current)
+    assert.deepEqual(await checkJpeg(current, 'large', 480, 640, true), jpeg)
+    await checkJpeg(current, 'thumbnail', 240, 320, true)
+    for (const kind of ['thumbnail', 'large']) assert.equal((await rendition(older, kind)).status, 404)
+    const history = await request('/host/log/photos/' + older, 'GET', host)
+    assert.equal(history.status, 200)
+    const historical = await fetch((await history.json()).url)
+    assert.equal((await sharp(Buffer.from(await historical.arrayBuffer())).metadata()).height, 96)
   })
 
   await t.test('ordinary shutdown and setup preserve the session, board, current version and previews', async () => {

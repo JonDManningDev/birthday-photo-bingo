@@ -7,7 +7,7 @@ const entry = {
     id: {type: 'string'}, type: {type: 'string'}, occurredAt: instant,
     hostSessionId: {...uuid, nullable: true}, teamId: uuid, team: {type: 'string'},
     challenge: {type: 'object', required: ['en', 'es'], properties: {en: {type: 'string'}, es: {type: 'string'}}},
-    photoVersionId: uuid, processingStatus: {type: 'string'},
+    photoVersionId: uuid, processingStatus: {type: 'string'}, thumbnailOnly: {type: 'boolean'},
     score: {
       type: 'object', required: ['lineKeys', 'milestones', 'pointsEarned'], properties: {
         lineKeys: {type: 'array', items: {type: 'string'}},

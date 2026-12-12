@@ -3,9 +3,9 @@ import { copy, type Language } from './team-access/language'
 
 const unavailable = {en: 'The preview could not be loaded.', es: 'No se pudo cargar la vista previa.'}
 
-export function PhotoImage({path, language, alt, restoreSession, denied, renderImage}: {
+export function PhotoImage({path, language, alt, restoreSession, denied, fallback}: {
   path: string, language: Language, alt: string, restoreSession: () => void,
-  denied?: () => void, renderImage?: (image: React.ReactElement) => React.ReactElement,
+  denied?: () => void, fallback?: React.ReactElement,
 }) {
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -34,12 +34,12 @@ export function PhotoImage({path, language, alt, restoreSession, denied, renderI
     setUrl('')
     setRequest(value => value + 1)
   }
+  if (failed && fallback) return fallback
   if (failed) return <div role="alert"><p>{unavailable[language]}</p>
     <button onClick={() => { renewed.current = false; retry() }}>{copy[language].retry}</button></div>
-  if (!url) return <p role="status">{copy[language].loading}</p>
-  const image = <img src={url} alt={alt} referrerPolicy="no-referrer" onError={() => {
+  if (!url) return <span role="status">{copy[language].loading}</span>
+  return <img src={url} alt={alt} referrerPolicy="no-referrer" onError={() => {
     if (renewed.current) setFailed(true)
     else {renewed.current = true; retry()}
   }} />
-  return renderImage ? renderImage(image) : image
 }

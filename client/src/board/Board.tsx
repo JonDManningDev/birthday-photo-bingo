@@ -175,7 +175,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       {upload && <p role={needsFile ? 'alert' : 'status'}>{uploadWords[upload]}</p>}
       {selected.currentPhotoVersionId && <PhotoPreview key={selected.currentPhotoVersionId} gameId={gameId}
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
-        title={title} language={language} restoreSession={restoreSession} />}
+        galleryAvailable={selected.galleryAvailable} title={title} language={language} restoreSession={restoreSession} />}
       {eligible && draft?.state === 'decoder' && <button onClick={() => uploadDraft(selected.id)}>
         {draft.requested ? uploadWords.retry : uploadWords.retryPreparation}
       </button>}
@@ -191,7 +191,7 @@ function photoStatus(space: BoardSpace, upload?: UploadState): UploadState | und
   if (upload === 'occupied') return upload
   if (!space.currentPhotoVersionId) return upload
   if (space.isScoringEligible === false) return 'after_end'
-  return space.processingStatus === 'pending' ? 'processing' : undefined
+  return !space.galleryAvailable && space.processingStatus === 'pending' ? 'processing' : undefined
 }
 
 function isComplete(space: BoardSpace, upload?: UploadState) {
