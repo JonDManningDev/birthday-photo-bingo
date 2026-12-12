@@ -20,6 +20,7 @@ export type UploadState = 'decoder' | 'preparing' | 'uploading' | 'processing' |
 interface Attempt {
   id: string
   historical?: boolean
+  completed?: boolean
   file?: Blob
   expiresAt?: number
   expiry?: number
@@ -81,7 +82,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         storeValue(prefix + spaceId, attempt.id)
         storeValue(legacyPrefix + spaceId, null)
       }
-      const {state, score} = await duringTransfer(session.sessionId, attempt.id, controller.signal, async () => {
+      const {state: result, score} = await duringTransfer(session.sessionId, attempt.id, controller.signal, async () => {
         if (selected) {
           const expiresAt = Date.now() + 24 * 60 * 60 * 1000
           retain(attempt, selected, expiresAt)
@@ -92,6 +93,8 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         return uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal, session.sessionId)
       })
       if (controller.signal.aborted) return
+      // A teammate can win before the original grant ever reaches the server.
+      const state = result === 'reselect' && attempt.completed ? 'occupied' : result
       show(state)
       if (state !== 'reselect') {
         discard(attempt)
@@ -143,7 +146,6 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
       let attempt = attempts.current.get(space.id)
       // A normal board refresh can reveal a winner before a reconnect.
       // Keep the receipt marker because it may be our own lost reply.
-      if (space.currentPhotoVersionId && attempt?.file) discard(attempt)
       if (!attempt) {
         const current = readStoredValue(prefix + space.id)
         const legacy = readStoredValue(legacyPrefix + space.id)
@@ -153,11 +155,16 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         // Only already accepted legacy attempts can carry backfilled awards.
         const historical = !current && !!legacy && !!space.currentPhotoVersionId
         attempt = {id, state: 'uploading', historical}
-        if (photo?.id === id) retain(attempt, photo.jpeg, photo.expiresAt)
+        if (photo?.id === id) {
+          if (space.currentPhotoVersionId) discard(attempt)
+          else retain(attempt, photo.jpeg, photo.expiresAt)
+        }
         attempts.current.set(space.id, attempt)
-      } else if (!resumed || !['failed', 'reselect', 'uploading'].includes(attempt.state)) {
-        continue
+      } else {
+        if (space.currentPhotoVersionId && attempt.file) discard(attempt)
+        if (!resumed || !['failed', 'reselect', 'uploading'].includes(attempt.state)) continue
       }
+      attempt.completed = !!space.currentPhotoVersionId
       void transfer(space.id, attempt, true)
     }
   }, [prefix, legacyPrefix, transfer, scope, gameId])
