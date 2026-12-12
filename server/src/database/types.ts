@@ -102,6 +102,23 @@ export interface Games {
   started_at: Timestamp | null;
 }
 
+export interface HostCredentials {
+  created_at: Generated<Timestamp>;
+  game_id: string;
+  password_changed_at: Generated<Timestamp>;
+  password_hash: string;
+  recovery_code_hash: string;
+}
+
+export interface HostSessions {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  revoked_at: Timestamp | null;
+  team_session_id: string;
+  token_hash: string;
+}
+
 export interface MilestoneBonuses {
   bingo_count: number;
   scoring_event_id: string;
@@ -170,6 +187,8 @@ export interface DB {
   game_challenge_exclusions: GameChallengeExclusions;
   game_challenges: GameChallenges;
   games: Games;
+  host_credentials: HostCredentials;
+  host_sessions: HostSessions;
   milestone_bonuses: MilestoneBonuses;
   photo_upload_attempts: PhotoUploadAttempts;
   photo_versions: PhotoVersions;

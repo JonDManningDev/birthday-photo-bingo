@@ -1,8 +1,9 @@
+import {readHostSession} from '../host-access/service.js'
 import {requireTeamSession} from './session.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
-import { sessionCookie } from './cookie.js'
+import { cookieValue, hostCookie, sessionCookie } from './cookie.js'
 import { errorSchema, gameParams, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
 import { joinTeam, listTeams, sessionSeconds } from './service.js'
 
@@ -46,6 +47,8 @@ export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kys
   }, async (request, reply) => {
     const context = await requireTeamSession(db, request, reply)
     if (!context) return reply
-    return context
+    if (!context.team.isHostTeam) return context
+    const host = await readHostSession(db, context.game.id, context.sessionId, cookieValue(hostCookie, request.headers.cookie))
+    return host ? {...context, hostAccess: {expiresAt: host.expiresAt.toISOString()}} : context
   })
 }

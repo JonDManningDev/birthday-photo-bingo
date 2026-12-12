@@ -1,4 +1,4 @@
-import {useLayoutEffect, useState, type ComponentProps} from 'react'
+import {useLayoutEffect, useRef, useState, type ComponentProps} from 'react'
 
 export function detailHref(id: string) {
   return '#space=' + encodeURIComponent(id)
@@ -7,10 +7,10 @@ export function detailHref(id: string) {
 function currentRoute() {
   const hash = new URLSearchParams(window.location.hash.slice(1))
   const view = hash.get('view')
-  return {leaderboard: view === 'leaderboard', spaceId: view === 'leaderboard' ? null : hash.get('space'), picker: view === 'upload'}
+  return {host: view === 'host', leaderboard: view === 'leaderboard', spaceId: view === 'leaderboard' || view === 'host' ? null : hash.get('space'), picker: view === 'upload'}
 }
 
-export function useGameNavigation() {
+export function useGameNavigation(signedIn = false) {
   const [route, setRoute] = useState(currentRoute)
   const boardHref = window.location.pathname + window.location.search
 
@@ -35,13 +35,22 @@ export function useGameNavigation() {
     }
   }, [boardHref])
 
+  const wasSignedIn = useRef(signedIn)
+  useLayoutEffect(() => {
+    if (wasSignedIn.current && !signedIn && route.host) {
+      history.replaceState(null, '', boardHref)
+      setRoute(currentRoute())
+    }
+    wasSignedIn.current = signedIn
+  }, [signedIn, route.host, boardHref])
+
   function open(href: string) {
     history.pushState({boardRoute: true}, '', href)
     setRoute(currentRoute())
   }
 
   function returnToBoard() {
-    if (route.leaderboard) open(boardHref)
+    if (route.leaderboard || route.host) open(boardHref)
     else if (route.spaceId) history.go(route.picker ? -2 : -1)
   }
 

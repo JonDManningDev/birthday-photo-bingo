@@ -1,3 +1,5 @@
+import {randomBytes} from 'node:crypto'
+import {setupHostCredentials} from '../server/src/host-access/service.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Migrator} from 'kysely/migration'
@@ -83,6 +85,8 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   ))
   const before = await snapshot()
   run('local:migrate')
+  const password = randomBytes(24).toString('base64url')
+  assert.ok(await setupHostCredentials(db, game, password))
   const history = async () => (await sql`select e.id, team_id, sequence_number, event_type, photo_version_id,
     occurred_at = coalesce(v.accepted_at, g.started_at) as original_time
     from scoring_events e join games g on g.id = e.game_id left join photo_versions v on v.id = e.photo_version_id
@@ -117,6 +121,10 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   const host = await app.inject({method: 'POST', url: base + '/teams/' + crew + '/join',
     payload: {pin: settings('team-pins.env').BIRTHDAY_CREW_PIN}})
   assert.deepEqual((await readBoard(game, host)).score, {lineKeys: [], bingoCount: 0, bonusPoints: 0, totalPoints: 0})
+  const authenticated = await app.inject({method: 'POST', url: base + '/host/session',
+    payload: {password}, headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
+  assert.equal(authenticated.statusCode, 200)
+  assert.ok(authenticated.json().hostAccess.expiresAt)
   for (const team of [fixtureId(5), fixtureId(6)]) {
     const session = await app.inject({method: 'POST', url: '/api/games/' + otherGame + '/teams/' + team + '/join', payload: {pin: '5136'}})
     const fullBoard = await readBoard(otherGame, session)

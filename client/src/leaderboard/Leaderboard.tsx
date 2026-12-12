@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TeamAccessError, type SessionContext } from '../team-access/api'
+import { TeamAccessError, type TeamSession } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readLeaderboard, type LeaderboardResponse } from './api'
 import { leaderboardCopy } from './language'
@@ -9,7 +9,7 @@ const pollInterval = 5000
 const maxBackoff = 60000
 
 export function Leaderboard({gameId, session, restoreSession, language}: {
-  gameId: string, session: SessionContext, restoreSession: () => void, language: Language,
+  gameId: string, session: TeamSession, restoreSession: () => void, language: Language,
 }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>()
   const standings = leaderboard?.standings

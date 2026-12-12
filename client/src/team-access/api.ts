@@ -3,14 +3,15 @@ export interface Team {
   displayName: string
 }
 
-export type SessionContext = {
+export type TeamSession = {
   team: Team & {isHostTeam: boolean}
   game: {id: string, phase: 'before_start' | 'playing' | 'ended'}
   sessionId: string
-  hostAccess: {expiresAt: string} | null
 } & ({boardId: string} | {boardId: null})
 
-export type BoardSession = SessionContext & {boardId: string}
+export type HostAccess = {expiresAt: string} | null
+export type SessionContext = TeamSession & {hostAccess: HostAccess}
+export type BoardSession = TeamSession & {boardId: string}
 
 export interface ListedTeam extends Team {
   alreadyJoined: boolean
@@ -26,7 +27,7 @@ async function readJson<T>(response: Response): Promise<T> {
   return response.json()
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return readJson<T>(await fetch(path, {credentials: 'same-origin', cache: 'no-store', ...options}))
 }
 

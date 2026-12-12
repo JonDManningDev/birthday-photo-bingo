@@ -317,6 +317,14 @@ Save the printed `/?game=<uuid>` path. Append it to the development origin or ph
 
 Every invocation without an ID creates another game. To resume the same game after `local:down`, restart services, migrations and storage as above, then use the saved link. To repeat preparation for a specific game, run `npm.cmd run local:prepare -- <uuid>` with its UUID. This preserves the existing game, including its phase, selections and sessions. Keep its PIN file with the volumes. Ordinary `local:setup` still prepares the separate automatically started fixture at the root link. It leaves waiting games alone.
 
+### Set up host access
+
+In a private, interactive PowerShell window at the project root, run `npm.cmd run local:host-setup -- <uuid>` with the game UUID from the party link. For the automatically started fixture, use `00000000-0000-4000-8000-000000000001`. Enter the host password twice at the hidden prompts. Save the reusable recovery code privately when shown. Keep the terminal out of recordings and keep both secrets out of shell arguments, logs and rehearsal notes. Repeating setup leaves the existing credentials in place.
+
+Join Birthday Crew with its team PIN, then open **Host controls** and enter the host password on each phone. The PIN alone grants ordinary team access. Five failed password attempts in one minute temporarily block attempts from that IP address for this game. Host access lasts up to eight hours and ends with the parent team session. **Sign out of host controls** ends only this phone's host access. Other phones and ordinary team play continue.
+
+Run `npm.cmd run test:local:host-access` to check the registered routes against a disposable project. The populated upgrade check in `npm.cmd run test:local:database` also sets up host credentials on a game with existing sessions and photos.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
