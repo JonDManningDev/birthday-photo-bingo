@@ -9,7 +9,7 @@ export type TeamSession = {
   sessionId: string
 } & ({boardId: string} | {boardId: null})
 
-export type HostAccess = {expiresAt: string} | null
+export type HostAccess = {hostSessionId: string, expiresAt: string} | null
 export type SessionContext = TeamSession & {hostAccess: HostAccess}
 export type BoardSession = TeamSession & {boardId: string}
 

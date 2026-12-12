@@ -19,8 +19,8 @@ const entry = {
 }
 
 export const gameLog = {
-  type: 'object', required: ['sessionId', 'hostExpiresAt', 'entries'], properties: {
-    sessionId: uuid, hostExpiresAt: instant, entries: {type: 'array', items: entry},
+  type: 'object', required: ['sessionId', 'hostSessionId', 'entries'], properties: {
+    sessionId: uuid, hostSessionId: uuid, entries: {type: 'array', items: entry},
   },
 }
 

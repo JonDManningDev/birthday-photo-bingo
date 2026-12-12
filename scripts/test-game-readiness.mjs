@@ -26,6 +26,7 @@ test('host review and participation in a prepared game', async t => {
   const ready = await review(host)
   assert.equal(ready.statusCode, 200)
   assert.deepEqual(ready.json(), {
+    hostSessionId: (await app.inject({url: base + '/session', headers: {cookie: host}})).json().hostAccess.hostSessionId,
     sessionId: first.session.sessionId, phase: 'before_start', hostTeamCompetes: true,
     teams: [
       {id: crew.id, displayName: 'Birthday Crew', isHostTeam: true, hasPin: true, competes: true},
@@ -259,7 +260,7 @@ test('host review and participation in a prepared game', async t => {
       assert.equal(firstEnd.statusCode, 200)
       assert.equal(secondEnd.statusCode, 200)
       const {endedAt} = firstEnd.json()
-      assert.deepEqual(firstEnd.json(), {sessionId: game.first.session.sessionId, endedAt})
+      assert.deepEqual(firstEnd.json(), {sessionId: game.first.session.sessionId, hostSessionId: before.hostSessionId, endedAt})
       assert.equal(secondEnd.json().endedAt, endedAt)
       assert.deepEqual((await game.end(game.host)).json(), firstEnd.json())
       assert.equal((await game.start(game.second, true)).json().startedAt, startedAt)

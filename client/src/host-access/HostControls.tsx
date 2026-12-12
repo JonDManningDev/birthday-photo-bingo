@@ -6,6 +6,8 @@ import {hostCopy} from './language'
 import styles from './HostControls.module.css'
 
 export interface HostState {
+  renewing: boolean
+  setRenewing: (renewing: boolean) => void
   access: HostAccess
   setAccess: (access: HostAccess) => void
 }
@@ -20,12 +22,12 @@ interface Props {
 export function HostControls(props: Props) {
   const [changedFor, setChangedFor] = useState<string>()
   return <>
-    {changedFor && changedFor === props.host.access?.expiresAt && <p role="status">{hostCopy[props.language].changed}</p>}
-    <HostForm key={props.host.access?.expiresAt ?? 'sign-in'} {...props} onChanged={setChangedFor} />
+    {changedFor && changedFor === props.host.access?.hostSessionId && <p role="status">{hostCopy[props.language].changed}</p>}
+    <HostForm key={props.host.access?.hostSessionId ?? 'sign-in'} {...props} onChanged={setChangedFor} />
   </>
 }
 
-function HostForm({session, language, host, restoreSession, onChanged}: Props & {onChanged: (expiresAt: string) => void}) {
+function HostForm({session, language, host, restoreSession, onChanged}: Props & {onChanged: (hostSessionId: string) => void}) {
   const [recovered, setRecovered] = useState(false)
   const [editing, setEditing] = useState(false)
   const [newPassword, setNewPassword] = useState('')
@@ -41,6 +43,7 @@ function HostForm({session, language, host, restoreSession, onChanged}: Props & 
     event.preventDefault()
     if (busy) return
     if (editing && newPassword !== repeat) return setError('mismatch')
+    if (editing && host.access) host.setRenewing(true)
     setBusy(true)
     setError(undefined)
     try {
@@ -51,7 +54,7 @@ function HostForm({session, language, host, restoreSession, onChanged}: Props & 
       else if (host.access) result = await signOutHost(game)
       else result = await signInHost(game, password)
       if (result.sessionId !== session.sessionId) return restoreSession()
-      if (editing && result.hostAccess) onChanged(result.hostAccess.expiresAt)
+      if (editing && result.hostAccess) onChanged(result.hostAccess.hostSessionId)
       clearForm()
       setRecovered(recovering)
       host.setAccess(result.hostAccess)
@@ -61,6 +64,8 @@ function HostForm({session, language, host, restoreSession, onChanged}: Props & 
       if (['session_expired', 'session_required', 'host_team_required'].includes(code)) return restoreSession()
       setError(code === 'invalid_password' || code === 'invalid_recovery_code' || code === 'too_many_guesses' ? code : 'unavailable')
       setBusy(false)
+    } finally {
+      if (editing && host.access) host.setRenewing(false)
     }
   }
 
@@ -77,8 +82,8 @@ function HostForm({session, language, host, restoreSession, onChanged}: Props & 
   if (host.access && !editing) return <section className={styles.panel}>
     <p>{words.signedIn}</p>
     {message}
-    <button disabled={busy} onClick={() => clearForm(true)}>{words.change}</button>
-    <button disabled={busy} onClick={submit}>{busy ? words.signingOut : words.signOut}</button>
+    <button disabled={busy || host.renewing} onClick={() => clearForm(true)}>{words.change}</button>
+    <button disabled={busy || host.renewing} onClick={submit}>{busy ? words.signingOut : words.signOut}</button>
   </section>
 
   return <form className={styles.panel} onSubmit={submit}>

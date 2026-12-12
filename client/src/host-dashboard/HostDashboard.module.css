@@ -6,7 +6,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.dashboard { display: grid; gap: .75rem; margin-bottom: .8rem; }
+.dashboard { display: grid; gap: .75rem; }
 .dashboard h2 { margin: 0; font-size: 1.25rem; }
 .overview p { margin: .4rem 0; }
 .overview dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; margin: .6rem 0; }
@@ -27,4 +27,3 @@
 .confirmation::backdrop { background: #102c26b0; }
 .confirmation button { width: 100%; margin-top: .55rem; }
 .confirm { background: var(--gold-dark); color: var(--light-ink); font-family: var(--font-heading); }
-:lang(es) .confirm, :lang(es) .confirmation h2 { font-family: var(--font-body); }

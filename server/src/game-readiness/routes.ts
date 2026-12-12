@@ -31,7 +31,7 @@ export async function registerGameReadiness(app: FastifyInstance, {db}: {db: Kys
     if (typeof result === 'string') {
       return reply.code(result === 'host_access_required' ? 403 : 409).send({code: result, requestId: request.id})
     }
-    return {...result, sessionId: host.sessionId}
+    return {...result, sessionId: host.sessionId, hostSessionId: host.hostSessionId}
   })
 
   app.put<{Params: Params, Body: {hostTeamCompetes: boolean}}>('/api/games/:gameId/host/participation', {
@@ -43,6 +43,6 @@ export async function registerGameReadiness(app: FastifyInstance, {db}: {db: Kys
     if (typeof result === 'string') {
       return reply.code(result === 'already_started' ? 409 : 403).send({code: result, requestId: request.id})
     }
-    return {...result, sessionId: host.sessionId}
+    return {...result, sessionId: host.sessionId, hostSessionId: host.hostSessionId}
   })
 }

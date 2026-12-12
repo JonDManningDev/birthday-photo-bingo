@@ -1,8 +1,9 @@
+import {GameLog} from './game-log/GameLog'
 import {HostDashboard} from './host-dashboard/HostDashboard'
 import {GameReadiness} from './game-readiness/GameReadiness'
 import {HostControls, type HostState} from './host-access/HostControls'
 import {hostCopy} from './host-access/language'
-import type { ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { ChallengeArt } from './board/ChallengeArt'
 import type { Language } from './team-access/language'
 import { boardCopy } from './board/language'
@@ -35,58 +36,66 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
   </div>
 }
 
+function useGameView(session: TeamSession, host: HostState, language: Language, restoreSession: (session?: SessionContext) => void) {
+  const {access, setAccess, renewing} = host
+  const closeHost = useCallback(() => setAccess(null), [setAccess])
+  const navigation = useGameNavigation(!!access)
+  const waiting = session.game.phase === 'before_start'
+  const standings = !waiting && navigation.route.leaderboard
+  const showHost = session.team.isHostTeam && navigation.route.host
+  const {phase, observePhase, failed, retry} = useGamePhase({
+    gameId: session.game.id, session, active: !standings && !(showHost && access), restoreSession,
+  })
+  const scope = showHost && access && !renewing
+    ? {gameId: session.game.id, sessionId: session.sessionId, hostSessionId: access.hostSessionId}
+    : null
+  const view = scope && {scope, language, closeHost, restoreSession, phase, observePhase}
+  const hostPage = showHost && <div className={styles.host}>
+    {view && waiting && <GameReadiness key={view.scope.hostSessionId} {...view} />}
+    {view && !waiting && <HostDashboard key={'dashboard-' + view.scope.hostSessionId} {...view} teamId={session.team.id} />}
+    {view && !waiting && <GameLog key={'log-' + view.scope.hostSessionId} {...view} />}
+    <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />
+  </div>
+  return {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry}
+}
+
 export function NoBoardGame({host, gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
   host: HostState, gameId: string, session: TeamSession, restoreSession: (session?: SessionContext) => void,
 }) {
   const words = copy[language]
-  const navigation = useGameNavigation(!!host.access)
-  const showHost = session.team.isHostTeam && navigation.route.host
-  const waiting = session.game.phase === 'before_start'
-  const standings = !waiting && navigation.route.leaderboard
-  const monitoring = showHost && host.access
-  const reviewing = waiting && monitoring
-  const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings && !monitoring, restoreSession})
+  const {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry} =
+    useGameView(session, host, language, restoreSession)
   const footer = (!waiting || session.team.isHostTeam) && <GameFooter waiting={waiting} isHostTeam={session.team.isHostTeam}
     language={language} teamName={session.team.displayName}
     navigation={navigation} homeLabel={waiting ? hostCopy[language].lobby : words.statusLink} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
+    title={hostPage ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
     {failed && <PhaseError language={language} retry={retry} />}
-    {reviewing && <GameReadiness key={'readiness-' + reviewing.expiresAt} session={session} language={language} host={host} restoreSession={restoreSession} />}
-    {!waiting && monitoring && <HostDashboard key={monitoring.expiresAt} expiresAt={monitoring.expiresAt}
-      session={session} host={host} restoreSession={restoreSession} language={language} observePhase={observePhase} />}
-    {showHost ? <HostControls host={host} session={session}
-        restoreSession={restoreSession} language={language} /> : standings
+    {hostPage || (standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : <section className={accessStyles.panel}>
           <h2>{session.team.displayName}</h2>
           <p role="status">{waiting ? words.joined : boardCopy[language][phase]}</p>
           {!waiting && <p>{words.hostOnly}</p>}
-        </section>}
+        </section>)}
   </GameShell>
 }
 
 export function JoinedGame({host, gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
   host: HostState, gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
-  const navigation = useGameNavigation(!!host.access)
-  const showHost = session.team.isHostTeam && navigation.route.host
-  const standings = navigation.route.leaderboard
-  const monitoring = showHost && host.access
-  const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings && !monitoring, restoreSession})
+  const {navigation, hostPage, standings, phase, observePhase, failed, retry} =
+    useGameView(session, host, language, restoreSession)
   // Keep transfers, queued awards and selections alive as the host moves between views.
-  const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings && !showHost, phase, observePhase})
+  const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings && !hostPage, phase, observePhase})
   const footer = <GameFooter isHostTeam={session.team.isHostTeam} language={language} teamName={session.team.displayName} navigation={navigation} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
+    title={hostPage ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
     {failed && <PhaseError language={language} retry={retry} />}
-    {monitoring && <HostDashboard key={monitoring.expiresAt} expiresAt={monitoring.expiresAt}
-      session={session} host={host} restoreSession={restoreSession} language={language} observePhase={observePhase} />}
-    {showHost ? <HostControls host={host} session={session}
-        restoreSession={restoreSession} language={language} /> : standings
+    {hostPage || (standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
-      : board.content}
-    {!showHost && board.celebration}
+      : board.content)}
+    {!hostPage && board.celebration}
   </GameShell>
 }
 

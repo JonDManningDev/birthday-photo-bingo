@@ -3,8 +3,8 @@ import {teamProperties} from '../team-access/json-schema.js'
 
 const count = {type: 'integer', minimum: 0}
 export const endResponse = {
-  type: 'object', required: ['sessionId', 'endedAt'],
-  properties: {sessionId: leaderboardResponse.properties.sessionId, endedAt: {type: 'string', format: 'date-time'}},
+  type: 'object', required: ['sessionId', 'hostSessionId', 'endedAt'],
+  properties: {sessionId: leaderboardResponse.properties.sessionId, hostSessionId: leaderboardResponse.properties.sessionId, endedAt: {type: 'string', format: 'date-time'}},
 } as const
 
 const counts = {
@@ -23,10 +23,10 @@ const attention = {
 
 export const dashboardResponse = {
   type: 'object',
-  required: [...leaderboardResponse.required, 'hostExpiresAt', 'counts', 'teams'],
+  required: [...leaderboardResponse.required, 'hostSessionId', 'counts', 'teams'],
   properties: {
     ...leaderboardResponse.properties,
-    hostExpiresAt: {type: 'string', format: 'date-time'},
+    hostSessionId: leaderboardResponse.properties.sessionId,
     counts,
     teams: {type: 'array', items: {
       type: 'object', required: ['id', 'displayName', 'competes', 'joined', 'counts', 'attention'],

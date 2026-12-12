@@ -21,6 +21,7 @@
 .brand svg { width: 22px; height: 22px; }
 .top button { font-size: .88rem; }
 .header h1 { font-size: clamp(1.56rem, 7vw, 2.2rem); margin: 4px 0 0; line-height: 1.15; text-shadow: 0 3px #0c382c; }
+.host { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
 .main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px; }
 .footer { padding: 4px 12px max(5px, env(safe-area-inset-bottom)); border-top: 4px solid var(--trim); }
 .footer a { padding-inline: .5em; font-family: var(--font-heading); overflow-wrap: anywhere; min-width: 0; }

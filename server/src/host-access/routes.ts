@@ -97,6 +97,7 @@ export async function registerHostAccess(app: FastifyInstance, {db}: {db: Kysely
   }, async (request, reply) => {
     const host = await requireHostSession(db, request, reply)
     if (!host) return reply
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     if (!await signOutHost(db, host)) return reply.code(403).send({code: 'host_access_required', requestId: request.id})
     reply.header('Set-Cookie', sessionCookie())
     return host.teamSession

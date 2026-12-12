@@ -71,6 +71,8 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     const key = 'source/' + attempt
     await storage.writeObject(key, bytes, 'image/png')
     await db.insertInto('photo_upload_attempts').values({id: attempt, board_space_id: id, team_session_id: sessionId,
+      // Earlier attempts finish later within the same millisecond.
+      created_at: sql`'2026-12-01 18:59:00Z'::timestamptz - ${index} * interval '1 second'`,
       staging_object_key: 'staging/' + attempt, status: 'accepted'}).execute()
     const version = fixtureId(900 + index)
     // Two photos share an instant. The last is late, and position 7 has a newer version on display.
@@ -132,6 +134,8 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   assert.equal(original.json().startedAt, '2026-12-01T18:00:00.123Z')
   const log = await app.inject({url: base + '/host/log', headers: {cookie}})
   assert.equal(log.statusCode, 200)
+  assert.deepEqual(log.json().entries.slice(0, 8).map(entry => entry.photoVersionId),
+    [909, 908, 907, 906, 905, 904, 903, 902].map(fixtureId))
   const oldPhoto = log.json().entries.filter(e => e.photoVersionId === fixtureId(901))
   assert.deepEqual(oldPhoto.map(e => [e.type, e.processingStatus]), [['submission', 'failed']])
   assert.deepEqual(log.json().entries.filter(entry => entry.type === 'start'), [

@@ -1,14 +1,20 @@
-import type { Kysely } from 'kysely'
+import { sql, type Expression, type Kysely } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import type { DB } from '../database/types.js'
 import { boardLines } from '../boards/geometry.js'
+
+// Sort on fixed-width UTC instants before converting to the API's millisecond precision.
+function instant<T extends Date | null>(column: Expression<T>) {
+  return sql<T extends Date ? string : null>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
+}
 
 export async function readGameLog(db: Kysely<DB>, gameId: string) {
   const plays = db.selectFrom('scoring_events as e')
     .innerJoin('teams as t', 't.id', 'e.team_id')
     .where('e.game_id', '=', gameId)
-    .select(['e.id', 'e.event_type', 'e.photo_version_id', 'e.occurred_at', 't.display_name as team'])
+    .select(['e.id', 'e.event_type', 'e.photo_version_id', 't.display_name as team'])
     .select(eb => [
+      instant(eb.ref('e.occurred_at')).as('occurred_at'),
       jsonArrayFrom(eb.selectFrom('bingo_lines').whereRef('scoring_event_id', '=', 'e.id')
         .select('line_key')).as('lines'),
       jsonArrayFrom(eb.selectFrom('milestone_bonuses').whereRef('scoring_event_id', '=', 'e.id')
@@ -22,17 +28,23 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     .innerJoin('game_challenges as c', 'c.id', 's.game_challenge_id')
     .leftJoin('photo_versions as v', 'v.upload_attempt_id', 'a.id')
     .where('t.game_id', '=', gameId)
-    .select(['a.id', 'a.created_at', 't.display_name as team', 'c.title_en', 'c.title_es',
-      'v.id as photoVersionId', 'v.accepted_at', 'v.processing_status', 'v.is_scoring_eligible'])
+    .select(['a.id', 't.display_name as team', 'c.title_en', 'c.title_es',
+      'v.id as photoVersionId', 'v.processing_status', 'v.is_scoring_eligible'])
+    .select(eb => [
+      instant(eb.ref('a.created_at')).as('created_at'),
+      instant(eb.ref('v.accepted_at')).as('accepted_at'),
+    ])
     .select(eb => jsonArrayFrom(eb.selectFrom('photo_processing_events as p')
       .whereRef('p.photo_version_id', '=', 'v.id')
-      .select(['p.id', 'p.event_type', 'p.occurred_at'])
+      .select(eb => ['p.id', 'p.event_type', instant(eb.ref('p.occurred_at')).as('occurred_at')])
       .orderBy('p.occurred_at', 'desc').orderBy('p.id')).as('processing'))
     .orderBy('a.created_at', 'desc').orderBy('a.id')
 
   // One snapshot keeps uploads and their awards together even during acceptance.
   const game = await db.selectFrom('games').where('id', '=', gameId)
-    .select(['started_at', 'started_by_host_session_id', 'ended_at', 'ended_by_host_session_id',
+    .select(eb => [
+      instant(eb.ref('started_at')).as('started_at'), 'started_by_host_session_id',
+      instant(eb.ref('ended_at')).as('ended_at'), 'ended_by_host_session_id',
       jsonArrayFrom(plays).as('plays'), jsonArrayFrom(attempts).as('attempts')])
     .executeTakeFirstOrThrow()
 
@@ -45,7 +57,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     if (play.photo_version_id) scores.set(play.photo_version_id, score)
     else entries.push({
       id: play.id, type: play.event_type === 'walk_in_start' ? 'walk_in' : 'opening',
-      team: play.team, occurredAt: new Date(play.occurred_at).toISOString(), score,
+      team: play.team, occurredAt: play.occurred_at, score,
     })
   }
 
@@ -55,25 +67,26 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     if (photoVersionId && attempt.accepted_at) {
       const photo = {team, challenge, photoVersionId, processingStatus: attempt.processing_status}
       for (const event of attempt.processing) entries.push({
-        ...photo, id: event.id, type: event.event_type, occurredAt: new Date(event.occurred_at).toISOString(),
+        ...photo, id: event.id, type: event.event_type, occurredAt: event.occurred_at,
       })
       entries.push({
         ...photo, id: photoVersionId, type: attempt.is_scoring_eligible ? 'submission' : 'late',
-        occurredAt: new Date(attempt.accepted_at).toISOString(), score: scores.get(photoVersionId),
+        occurredAt: attempt.accepted_at, score: scores.get(photoVersionId),
       })
     }
     entries.push({
-      id: 'upload-' + attempt.id, type: 'upload', occurredAt: new Date(attempt.created_at).toISOString(), team, challenge,
+      id: 'upload-' + attempt.id, type: 'upload', occurredAt: attempt.created_at, team, challenge,
     })
   }
 
   if (game.started_at) entries.push({
-    id: 'start', type: 'start', occurredAt: game.started_at.toISOString(), hostSessionId: game.started_by_host_session_id,
+    id: 'start', type: 'start', occurredAt: game.started_at, hostSessionId: game.started_by_host_session_id,
   })
   if (game.ended_at) entries.push({
-    id: 'end', type: 'end', occurredAt: game.ended_at.toISOString(), hostSessionId: game.ended_by_host_session_id,
+    id: 'end', type: 'end', occurredAt: game.ended_at, hostSessionId: game.ended_by_host_session_id,
   })
   return entries.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    .map(entry => ({...entry, occurredAt: new Date(entry.occurredAt).toISOString()}))
 }
 
 export async function readLogThumbnail(db: Kysely<DB>, gameId: string, photoVersionId: string) {

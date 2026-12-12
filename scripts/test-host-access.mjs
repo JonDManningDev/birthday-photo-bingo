@@ -44,9 +44,9 @@ test('host access belongs to one phone in one game', async t => {
   const hostCookie = firstSignIn.headers['set-cookie']
   assert.ok(/^__Host-bingo_host_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/.test(hostCookie))
   const both = first.cookie + '; ' + hostCookie.split(';')[0]
-  const {expiresAt} = firstSignIn.json().hostAccess
+  const {hostSessionId, expiresAt} = firstSignIn.json().hostAccess
   assert.ok(Math.abs(Date.parse(expiresAt) - Date.now() - 28_800_000) < 10_000)
-  assert.deepEqual(await restore(both), {...first.session, hostAccess: {expiresAt}})
+  assert.deepEqual(await restore(both), {...first.session, hostAccess: {hostSessionId, expiresAt}})
   assert.deepEqual(await restore(first.cookie), first.session)
 
   const signOut = (cookie, path = base) => app.inject({
@@ -69,6 +69,12 @@ test('host access belongs to one phone in one game', async t => {
   const otherGame = link.match(/\?game=([0-9a-f-]{36})/)?.[1]
   assert.ok(otherGame)
   assert.equal((await signOut(both, '/api/games/' + otherGame)).statusCode, 401)
+  assert.deepEqual(await restore(both), firstSignIn.json())
+  const invalid = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: both},
+    payload: {sessionId: second.session.sessionId}})
+  assert.equal(invalid.statusCode, 400)
+  assert.equal(invalid.json().code, 'invalid_request')
+  assert.ok(!invalid.headers['set-cookie'])
   assert.deepEqual(await restore(both), firstSignIn.json())
   const signedOut = await signOut(both)
   assert.equal(signedOut.statusCode, 200)
@@ -101,9 +107,28 @@ test('host access belongs to one phone in one game', async t => {
     assert.equal(capped.json().hostAccess.expiresAt, limit.toISOString())
     assert.ok(Number(capped.headers['set-cookie'].split('Max-Age=')[1]) <= 300)
     const cappedCookies = second.cookie + '; ' + capped.headers['set-cookie'].split(';')[0]
+    const paths = ['readiness', 'dashboard', 'log']
+    const read = (path, cookie, etag) => app.inject({url: base + '/host/' + path,
+      headers: {cookie, ...(etag && {'if-none-match': etag})}})
+    const previous = await Promise.all(paths.map(path => read(path, cappedCookies)))
+    const renewed = await signIn(second.cookie)
+    assert.equal(renewed.json().hostAccess.expiresAt, limit.toISOString())
+    assert.ok(renewed.json().hostAccess.hostSessionId)
+    assert.notEqual(renewed.json().hostAccess.hostSessionId, capped.json().hostAccess.hostSessionId)
+    const current = second.cookie + '; ' + renewed.headers['set-cookie'].split(';')[0]
+    for (const [index, path] of paths.entries()) {
+      const tag = previous[index].headers.etag
+      assert.ok(tag)
+      assert.equal((await read(path, cappedCookies, tag)).statusCode, 403)
+      const fresh = await read(path, current, tag)
+      assert.equal(fresh.statusCode, 200)
+      assert.equal(fresh.json().hostSessionId, renewed.json().hostAccess.hostSessionId)
+      assert.notEqual(fresh.headers.etag, tag)
+      assert.equal((await read(path, current, fresh.headers.etag)).statusCode, 304)
+    }
     await db.updateTable('team_sessions').set({expires_at: new Date(0)}).where('id', '=', second.session.sessionId).execute()
-    assert.equal((await signOut(cappedCookies)).statusCode, 401)
-    assert.equal((await restore(cappedCookies)).code, 'session_expired')
+    assert.equal((await signOut(current)).statusCode, 401)
+    assert.equal((await restore(current)).code, 'session_expired')
   })
 
   await t.test('a team session revoked while sign-in waits cannot acquire host access', async () => {
