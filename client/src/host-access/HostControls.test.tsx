@@ -2,12 +2,41 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
+import '../dialog.fixture'
 
 afterEach(() => {
   cleanup()
   localStorage.clear()
   history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
+})
+
+test('retrying an unavailable invitation after host expiry closes controls', async () => {
+  history.replaceState(null, '', '/?game=party#view=host')
+  localStorage.setItem('bingo.language', 'es')
+  let expired = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json({
+      sessionId: 'phone', game: {id: 'party', phase: 'before_start'},
+      team: {id: 'host', displayName: 'Family', isHostTeam: true}, boardId: null,
+      hostAccess: {hostSessionId: 'controls', expiresAt: new Date(Date.now() + 60_000).toISOString()},
+    })
+    if (url.endsWith('/host/invitation')) return expired
+      ? Response.json({code: 'host_access_required'}, {status: 403})
+      : Response.json({code: 'unavailable'}, {status: 503})
+    return new Promise(() => {})
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', {name: 'Compartir juego'}))
+  expect((await screen.findByRole('alert')).textContent).toContain('invitación')
+  expect(screen.queryByRole('button', {name: 'Imprimir'})).toBeNull()
+  expired = true
+  fireEvent.click(screen.getByRole('button', {name: 'Volver a intentar'}))
+  await screen.findByRole('heading', {name: '¡Prepara el juego!'})
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('link', {name: 'Anfitrión'}))
+  await screen.findByLabelText('PIN de anfitrión de 4 dígitos')
+  expect(screen.queryByRole('button', {name: 'Compartir juego'})).toBeNull()
 })
 
 test('a host can correct the PIN, sign out on this device and reopen controls in Spanish', async () => {

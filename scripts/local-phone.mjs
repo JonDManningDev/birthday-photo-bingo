@@ -15,7 +15,7 @@ const storageOrigin = new URL(storage.S3_SIGNING_ENDPOINT)
 const certificate = phoneCertificate(directory, host)
 const tls = { key: certificate.key, cert: certificate.cert }
 
-startMedia(process.env, storage.S3_SIGNING_ENDPOINT, String(apiPort))
+startMedia({...process.env, APP_URL: appOrigin}, storage.S3_SIGNING_ENDPOINT, String(apiPort))
 
 const s3Proxy = https.createServer(tls, (req, res) => {
   if (req.headers.host !== storageOrigin.host ||

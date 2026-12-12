@@ -24,6 +24,8 @@ export function hostRead<T>(resource: string) {
   }
 }
 
+export const readInvitation = hostRead<{url: string}>('invitation')
+
 export async function hostWrite<T = unknown>(scope: HostScope, resource: string, options: RequestInit) {
   const result = await request<T & HostResponse>(hostPath(scope.gameId) + resource, options)
   checkScope(scope, result)
