@@ -373,13 +373,15 @@ Choose **End game** (**Terminar juego**) to review outstanding attempts and acce
 
 The server counts photos accepted before End even when the previews fail or finish later. A photo first accepted after End is saved as late and earns no points, including when its upload began during play.
 
-Run `npm.cmd run test:local:readiness` for host access, conditional reads, competing attempts and two hosts confirming End on either side of photo acceptance. Run `npm.cmd run test:local:photo-upload` for final standings and late photos, and `npm.cmd run test:local:photo-processing` for preview failure and recovery across End.
+Run `npm.cmd run test:local:readiness` for host access, conditional reads, walk-in awards and rollback, team creation racing Start and End, and two hosts confirming End on either side of photo acceptance. Run `npm.cmd run test:local:photo-upload` for final standings and late photos, and `npm.cmd run test:local:photo-processing` for preview failure and recovery across End.
 
 The Windows desktop Chrome 158 walkthrough used separate host and guest sessions with disposable local services. At 320 × 540 the host saw one outstanding attempt and three accepted photos awaiting previews, canceled in both languages, then confirmed in Spanish with text enlarged to 125%. A simulated connection failure allowed a retry. At 320 × 480 the returning guest’s staged fourth photo completed the row after End and showed a late status with zero points and no celebration. The host could refresh the final standings and open the log. Safari and BlueStacks remain separate rehearsal checks.
 
 ### Create a guest team and protect its PIN
 
-After `npm.cmd run local:setup` and `npm.cmd run dev`, open the [party lobby](http://localhost:5173/) before Start. Choose **Create a team / Crear un equipo**, enter a name of 2–30 characters and type the four-digit PIN twice. A second browser can select that name, confirm the team and enter its PIN. Each device gets its own 30-day membership. Selecting the same team again with a valid membership keeps its original expiry.
+After `npm.cmd run local:setup` and `npm.cmd run dev`, open the [party lobby](http://localhost:5173/) before Start or during play. Choose **Create a team / Crear un equipo**, enter a name of 2–30 characters and type the four-digit PIN twice. A second browser can select that name, confirm the team and enter its PIN. Each device gets its own 30-day membership. Selecting the same team again with a valid membership keeps its original expiry.
+
+A team created during play receives its board immediately. The host log records its starting bingos and any milestone bonuses still available. End closes team creation. Guests can still join an existing team and add photos without changing the final standings.
 
 Local services provision a random 32-byte key in the ignored `.local/<project>/secrets/guest-pin-key` file and supply it to the server as `GUEST_PIN_KEY` through `services.env`. Keep a private backup with your recovery materials. A hosted server needs its own persistent, randomly generated 32-byte key encoded in standard base64. Never send this key to the client. If the key is missing or the server cannot decrypt an existing PIN, restore the original key before restarting.
 
