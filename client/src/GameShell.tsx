@@ -1,3 +1,4 @@
+import { GameLog } from './game-log/GameLog'
 import {HostControls, type HostState} from './host-access/HostControls'
 import {hostCopy} from './host-access/language'
 import type { ReactNode } from 'react'
@@ -48,6 +49,7 @@ export function NoBoardGame({host, gameId, session, language, changeLanguage, re
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
     title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
     {failed && <PhaseError language={language} retry={retry} />}
+    {showHost && host.access && <GameLog session={session} host={host} restoreSession={restoreSession} language={language} />}
     {showHost ? <HostControls host={host} session={session}
         restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
@@ -72,6 +74,7 @@ export function JoinedGame({host, gameId, session, language, changeLanguage, res
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
     title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
     {failed && <PhaseError language={language} retry={retry} />}
+    {showHost && host.access && <GameLog session={session} host={host} restoreSession={restoreSession} language={language} />}
     {showHost ? <HostControls host={host} session={session}
         restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
