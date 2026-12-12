@@ -141,6 +141,9 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         setDrafts(current => ({...current, [space.id]: undefined}))
       }
       let attempt = attempts.current.get(space.id)
+      // A normal board refresh can reveal a winner before a reconnect.
+      // Keep the receipt marker because it may be our own lost reply.
+      if (space.currentPhotoVersionId && attempt?.file) discard(attempt)
       if (!attempt) {
         const current = readStoredValue(prefix + space.id)
         const legacy = readStoredValue(legacyPrefix + space.id)
@@ -221,6 +224,6 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     return true
   }
 
-  const warn = Object.keys(memoryOnly).some(id => memoryOnly[id] && ['uploading', 'failed'].includes(uploads[id]))
+  const warn = Object.entries(uploads).some(([id, state]) => memoryOnly[id] && (state === 'uploading' || state === 'failed'))
   return {warn, drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward: () => setAwards(current => current.slice(1))}
 }

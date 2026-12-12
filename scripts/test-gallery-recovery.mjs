@@ -173,8 +173,10 @@ test('guests can recover interrupted gallery submissions from their own device s
     assert.equal((await (await winner).json()).state, 'accepted')
     await other.close()
     await page.bringToFront()
-    await page.reload()
-    await page.getByRole('status').filter({hasText: /teammate/}).waitFor()
+    await button('Close').click()
+    const tile = page.getByRole('main').getByRole('link').nth(8)
+    await tile.getByText(/Complete|teammate/).waitFor()
+    await tile.click()
     assert.deepEqual(await storedPhotos(), [])
   })
 
