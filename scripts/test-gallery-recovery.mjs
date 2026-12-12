@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 import {chromium} from 'playwright-core'
+import sharp from 'sharp'
+import {captureGalleryTransfers} from './gallery-transfers.mjs'
 import {fixtureId} from '../server/src/database/fixture.ts'
 import {disposableProject} from './disposable-project.mts'
 import {startPhoneGateway} from './test-phone-gateway.mjs'
@@ -29,6 +31,7 @@ test('guests can recover interrupted gallery submissions from their own device s
     await signIn(guest)
     await guest.goto(home)
   }
+  const payloads = await captureGalleryTransfers(page)
   await join(page)
   const button = (name, guest = page) => guest.getByRole('button', {name, exact: true})
   const file = {name: 'recovery.png', mimeType: 'image/png', buffer: await readFile('prototype-assets/board-en-preview.png')}
@@ -280,13 +283,14 @@ test('guests can recover interrupted gallery submissions from their own device s
     await button('English').click()
     await button('Close').click()
     await page.route('**/accept', route => route.abort(), {times: 1})
+    const grant = page.waitForResponse(api)
     await upload(11)
     await button('Retry upload').waitFor()
-    const original = operations.at(-3)
+    const original = (await (await grant).json()).attemptId
     const start = operations.length
     await page.getByRole('link', {name: 'Select or retake photo'}).click()
     await page.getByLabel('Choose from library').setInputFiles({...file, name: 'replacement.png',
-      buffer: await readFile('prototype-assets/board-es-preview.png')})
+      buffer: await sharp(file.buffer).resize(78, 148).png().toBuffer()})
     await page.getByText('Ready to upload').waitFor()
     await button('Close').click()
     await page.getByRole('main').getByRole('link').nth(11).click()
@@ -299,7 +303,9 @@ test('guests can recover interrupted gallery submissions from their own device s
     await button('Upload').click()
     const receipt = await (await accepted).json()
     assert.equal(receipt.state, 'accepted')
-    assert.notEqual('PUT ' + receipt.attemptId, original)
+    assert.notEqual(receipt.attemptId, original)
+    const jpeg = await sharp(payloads.at(-1)).metadata()
+    assert.deepEqual([jpeg.format, jpeg.width, jpeg.height], ['jpeg', 78, 148])
     assert.deepEqual(operations.slice(start), ['PUT ' + receipt.attemptId, 'bytes', 'POST accept'])
     await page.getByRole('status').filter({hasText: /Photo added/}).waitFor()
     assert.deepEqual(await storedPhotos(), [])
