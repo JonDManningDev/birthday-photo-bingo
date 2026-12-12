@@ -1,7 +1,9 @@
+import {decodePhoto} from './heic'
+
 const maxBytes = 2 * 1024 * 1024
 
 export async function prepareGalleryPhoto(file: File) {
-  const image = await createImageBitmap(file, {imageOrientation: 'from-image'})
+  const image = await decodePhoto(file)
   const canvas = document.createElement('canvas')
   try {
     const context = canvas.getContext('2d')

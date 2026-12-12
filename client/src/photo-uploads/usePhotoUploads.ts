@@ -6,10 +6,11 @@ import {uploadPhoto, type SubmissionScore} from './api'
 import {prepareGalleryPhoto} from './prepare'
 import {duringTransfer} from './transfer'
 
-export type Draft = {name: string, state: 'preparing' | 'invalid' | 'ready'}
+export type Draft = {name: string, state: 'preparing' | 'invalid' | 'ready' | 'decoder'}
 interface Selection {
   requested: boolean
   jpeg?: Blob
+  retry?: File
 }
 export type UploadState = 'preparing' | 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
 interface Attempt {
@@ -138,8 +139,13 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     let jpeg: Blob
     try {
       jpeg = await prepareGalleryPhoto(file)
-    } catch {
+    } catch (error) {
       if (selections.current.get(spaceId) !== job) return
+      if (error instanceof Error && error.name === 'HeicDownloadError') {
+        job.retry = file
+        setDrafts(current => ({...current, [spaceId]: {name, state: 'decoder'}}))
+        return
+      }
       selections.current.delete(spaceId)
       if (job.requested) setUploads(current => ({...current, [spaceId]: 'invalid'}))
       else setDrafts(current => ({...current, [spaceId]: {name, state: 'invalid'}}))
@@ -157,6 +163,10 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
 
   function uploadDraft(spaceId: string) {
     const job = selections.current.get(spaceId)
+    if (job?.retry) {
+      void select(spaceId, job.retry)
+      return false
+    }
     if (!job || job.requested) return false
     job.requested = true
     setDrafts(current => ({...current, [spaceId]: undefined}))
