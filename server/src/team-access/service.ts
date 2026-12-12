@@ -4,6 +4,7 @@ import type {HostSession} from '../host-access/types.js'
 import type {Access} from '../access.js'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
+import {jsonArrayFrom} from 'kysely/helpers/postgres'
 import type { DB } from '../database/types.js'
 import {decryptPin, encryptPin, verifyPin} from './pin.js'
 import {activeMembership, createMembership, readTeamSession, validTeamName} from './membership.js'
@@ -15,12 +16,19 @@ export async function readCurrentGame(db: Kysely<DB>) {
     .select('games.id').executeTakeFirst()
 }
 
-export async function listTeams(db: Kysely<DB>, gameId: string) {
-  return db.selectFrom('teams').select(['id', 'display_name as displayName', 'is_host_team as isHostTeam'])
-    .select(eb => eb.exists(eb.selectFrom('team_sessions').select('id')
-      .whereRef('team_id', '=', 'teams.id').where('revoked_at', 'is', null)
-      .where('expires_at', '>', sql<Date>`current_timestamp`)).as('alreadyJoined'))
-    .where('game_id', '=', gameId).orderBy('display_name').execute()
+export async function readLobby(db: Kysely<DB>, gameId: string) {
+  const game = await db.selectFrom('games').where('id', '=', gameId)
+    .select(['is_current', 'started_at', 'ended_at'])
+    .select(eb => jsonArrayFrom(eb.selectFrom('teams').whereRef('game_id', '=', 'games.id')
+      .select(['id', 'display_name as displayName', 'is_host_team as isHostTeam'])
+      .orderBy('display_name').orderBy('id')).as('teams')).executeTakeFirst()
+  if (!game) return null
+  const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
+  return {
+    teams: game.teams, phase,
+    canCreateTeam: game.is_current && phase === 'before_start',
+    canClaimHost: game.is_current && phase === 'before_start' && !game.teams.some(team => team.isHostTeam),
+  }
 }
 
 export async function revealGuestPin(db: Kysely<DB>, key: Buffer, gameId: string, teamId: string, sessionId: string, token?: string) {

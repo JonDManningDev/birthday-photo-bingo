@@ -56,7 +56,9 @@ test('trusted HTTPS serves the app, health check and private file probe', async 
   const game = await request(origin + '/api/games/current')
   assert.equal(game.status, 200)
   const {id: gameId} = JSON.parse(game.text)
-  assert.deepEqual(JSON.parse((await request(origin + '/api/games/' + gameId + '/teams')).text), {teams: []})
+  assert.deepEqual(JSON.parse((await request(origin + '/api/games/' + gameId + '/teams')).text), {
+    teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true,
+  })
   const { url, id } = JSON.parse((await request(origin + '/phone-check/begin', 'POST', { origin })).text)
   assert.equal(new URL(url).origin, 'https://127.0.0.1:' + env.BINGO_PHONE_STORAGE_PORT)
   const preflight = await request(url, 'OPTIONS', { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' })

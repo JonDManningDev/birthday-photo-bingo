@@ -15,7 +15,7 @@ test('the root link distinguishes incomplete setup from an empty party and retri
     if (url === '/api/games/current') return ready ? Response.json({id: 'party'})
       : Response.json({code: 'party_not_ready', requestId: 'test'}, {status: 503})
     if (url === '/api/games/party/session') return Response.json({code: 'session_required'}, {status: 401})
-    if (url === '/api/games/party/teams') return Response.json({teams: []})
+    if (url === '/api/games/party/teams') return Response.json({teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true})
     throw new Error('Unexpected link')
   })
   render(<App />)

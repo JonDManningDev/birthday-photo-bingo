@@ -52,11 +52,10 @@ export const sessionContext = {
 } as const
 
 export const teamList = {
-  type: 'object', required: ['teams'], properties: {
-    teams: { type: 'array', items: {
-      type: 'object', required: ['id', 'displayName', 'isHostTeam', 'alreadyJoined'],
-      properties: { ...teamProperties, isHostTeam: {type: 'boolean'}, alreadyJoined: { type: 'boolean' } },
-    } },
+  type: 'object', required: ['teams', 'phase', 'canCreateTeam', 'canClaimHost'], properties: {
+    teams: {type: 'array', items: sessionContext.properties.team},
+    phase: sessionContext.properties.game.properties.phase,
+    canCreateTeam: {type: 'boolean'}, canClaimHost: {type: 'boolean'},
   },
 } as const
 

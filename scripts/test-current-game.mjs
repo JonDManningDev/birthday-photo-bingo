@@ -97,5 +97,7 @@ test('a historical fixture never supplies the current game while party setup is 
   assert.equal(result.headers['cache-control'], 'private, no-store')
   assert.deepEqual(result.json(), current)
   assert.equal((await app.inject({url: '/api/games/current?game=historical'})).statusCode, 400)
-  assert.deepEqual((await app.inject({url: '/api/games/' + current.id + '/teams'})).json(), {teams: []})
+  assert.deepEqual((await app.inject({url: '/api/games/' + current.id + '/teams'})).json(), {
+    teams: [], phase: 'before_start', canCreateTeam: true, canClaimHost: true,
+  })
 })
