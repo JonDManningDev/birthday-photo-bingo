@@ -1,15 +1,18 @@
 import {useEffect, useRef, useState} from 'react'
 import {boardCopy} from '../board/language'
 import {readinessCopy} from '../game-readiness/language'
+import {ResetTeamPin} from '../host-access/ResetTeamPin'
 import {useHostRead, type HostView} from '../host-access/useHostRead'
 import {GameLog} from '../game-log/GameLog'
 import {leaderboardCopy} from '../leaderboard/language'
-import {copy, type Language} from '../team-access/language'
+import {copy} from '../team-access/language'
 import {confirmEnd, readDashboard, type Dashboard} from './api'
 import {dashboardCopy} from './language'
 import styles from './HostDashboard.module.css'
 
-export function HostDashboard(view: HostView) {
+type DashboardView = HostView & {hostTeamId: string}
+
+export function HostDashboard(view: DashboardView) {
   const {scope, language, observePhase} = view
   const dialog = useRef<HTMLDialogElement>(null)
   const write = useRef<AbortController>(undefined)
@@ -48,7 +51,7 @@ export function HostDashboard(view: HostView) {
     </div>}
     {!data && !failed && <p role="status">{copy[language].loading}</p>}
     {data && <>
-      <Overview data={data} language={language} />
+      <Overview data={data} view={view} handleAccessError={handleAccessError} />
       {data.phase === 'playing' && <>
         <button disabled={failed} onClick={() => { setEndFailed(false); dialog.current?.showModal() }}>{words.end}</button>
         <dialog ref={dialog} className={styles.overview + ' ' + styles.confirmation}
@@ -73,7 +76,10 @@ export function HostDashboard(view: HostView) {
   </section>
 }
 
-function Overview({data, language}: {data: Dashboard, language: Language}) {
+function Overview({data, view, handleAccessError}: {
+  data: Dashboard, view: DashboardView, handleAccessError: (error: unknown) => boolean,
+}) {
+  const {language, hostTeamId, scope} = view
   const words = dashboardCopy[language]
   const {teams, counts} = data
   const competing = teams.filter(team => team.competes)
@@ -102,6 +108,7 @@ function Overview({data, language}: {data: Dashboard, language: Language}) {
             {challenge[language]} · {words[status]}
           </li>)}
         </ul>}
+        {team.id !== hostTeamId && <ResetTeamPin team={team} scope={scope} language={language} handleAccessError={handleAccessError} />}
       </li>)}
     </ul>
   </div>

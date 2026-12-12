@@ -1,12 +1,18 @@
 import {joinBody} from '../team-access/json-schema.js'
 
+const uuid = {type: 'string', format: 'uuid'} as const
+
 export const invitation = {
   type: 'object', required: ['sessionId', 'hostSessionId', 'url'], additionalProperties: false,
   properties: {
-    sessionId: {type: 'string', format: 'uuid'},
-    hostSessionId: {type: 'string', format: 'uuid'},
+    sessionId: uuid, hostSessionId: uuid,
     url: {type: 'string'},
   },
+} as const
+
+export const pinReset = {
+  type: 'object', required: ['sessionId', 'hostSessionId'], additionalProperties: false,
+  properties: {sessionId: uuid, hostSessionId: uuid},
 } as const
 
 export const claimBody = {
