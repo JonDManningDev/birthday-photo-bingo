@@ -257,6 +257,25 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     await checkJpeg(id, 'thumbnail', 320, 160)
   })
 
+  await t.test('replaying a completed job preserves its history and score', async () => {
+    const id = (await board()).spaces[2].currentPhotoVersionId
+    await queue.query('select jobs_api.enqueue_photo_processing($1)', [id])
+    await until(async () => !(await queue.query('select id from graphile_worker.jobs where key = $1',
+      ['process_photo:' + id])).rowCount, 'completed job replay')
+    assert.deepEqual(await photoLog(id), repaired)
+    assert.equal((await board()).score.totalPoints, 2)
+  })
+
+  await t.test('worker can append only supported events and cannot read or edit history', async () => {
+    await assert.rejects(queue.query('select id from photo_processing_events'), {code: '42501'})
+    await assert.rejects(queue.query('delete from photo_processing_events where false'), {code: '42501'})
+    await assert.rejects(queue.query("update photo_processing_events set occurred_at = now() where false"), {code: '42501'})
+    await assert.rejects(queue.query(`insert into photo_processing_events (photo_version_id, event_type, occurred_at)
+      values ($1, 'processing_completed', now())`, [firstVersion]), {code: '42501'})
+    await assert.rejects(queue.query(`insert into photo_processing_events (photo_version_id, event_type)
+      values ($1, 'processing_started')`, [firstVersion]), {code: '23514'})
+  })
+
   await t.test('worker cannot read sessions or change an accepted source or board', async () => {
     await assert.rejects(queue.query('select token_hash from team_sessions limit 1'), {code: '42501'})
     await assert.rejects(queue.query('update photo_versions set source_object_key = source_object_key where false'), {code: '42501'})
