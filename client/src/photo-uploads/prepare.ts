@@ -22,7 +22,8 @@ export async function convertToJpeg(file: File) {
           ? await canvas.convertToBlob({type: 'image/jpeg', quality})
           : await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
         if (jpeg?.type !== 'image/jpeg') throw new Error('JPEG encoding failed')
-        if (jpeg.size <= maxBytes) return jpeg
+        const gallery = await withoutMetadata(jpeg)
+        if (gallery.size <= maxBytes) return gallery
       }
       if (limit === 1) throw new Error('JPEG encoding failed')
       if (limit === 2048) limit = 1800
@@ -33,4 +34,28 @@ export async function convertToJpeg(file: File) {
     image.close()
     canvas.width = canvas.height = 0
   }
+}
+
+// Canvas encoders can add metadata of their own, including ICC profiles.
+// Keep the standard thumbnail-free JFIF header and the encoded pixels intact.
+async function withoutMetadata(jpeg: Blob) {
+  const bytes = new DataView(await jpeg.arrayBuffer())
+  const parts: Blob[] = []
+  let start = 0
+  let offset = 2
+  while (offset + 4 <= bytes.byteLength && bytes.getUint8(offset) === 0xff) {
+    const marker = bytes.getUint8(offset + 1)
+    if (marker === 0xda) break // First scan
+    const length = bytes.getUint16(offset + 2)
+    const end = offset + 2 + length
+    if (length < 2 || end > bytes.byteLength) throw new Error('Invalid JPEG header')
+    const jfif = offset === 2 && marker === 0xe0 && length === 16 &&
+      bytes.getUint32(offset + 4) === 0x4a464946 && bytes.getUint8(offset + 8) === 0 && bytes.getUint16(end - 2) === 0
+    if (!jfif && ((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe)) {
+      parts.push(jpeg.slice(start, offset))
+      start = end
+    }
+    offset = end
+  }
+  return start ? new Blob([...parts, jpeg.slice(start)], {type: jpeg.type}) : jpeg
 }

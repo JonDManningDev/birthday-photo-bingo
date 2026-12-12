@@ -106,13 +106,14 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     wasAway.current = away
   }, [away, refreshBoard])
 
-  const pendingPreview = board?.spaces.some(space => space.processingStatus === 'pending' ||
+  const pendingSubmission = board?.spaces.some(space => drafts[space.id]?.state === 'queued' ||
+    space.processingStatus === 'pending' ||
     (!space.currentPhotoVersionId && ['processing', 'after_end', 'occupied'].includes(uploads[space.id] ?? '')))
   useEffect(() => {
-    if (!visible || !pendingPreview || reading) return
+    if (!visible || !pendingSubmission || reading) return
     const timer = window.setTimeout(refreshBoard, 3000)
     return () => window.clearTimeout(timer)
-  }, [visible, pendingPreview, reading, refreshBoard])
+  }, [visible, pendingSubmission, reading, refreshBoard])
 
   useEffect(() => {
     const onVisibility = () => setVisible(document.visibilityState === 'visible')

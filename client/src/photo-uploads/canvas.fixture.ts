@@ -8,6 +8,7 @@ beforeEach(() => {
     drawImage() {}, fillRect() {},
   } as unknown as CanvasRenderingContext2D)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => {
-    callback(new Blob(['prepared'], {type: 'image/jpeg'}))
+    const bytes = new TextEncoder().encode('prepared')
+    callback(Object.assign(new Blob([bytes], {type: 'image/jpeg'}), {arrayBuffer: async () => bytes.buffer}))
   })
 })

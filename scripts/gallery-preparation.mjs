@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
 
-export async function checkPreparation({page, files, attempts, payloads, inspectPhoto}) {
+export async function checkPreparation({page, browser, join, files, attempts, payloads, inspectPhoto}) {
   const button = name => page.getByRole('button', {name, exact: true})
   const tile = index => page.getByRole('main').getByRole('link').nth(index)
   const library = page.getByLabel('Choose from library')
@@ -18,6 +18,7 @@ export async function checkPreparation({page, files, attempts, payloads, inspect
   await button('English').click()
   await page.reload()
   await page.evaluate(() => { globalThis.document.documentElement.style.fontSize = '125%' })
+  const boardUrl = page.url()
   await open(5)
   const loaded = Promise.withResolvers()
   const stall = async route => {
@@ -42,6 +43,46 @@ export async function checkPreparation({page, files, attempts, payloads, inspect
     await status.getByText(/stress.png/).waitFor()
     assert.ok(await button('Upload').isEnabled())
     assert.equal(attempts.length, initial)
+
+    // Another tab shares the device conversion queue. Reloading that tab
+    // loses its unprepared selection before the first page can finish.
+    const tab = await page.context().newPage()
+    tab.setDefaultTimeout(10000)
+    const requests = []
+    tab.on('request', request => {
+      if (request.method() === 'PUT') requests.push(request)
+    })
+    await tab.goto(boardUrl)
+    await tab.getByRole('main').getByRole('link').nth(9).click()
+    await tab.getByRole('link', {name: 'Upload'}).click()
+    await tab.getByLabel('Choose from library').setInputFiles({name: 'draft.png', mimeType: 'image/png', buffer: files[3].buffer})
+    await tab.getByRole('button', {name: 'Upload'}).click()
+    await tab.getByRole('status').getByText('Preparing photo…').waitFor()
+    await tab.reload()
+    await tab.getByRole('link', {name: 'Upload'}).click()
+    await tab.getByText('No image selected').waitFor()
+    assert.equal(requests.length, 0)
+    await tab.close()
+    await page.bringToFront()
+
+    await button('Close').click()
+    await open(10)
+    await select(files[4])
+    await button('Upload').click()
+    await page.getByRole('link', {name: 'Select or retake photo'}).waitFor()
+    const teammate = await browser.newPage({locale: 'en-US', ignoreHTTPSErrors: true})
+    teammate.setDefaultTimeout(10000)
+    await join(teammate)
+    await teammate.goto(page.url())
+    await teammate.getByRole('link', {name: 'Upload'}).click()
+    await teammate.getByLabel('Choose from library').setInputFiles({name: 'winner.png', mimeType: 'image/png', buffer: files[3].buffer})
+    const winner = teammate.waitForResponse('**/accept')
+    await teammate.getByRole('button', {name: 'Upload'}).click()
+    assert.equal((await (await winner).json()).state, 'accepted')
+    await teammate.close()
+    await page.getByText('✓ Complete', {exact: true}).waitFor()
+    await button('Close').click()
+    await tile(5).click()
   } finally {
     loaded.resolve()
   }
@@ -110,4 +151,19 @@ export async function checkPreparation({page, files, attempts, payloads, inspect
   assert.equal((await (await large).json()).boardSpaceId, next)
   await inspectPhoto(high, payloads[initial + 2])
   assert.equal(attempts.length, initial + 3)
+
+  await button('Close').click()
+  await open(9)
+  const big = {name: 'big.png', size: [2048, 1536], buffer: await sharp({
+    create: {width: 4096, height: 3072, channels: 3, background: 'blue'},
+  }).png({compressionLevel: 0}).toBuffer()}
+  assert.ok(big.buffer.length > 32 * 1024 * 1024)
+  const last = space()
+  await select(big)
+  await status.getByText('Ready to upload').waitFor()
+  const final = page.waitForResponse('**/accept')
+  await button('Upload').click()
+  assert.equal((await (await final).json()).boardSpaceId, last)
+  await inspectPhoto(big, payloads[initial + 3])
+  assert.equal(attempts.length, initial + 4)
 }
