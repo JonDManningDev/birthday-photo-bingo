@@ -104,9 +104,21 @@ test('database commands migrate and seed an isolated game', async (t) => {
       (select jsonb_agg(x order by challenge_id, category_id) from challenge_categories x) as categories_by_challenge,
       (select jsonb_agg(x order by game_challenge_id, game_category_id) from game_challenge_categories x) as chapters_by_challenge,
       (select jsonb_agg(x order by game_id, challenge_id) from game_challenge_exclusions x) as exclusions`))[0]
+    const openings = () => query(`select e.id, t.display_name, e.event_type, e.sequence_number,
+      e.occurred_at = g.started_at as at_start,
+      array(select line_key from bingo_lines where scoring_event_id = e.id) as lines,
+      array(select bingo_count from milestone_bonuses where scoring_event_id = e.id) as bonuses
+      from scoring_events e join games g on g.id = e.game_id join teams t on t.id = e.team_id
+      order by e.sequence_number`)
+    const start = await openings()
+    assert.deepEqual(start.map(e => [e.display_name, e.event_type, e.sequence_number, e.at_start, e.lines, e.bonuses]), [
+      ['Birthday Crew', 'game_start', 1, true, [], []],
+      ['Party Guests', 'game_start', 2, true, [], []],
+    ])
     const initial = await snapshot()
     run('local:seed')
     assert.deepEqual(await snapshot(), initial)
+    assert.deepEqual(await openings(), start)
     await db.query("update game_challenges set title_es = 'Deseo de la familia' where title_en = 'Birthday wish'")
     await db.query("delete from game_challenge_categories where game_challenge_id in (select id from game_challenges where title_en = 'Birthday wish')")
     await db.query('delete from game_challenge_exclusions')
@@ -142,6 +154,8 @@ test('database commands migrate and seed an isolated game', async (t) => {
         from challenges where title_en = 'Camera crew' returning id`, [game.id])
       await db.query('delete from board_spaces where board_id in (select id from boards where team_id = $1)', [team.id])
       await db.query('delete from boards where team_id = $1', [team.id])
+      // Discard the zero-point evaluation along with this team's old fixture board.
+      await db.query('delete from scoring_events where team_id = $1', [team.id])
       await db.query('update teams set game_id = $1 where id = $2', [game.id, team.id])
       run('local:seed')
       const removed = await query('delete from board_spaces where game_challenge_id = $1 returning board_id, position', [challenge.id])
