@@ -5,7 +5,7 @@ import { boardCopy } from './board/language'
 import { RouteLink, useGameNavigation, type GameNavigation } from './navigation'
 import { useBoardPage } from './board/Board'
 import { Leaderboard } from './leaderboard/Leaderboard'
-import type { SessionContext } from './team-access/api'
+import type { BoardSession } from './team-access/api'
 import { leaderboardCopy } from './leaderboard/language'
 import styles from './App.module.css'
 
@@ -29,7 +29,7 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
 }
 
 export function JoinedGame({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
-  gameId: string, session: SessionContext, restoreSession: () => void,
+  gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
   const navigation = useGameNavigation()
   const standings = navigation.route.leaderboard

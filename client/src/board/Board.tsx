@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { TeamAccessError, type SessionContext } from '../team-access/api'
+import { TeamAccessError, type BoardSession } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
 import { PhotoPreview } from './PhotoPreview'
@@ -16,7 +16,7 @@ import styles from './Board.module.css'
 
 export function useBoardPage({gameId, session, language, restoreSession, navigation, active}: {
   language: Language, navigation: GameNavigation, active: boolean,
-  gameId: string, session: SessionContext, restoreSession: () => void,
+  gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
   const [board, setBoard] = useState<TeamBoard>()
   const [drafts, setDrafts] = useState<Record<string, File | undefined>>({})
@@ -47,7 +47,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   }, [])
   const {uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
   const cachedBoard = useRef<TeamBoard | undefined>(undefined)
-  const lastSession = useRef<SessionContext | undefined>(undefined)
+  const lastSession = useRef<BoardSession | undefined>(undefined)
   const lastTile = useRef<string | null>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const words = boardCopy[language]

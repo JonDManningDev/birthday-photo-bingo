@@ -3,7 +3,94 @@ import { test } from 'node:test'
 import { createApp } from '../server/src/app.ts'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
+import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
+
+test('preparing a lobby makes a separate game without issuing boards or starting scoring', async t => {
+  const {run, settings, cleanup} = disposableProject()
+  t.after(cleanup)
+  run('local:services')
+  run('local:migrate')
+  const link = run('local:prepare', 'pipe').toString()
+  const gameId = link.match(/\?game=([0-9a-f-]{36})/)?.[1]
+  assert.ok(gameId)
+  const db = connectDatabase(settings('services.env').DATABASE_URL)
+  t.after(() => db.destroy())
+  assert.deepEqual(await db.selectFrom('games').select(['id', 'started_at', 'ended_at']).execute(),
+    [{id: gameId, started_at: null, ended_at: null}])
+  assert.deepEqual(await db.selectFrom('boards').select('id').execute(), [])
+  assert.deepEqual(await db.selectFrom('scoring_events').select('id').execute(), [])
+  const pool = await db.selectFrom('game_challenges as c')
+    .innerJoin('game_challenge_categories as a', 'a.game_challenge_id', 'c.id')
+    .innerJoin('game_categories as k', 'k.id', 'a.game_category_id')
+    .where('c.game_id', '=', gameId).where('k.game_id', '=', gameId).select('c.challenge_id').distinct().execute()
+  assert.equal(pool.length, 16)
+  const pins = settings('team-pins-' + gameId + '.env')
+  assert.ok(/^\d{4}$/.test(pins.BIRTHDAY_CREW_PIN) && /^\d{4}$/.test(pins.PARTY_GUESTS_PIN))
+
+  await t.test('preparing the same game again preserves its edited pool and leaves the started fixture alone', async () => {
+    await db.updateTable('game_challenges').set({title_es: 'La familia'}).where('game_id', '=', gameId).execute()
+    run('local:seed')
+    const snapshot = async () => Promise.all(['games', 'game_challenges', 'boards', 'scoring_events']
+      .map(table => db.selectFrom(table).selectAll().orderBy('id').execute()))
+    const saved = await snapshot()
+    run('local:prepare', 'pipe', gameId)
+    assert.deepEqual(await snapshot(), saved)
+    const currentPins = settings('team-pins-' + gameId + '.env')
+    assert.ok(currentPins.BIRTHDAY_CREW_PIN === pins.BIRTHDAY_CREW_PIN && currentPins.PARTY_GUESTS_PIN === pins.PARTY_GUESTS_PIN)
+  })
+
+  await t.test('two guests and the host team join before Start and resume after restart', async t => {
+    const app = createApp(db)
+    t.after(() => app.close())
+    const base = '/api/games/' + gameId
+    const {teams} = (await app.inject({url: base + '/teams'})).json()
+    assert.deepEqual(teams.map(team => team.displayName), ['Birthday Crew', 'Party Guests'])
+    const join = async (team, pin, isHostTeam) => {
+      const reply = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin}})
+      assert.equal(reply.statusCode, 200)
+      const context = reply.json()
+      assert.ok(context.sessionId)
+      assert.deepEqual(context, {
+        sessionId: context.sessionId, game: {id: gameId, phase: 'before_start'},
+        team: {id: team.id, displayName: team.displayName, isHostTeam}, boardId: null, hostAccess: null,
+      })
+      assert.ok(reply.headers['set-cookie'].includes('Max-Age=2592000'))
+      return {context, headers: {cookie: reply.headers['set-cookie'].split(';')[0]}}
+    }
+    const first = await join(teams[1], pins.PARTY_GUESTS_PIN, false)
+    const second = await join(teams[1], pins.PARTY_GUESTS_PIN, false)
+    const host = await join(teams[0], pins.BIRTHDAY_CREW_PIN, true)
+    assert.notEqual(first.context.sessionId, second.context.sessionId)
+    assert.equal((await app.inject({url: '/api/games/' + fixtureId(1) + '/session', headers: first.headers})).statusCode, 401)
+    await db.destroy()
+    run('local:down')
+    run('local:setup')
+    run('local:prepare', 'pipe', gameId)
+    const env = {...settings('services.env'), ...settings('storage.env')}
+    const resumed = connectDatabase(env.DATABASE_URL)
+    const storage = createObjectStorage(env)
+    const restarted = createApp(resumed, storage)
+    t.after(async () => { await restarted.close(); storage.close(); await resumed.destroy() })
+    for (const {context, headers} of [first, second, host]) {
+      const reply = await restarted.inject({url: base + '/session', headers})
+      assert.deepEqual(reply.json(), context)
+    }
+    await t.test('a lobby session cannot access a board, stage a photo or earn points', async () => {
+      const {headers} = first
+      const path = base + '/photo-upload-attempts/' + fixtureId(991)
+      assert.equal((await restarted.inject({url: base + '/boards/' + fixtureId(990), headers})).statusCode, 403)
+      const begin = await restarted.inject({method: 'PUT', url: path, headers, payload: {boardSpaceId: fixtureId(992)}})
+      assert.equal(begin.statusCode, 409)
+      assert.equal(begin.json().code, 'before_start')
+      const accept = await restarted.inject({method: 'POST', url: path + '/accept', headers})
+      assert.equal(accept.statusCode, 409)
+      assert.equal(accept.json().code, 'before_start')
+      assert.deepEqual(await resumed.selectFrom('photo_upload_attempts').select('id').execute(), [])
+      assert.deepEqual(await resumed.selectFrom('scoring_events').where('game_id', '=', gameId).select('id').execute(), [])
+    })
+  })
+})
 
 test('guests join and return to the same team through the party link', async t => {
   const { run, settings, cleanup } = disposableProject()
@@ -43,7 +130,9 @@ test('guests join and return to the same team through the party link', async t =
   assert.ok(/; SameSite=Strict/i.test(cookie), 'cookie must be same-site')
   assert.equal(first.headers['cache-control'], 'private, no-store')
   const session = first.json()
-  assert.deepEqual(session.team, {id: guestId, displayName: 'Party Guests'})
+  assert.deepEqual(session.team, {id: guestId, displayName: 'Party Guests', isHostTeam: false})
+  assert.deepEqual(session.game, {id: fixtureId(1), phase: 'playing'})
+  assert.equal(session.hostAccess, null)
   assert.ok(session.boardId)
   assert.ok(session.sessionId)
   const read = (credential, gameBase = base) => app.inject({

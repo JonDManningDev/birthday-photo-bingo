@@ -302,13 +302,28 @@ Run `npm.cmd run test:local:phone` with Docker running. The disposable checks co
 
 On December 10, 2026, the disposable tests passed on Windows using real Garage. A desktop Chromium run on the LAN IP exercised the button and reported **33 bytes matched** and **403**. That run allowed the local test certificate in an isolated browser context. Node separately validated the TLS chain and IP address against the exported root. The [physical iPhone rehearsal](#physical-iphone-submissions-december-11-2026) confirmed the same upload check in Safari.
 
+### Prepare a fresh game before Start
+
+With local services running and migrations applied, run `npm.cmd run local:prepare` from the repository root. For a new project that only needs a waiting lobby, run these commands in order.
+
+```powershell
+npm.cmd run local:services
+npm.cmd run local:migrate
+npm.cmd run local:storage
+npm.cmd run local:prepare
+```
+
+Save the printed `/?game=<uuid>` path. Append it to the development origin or phone gateway address on each device. Read the four-digit PINs privately from the printed file location, `.local/<project>/team-pins-<uuid>.env`. Birthday Crew is the designated host team. Party Guests is the guest team. Each game has its own 16 challenge selections, team identities and PIN file. Joining either team opens the waiting lobby. Uploads open at Start.
+
+Every invocation without an ID creates another game. To resume the same game after `local:down`, restart services, migrations and storage as above, then use the saved link. To repeat preparation for a specific game, run `npm.cmd run local:prepare -- <uuid>` with its UUID. This preserves the existing game, including its phase, selections and sessions. Keep its PIN file with the volumes. Ordinary `local:setup` still prepares the separate automatically started fixture at the root link. It leaves waiting games alone.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
 
 The server development command reads the default project's runtime database URL. For a disposable project, pass its `DATABASE_URL` from its own `services.env` in the server environment. A compiled server without `DATABASE_URL` still serves the health endpoint. The HTTP-only Secure cookie needs trusted HTTPS on a phone. Loopback localhost works for desktop development.
 
-A join creates a separate 30-day device session on the team's existing board. Five wrong guesses from one client address against a team pause further guesses for a minute in the local API process. To revoke a device, set its `team_sessions.revoked_at` to the current timestamp using authorized database access. The next session read prompts the guest to rejoin. The browser stores the language choice, a prior-join indicator and pending upload attempt IDs in local storage when available. Each attempt ID is scoped to the game, team, device session and space. The selected file stays in memory. After a reload the board can recover an attempt recorded by the server and ask the guest to select the photo again if its bytes are missing.
+A join creates a separate 30-day team session on each device, even before the team receives a board. Five wrong guesses from one client address against a team pause further guesses for a minute in the local API process. To revoke a device, set its `team_sessions.revoked_at` to the current timestamp using authorized database access. The next session read prompts the guest to rejoin. The browser stores the language choice, a prior-join indicator and pending upload attempt IDs in local storage when available. Each attempt ID is scoped to the game, team, device session and space. The selected file stays in memory. After a reload the board can recover an attempt recorded by the server and ask the guest to select the photo again if its bytes are missing.
 
 Run `npm.cmd run test:local:team-access` for registered Fastify route checks using its own disposable PostgreSQL project. The Windows desktop Chrome check exercised Spanish detection, an incorrect PIN, an English override, two browser profiles on the same board, page reload and expiry at 375 × 667 and 320 × 480. Physical Safari is a separate rehearsal step.
 

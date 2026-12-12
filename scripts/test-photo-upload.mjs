@@ -376,8 +376,8 @@ test('two teams and a teammate contest the first milestone before a partially cl
   assert.equal(leaderboard.statusCode, 200)
   const [winner, runnerUp] = events[0].team_id === guest.team.id ? [guest.team, crew.team] : [crew.team, guest.team]
   assert.deepEqual(leaderboard.json().standings, [
-    {...winner, rank: 1, bingoCount: 1, bonusPoints: 1, totalPoints: 2},
-    {...runnerUp, rank: 2, bingoCount: 1, bonusPoints: 0, totalPoints: 1},
+    {id: winner.id, displayName: winner.displayName, rank: 1, bingoCount: 1, bonusPoints: 1, totalPoints: 2},
+    {id: runnerUp.id, displayName: runnerUp.displayName, rank: 2, bingoCount: 1, bonusPoints: 0, totalPoints: 1},
   ])
   const jobs = await queue.query("select key from graphile_worker.jobs where task_identifier = 'process_photo'")
   assert.equal(jobs.rowCount, 8)

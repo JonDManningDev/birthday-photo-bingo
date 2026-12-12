@@ -4,19 +4,20 @@ import type { DB } from './types.js'
 import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
 import { hashPin } from '../team-access/pin.js'
 
-export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
-  const gameId = fixtureId(1)
+export async function prepareLocalGame(db: Kysely<DB>, pins: [string, string], gameId: string) {
+  const fixture = gameId === fixtureId(1)
   const hashes = await Promise.all(pins.map(hashPin))
   await db.transaction().execute(async tx => {
     const game = await tx.insertInto('games').values({
       id: gameId, name: 'Birthday Photo Bingo',
     }).onConflict(c => c.column('id').doNothing()).returning('id').executeTakeFirst()
+    if (!game && !fixture) return
     await tx.insertInto('teams').values([
-      { id: fixtureId(2), game_id: gameId, display_name: 'Birthday Crew', is_host_team: true },
-      { id: fixtureId(3), game_id: gameId, display_name: 'Party Guests', is_host_team: false },
+      { id: fixture ? fixtureId(2) : undefined, game_id: gameId, display_name: 'Birthday Crew', is_host_team: true, pin_hash: hashes[0] },
+      { id: fixture ? fixtureId(3) : undefined, game_id: gameId, display_name: 'Party Guests', is_host_team: false, pin_hash: hashes[1] },
     ]).onConflict(c => c.doNothing()).execute()
     // Upgraded teams start without a credential. A rerun must preserve a host's existing hash.
-    for (const [index, hash] of hashes.entries()) {
+    if (!game) for (const [index, hash] of hashes.entries()) {
       await tx.updateTable('teams').set({ pin_hash: hash }).where('id', '=', fixtureId(index + 2))
         .where('pin_hash', 'is', null).execute()
     }
@@ -38,7 +39,7 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
       .where('id', 'in', [...copies.keys()]).where('id', '!=', excludedGrandparents).where('is_active', '=', true).execute()
     if (!selections.length) return
     await tx.insertInto('game_challenges').values(selections.map(({ id, default_required, ...wording }) => ({
-      ...wording, id: copies.get(id)!, game_id: gameId, challenge_id: id, is_required: default_required && id !== optionalBirthdayWish,
+      ...wording, id: fixture ? copies.get(id)! : undefined, game_id: gameId, challenge_id: id, is_required: default_required && id !== optionalBirthdayWish,
     }))).execute()
     const categories = await tx.selectFrom('categories as c')
       .innerJoin('challenge_categories as a', 'a.category_id', 'c.id')
@@ -47,7 +48,7 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
       .select(['c.id', 'c.name_en', 'c.name_es', 'c.default_chapter_order', 'c.host_intro_en', 'c.host_intro_es', 'c.team_intro_en', 'c.team_intro_es']).execute()
     if (categories.length) {
       await tx.insertInto('game_categories').values(categories.map(({ id, default_chapter_order, ...wording }) => ({
-        ...wording, id, game_id: gameId, category_id: id, chapter_order: default_chapter_order,
+        ...wording, id: fixture ? id : undefined, game_id: gameId, category_id: id, chapter_order: default_chapter_order,
       }))).execute()
     }
     await tx.insertInto('game_challenge_categories').columns(['game_challenge_id', 'game_category_id'])
@@ -57,6 +58,11 @@ export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
         .where('g.game_id', '=', gameId).where('c.game_id', '=', gameId)
         .select(['g.id as game_challenge_id', 'c.id as game_category_id'])).execute()
   })
+}
+
+export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
+  const gameId = fixtureId(1)
+  await prepareLocalGame(db, pins, gameId)
   for (const teamKey of [2, 3]) {
     const teamId = fixtureId(teamKey)
     const boardId = await issueBoard(db, teamId, fixtureRandom(teamKey), 'setup')

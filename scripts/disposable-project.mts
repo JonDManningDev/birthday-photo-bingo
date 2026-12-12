@@ -15,8 +15,8 @@ export function disposableProject() {
   })
   delete env.BINGO_S3_ENDPOINT
   delete env.BINGO_S3_SIGNING_ENDPOINT
-  const run = (command: string, stdio: StdioOptions = 'inherit') =>
-    execFileSync(process.execPath, [process.env.npm_execpath!, 'run', command], { cwd: root, env, stdio })
+  const run = (command: string, stdio: StdioOptions = 'inherit', ...args: string[]) =>
+    execFileSync(process.execPath, [process.env.npm_execpath!, 'run', command, ...(args.length ? ['--', ...args] : [])], { cwd: root, env, stdio })
   const settings = (file: string) => parseEnv(readFileSync(join(directory, file), 'utf8'))
   const cleanup = () => {
     if (existsSync(directory)) {

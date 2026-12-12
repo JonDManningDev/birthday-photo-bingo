@@ -1,24 +1,11 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { localComposeProject } from './local-compose.mts'
+import { prepareSecret, prepareTeamPins } from './local-secrets.mjs'
 
 const { project, disposable, directory, env, compose } = localComposeProject(process.env)
-
-function prepareSecret(destination, contents) {
-  if (!existsSync(destination)) {
-    const temporary = destination + '.' + randomUUID()
-    writeFileSync(temporary, contents, { mode: 0o600 })
-    try {
-      linkSync(temporary, destination)
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error
-    } finally {
-      unlinkSync(temporary)
-    }
-  }
-}
 
 function publishedPort(service, port) {
   const address = compose(['port', service, port]).trim()
@@ -30,8 +17,7 @@ function start() {
   for (const name of ['postgres_password', 'migration_password', 'runtime_password', 'worker_password']) {
     prepareSecret(join(directory, 'secrets', name), randomBytes(32).toString('hex'))
   }
-  const pin = () => String(randomInt(10000)).padStart(4, '0')
-  prepareSecret(join(directory, 'team-pins.env'), `BIRTHDAY_CREW_PIN=${pin()}\nPARTY_GUESTS_PIN=${pin()}\n`)
+  prepareTeamPins(join(directory, 'team-pins.env'))
   prepareSecret(join(directory, 'secrets', 'garage.env'), 'GARAGE_RPC_SECRET=' + randomBytes(32).toString('hex'))
   compose(['up', '-d', '--wait', '--wait-timeout', '120'], { stdio: 'inherit' })
   compose(['exec', '-T', 'postgres', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'birthday_photo_bingo'], {
