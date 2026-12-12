@@ -4,12 +4,17 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import {afterEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
 
+// jsdom exposes the element but doesn't implement native modal controls.
+HTMLDialogElement.prototype.showModal = function () { this.open = true }
+HTMLDialogElement.prototype.close = function () { this.open = false }
+
 const game = '00000000-0000-4000-8000-000000000001'
 const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
 const space = {id: 'one', bingoLineKeys: [], currentPhotoVersionId: null, pendingAttemptId: null,
   challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose', es: 'Posa'}, artworkKey: 'balloon'}}
 const key = 'bingo.attempt.' + game + '.team.device.one'
-const receipt = {state: 'accepted', attemptId: 'original', photoVersionId: 'version', boardSpaceId: 'one', isScoringEligible: true}
+const receipt = {state: 'accepted', attemptId: 'original', photoVersionId: 'version', boardSpaceId: 'one', isScoringEligible: true,
+  score: {eventId: 'event', lineKeys: [], bingoCounts: [], milestones: [], pointsEarned: 0, bingoCount: 0, bonusPoints: 0, totalPoints: 0}}
 
 afterEach(() => {
   cleanup()
@@ -18,6 +23,88 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+test('a missed multi-line award appears once on recovery even if a stale attempt is retried on reopening', async () => {
+  const score = {eventId: 'award', lineKeys: ['column_1', 'diagonal_up'], bingoCounts: [5, 6], milestones: [6],
+    pointsEarned: 3, bingoCount: 6, bonusPoints: 5, totalPoints: 11}
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
+    return Response.json({...receipt, score})
+  })
+  localStorage.setItem(key, 'original')
+  const app = render(<App />)
+  const popup = await screen.findByRole('dialog', {name: '5th and 6th bingos!'})
+  expect(popup.textContent).toContain('+2 line points')
+  expect(popup.textContent).toContain('+1 bonus point for reaching the 6th bingo first')
+  fireEvent.click(screen.getByRole('button', {name: 'Keep playing'}))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  app.unmount()
+  localStorage.setItem(key, 'original')
+  render(<App />)
+  await screen.findByRole('link', {name: /Balloon pals.*Complete · Processing/})
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('reopening with two recovered awards only replays the one still waiting to appear', async () => {
+  localStorage.setItem(key, 'first')
+  localStorage.setItem(key.replace('.one', '.two'), 'second')
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing',
+      spaces: [space, {...space, id: 'two'}]})
+    const first = url.endsWith('/first')
+    const count = first ? 1 : 2
+    return Response.json({...receipt, attemptId: first ? 'first' : 'second', boardSpaceId: first ? 'one' : 'two',
+      score: {eventId: 'event-' + count, lineKeys: ['row_' + count], bingoCounts: [count], milestones: [count],
+        pointsEarned: 2, bingoCount: count, bonusPoints: count, totalPoints: count * 2}})
+  })
+  const app = render(<App />)
+  await waitFor(() => expect(screen.getAllByRole('link', {name: /Complete · Processing/})).toHaveLength(2))
+  expect(screen.getByRole('dialog').textContent).toContain('1st bingo!')
+  app.unmount()
+  render(<App />)
+  await screen.findByRole('dialog', {name: '2nd bingo!'})
+  fireEvent.click(screen.getByRole('button', {name: 'Keep playing'}))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test.each([
+  ['en', false, '1st bingo!', '+1 line point', 'Keep playing'],
+  ['es', false, '¡Bingo! 1.º', '+1 punto por línea', 'Seguir jugando'],
+  ['en', true, '2nd and 3rd bingos!', '+2 bonus points for reaching the 2nd and 3rd bingos first', 'Keep playing'],
+  ['es', true, '¡Bingo! 2.º y 3.º', '+2 puntos extra por ser los primeros en lograr los bingos 2.º y 3.º', 'Seguir jugando'],
+] as const)('an accepted play appears over the leaderboard in %s (multiple lines %s)', async (language, multiple, title, points, action) => {
+  let accept!: () => void
+  const score = multiple
+    ? {eventId: 'hats', lineKeys: ['row_2', 'column_4'], bingoCounts: [2, 3], milestones: [2, 3], pointsEarned: 4,
+      bingoCount: 3, bonusPoints: 3, totalPoints: 6}
+    : {eventId: 'first', lineKeys: ['row_1'], bingoCounts: [1], milestones: [], pointsEarned: 1,
+      bingoCount: 1, bonusPoints: 0, totalPoints: 1}
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
+    if (url.endsWith('/leaderboard')) return Response.json({sessionId: session.sessionId, phase: 'playing', standings: []})
+    if (!url.endsWith('/accept')) return Response.json({state: 'staged', attemptId: url.split('/').at(-1)})
+    await new Promise<void>(resolve => { accept = resolve })
+    return Response.json({...receipt, attemptId: url.split('/').at(-2), score})
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals/}))
+  fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
+  await selectPhoto(new File(['image'], 'photo.jpeg'))
+  fireEvent.click(screen.getByRole('link', {name: 'Leaderboard'}))
+  if (language === 'es') fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  const table = await screen.findByRole('table')
+  await act(async () => accept())
+  const popup = screen.getByRole('dialog', {name: title})
+  expect(popup.textContent).toContain(points)
+  if (!multiple) expect(popup.textContent).not.toMatch(/bonus|extra/)
+  fireEvent.click(screen.getByRole('button', {name: action}))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('table')).toBe(table)
+  expect(location.hash).toBe('#view=leaderboard')
 })
 
 test('reopening after a lost acceptance reply recovers the original receipt without another transfer', async () => {
@@ -32,6 +119,7 @@ test('reopening after a lost acceptance reply recovers the original receipt with
   render(<App />)
   await screen.findByRole('link', {name: /Balloon pals.*Complete · Processing/})
   expect(attempts).toEqual(['GET original'])
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(localStorage.getItem(key)).toBeNull()
 })
 
