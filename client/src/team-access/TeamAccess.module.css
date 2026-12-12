@@ -2,10 +2,12 @@
   padding: 1.2rem; background: var(--surface); border: 1px solid var(--border);
   border-bottom-width: 4px; margin: 2rem auto;
 }
-.panel h2 { margin: 0 0 1rem; font-size: 1.6rem; }
+.panel h2 { margin: 0 0 1rem; font-size: 1.6rem; overflow-wrap: anywhere; }
 .skeleton { height: 44px; margin-top: 1rem; background: var(--skeleton); }
 .teams { display: grid; gap: 0.7rem; }
-.team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em; text-align: left; }
+.team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em; text-align: left; overflow-wrap: anywhere; }
+.name { width: 100%; min-height: 44px; font: inherit; }
+.back { background: var(--tertiary); }
 .team small { background: var(--badge); padding: 0.25em; }
 .label { display: block; margin: 1rem 0 0.5rem; }
 .pin { font: inherit; max-width: 100%; min-height: 44px; width: 8ch; text-align: center; letter-spacing: 0.15em; }

@@ -50,6 +50,10 @@ export const readSession = (gameId: string, signal: AbortSignal) =>
   request<SessionContext>(base(gameId) + '/session', { signal })
 export const listTeams = (gameId: string, signal: AbortSignal) =>
   request<{ teams: ListedTeam[] }>(base(gameId) + '/teams', { signal })
+export const createTeam = (gameId: string, displayName: string, pin: string, confirmPin: string) =>
+  request<SessionContext>(base(gameId) + '/teams', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({displayName, pin, confirmPin}),
+  })
 export const joinTeam = (gameId: string, teamId: string, pin: string) =>
   request<SessionContext>(base(gameId) + '/teams/' + encodeURIComponent(teamId) + '/join', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
