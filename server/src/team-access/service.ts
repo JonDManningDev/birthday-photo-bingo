@@ -14,7 +14,7 @@ export async function readCurrentGame(db: Kysely<DB>) {
 }
 
 export async function listTeams(db: Kysely<DB>, gameId: string) {
-  return db.selectFrom('teams').select(['id', 'display_name as displayName'])
+  return db.selectFrom('teams').select(['id', 'display_name as displayName', 'is_host_team as isHostTeam'])
     .select(eb => eb.exists(eb.selectFrom('team_sessions').select('id')
       .whereRef('team_id', '=', 'teams.id').where('revoked_at', 'is', null)
       .where('expires_at', '>', sql<Date>`current_timestamp`)).as('alreadyJoined'))

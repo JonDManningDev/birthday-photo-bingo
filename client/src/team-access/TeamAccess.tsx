@@ -1,3 +1,5 @@
+import {HostClaim} from '../host-access/HostClaim'
+import {hostCopy} from '../host-access/language'
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
@@ -5,7 +7,7 @@ import { createTeam, joinTeam, listTeams, readCurrentGame, readSession, TeamAcce
 import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
 
-type AccessForm = {kind: 'create'} | {kind: 'confirm' | 'join', team: ListedTeam}
+type AccessForm = {kind: 'create' | 'host'} | {kind: 'confirm' | 'join', team: ListedTeam}
 
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
   | { kind: 'joined', session: TeamSession, hostAccess: HostAccess }
@@ -70,9 +72,6 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   const pendingRead = useRef<AbortController | null>(null)
   const access = view.kind === 'joined' ? view.hostAccess : null
   const sessionId = view.kind === 'joined' ? view.session.sessionId : undefined
-  const [renewingId, setRenewingId] = useState<string>()
-  const renewing = !!access && renewingId === access.hostSessionId
-  const setRenewing = (value: boolean) => setRenewingId(value ? access?.hostSessionId : undefined)
   const setAccess = useCallback((next: HostAccess) => {
     setView(current => {
       if (current.kind !== 'joined' || current.session.sessionId !== sessionId || current.hostAccess?.hostSessionId !== access?.hostSessionId) return current
@@ -100,8 +99,6 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   }, [joinedKey])
 
   useEffect(() => {
-    // The old cookie is revoked before the password response installs the replacement.
-    if (renewing) return
     const controller = new AbortController()
     const { signal } = controller
     async function restore() {
@@ -132,7 +129,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
     void restore()
     return () => controller.abort()
-  }, [gameId, joinedKey, reload, renewing, rememberJoin])
+  }, [gameId, joinedKey, reload, rememberJoin])
 
   useEffect(() => {
     if (view.kind !== 'joined') return
@@ -151,9 +148,9 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
   if (view.kind === 'joined') {
     const {session} = view
-    if (session.boardId === null) return <NoBoardGame host={{access, setAccess, renewing, setRenewing}} key={session.sessionId} gameId={gameId} session={session}
+    if (session.boardId === null) return <NoBoardGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
-    return <JoinedGame host={{access, setAccess, renewing, setRenewing}} key={session.sessionId} gameId={gameId} session={session}
+    return <JoinedGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
   }
 
@@ -174,6 +171,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
     const back = () => setForm(undefined)
 
+    if (form?.kind === 'host') return <HostClaim gameId={gameId} language={language} joined={joined}
+      back={() => { back(); setReload(value => value + 1) }} />
     if (form?.kind === 'confirm') return <section className={styles.panel}>
       <h2>{words.joinQuestion(form.team.displayName)}</h2>
       <div className={styles.actions}>
@@ -195,6 +194,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       )}</div>
       <div className={styles.actions}>
         <button className={styles.primary} onClick={() => setForm({kind: 'create'})}>{words.create}</button>
+        {!view.teams.some(team => team.isHostTeam) &&
+          <button onClick={() => setForm({kind: 'host'})}>{hostCopy[language].claim}</button>}
       </div>
     </section>
   }
@@ -243,7 +244,7 @@ function PinForm({gameId, team, language, joined, back}: {
       <input id="team-name" className={styles.name} autoFocus required value={displayName} disabled={busy}
         onChange={event => setDisplayName(event.target.value)} />
     </>}
-    <label className={styles.label} htmlFor="team-pin">{words.pin}</label>
+    <label className={styles.label} htmlFor="team-pin">{team?.isHostTeam ? hostCopy[language].pin : words.pin}</label>
     <input id="team-pin" className={styles.pin} type="password" inputMode="numeric" pattern="[0-9]{4}"
       autoComplete="off" maxLength={4} autoFocus={!!team} required value={pin} disabled={busy}
       onChange={event => setPin(event.target.value)} />
@@ -253,7 +254,7 @@ function PinForm({gameId, team, language, joined, back}: {
         autoComplete="off" maxLength={4} required value={confirmPin} disabled={busy}
         onChange={event => setConfirmPin(event.target.value)} />
     </>}
-    {error && <p role="alert">{words[error]}</p>}
+    {error && <p role="alert">{team?.isHostTeam && error === 'invalid_pin' ? hostCopy[language].invalid_pin : words[error]}</p>}
     <div className={styles.actions}>
       <button className={styles.primary} disabled={busy}>
         {team ? busy ? words.joining : words.join : busy ? words.creating : words.submit}

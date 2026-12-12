@@ -237,8 +237,8 @@ test('guests join and return to the same team through the party link', async t =
   const initial = await list()
   assert.equal(initial.statusCode, 200)
   assert.deepEqual(initial.json(), {teams: [
-    {id: fixtureId(2), displayName: 'Birthday Crew', alreadyJoined: false},
-    {id: fixtureId(3), displayName: 'Party Guests', alreadyJoined: false},
+    {id: fixtureId(2), displayName: 'Birthday Crew', isHostTeam: true, alreadyJoined: false},
+    {id: fixtureId(3), displayName: 'Party Guests', isHostTeam: false, alreadyJoined: false},
   ]})
 
   const join = (teamId, pin, gameBase = base) => app.inject({

@@ -35,8 +35,8 @@ export const sessionContext = {
 export const teamList = {
   type: 'object', required: ['teams'], properties: {
     teams: { type: 'array', items: {
-      type: 'object', required: ['id', 'displayName', 'alreadyJoined'],
-      properties: { ...teamProperties, alreadyJoined: { type: 'boolean' } },
+      type: 'object', required: ['id', 'displayName', 'isHostTeam', 'alreadyJoined'],
+      properties: { ...teamProperties, isHostTeam: {type: 'boolean'}, alreadyJoined: { type: 'boolean' } },
     } },
   },
 } as const

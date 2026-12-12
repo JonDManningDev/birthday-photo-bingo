@@ -41,3 +41,36 @@ test('a host can correct the PIN, sign out on this device and reopen controls in
   fireEvent.click(screen.getByRole('button', {name: 'Iniciar sesión'}))
   await screen.findByRole('button', {name: 'Cerrar sesión de anfitrión'})
 })
+
+test('only an unclaimed lobby offers host sign-in, which opens controls immediately', async () => {
+  history.replaceState(null, '', '/?game=party')
+  localStorage.setItem('bingo.language', 'en')
+  const team = {id: 'host', displayName: 'Family', isHostTeam: true}
+  let claimed = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/teams')) return Response.json({teams: claimed ? [team] : []})
+    if (url.endsWith('/host/claim') && init?.body === JSON.stringify({displayName: 'Family', pin: '0123'})) {
+      claimed = true
+      return Response.json({
+        sessionId: 'phone', game: {id: 'party', phase: 'before_start'}, team, boardId: null,
+        hostAccess: {hostSessionId: 'controls', expiresAt: new Date(Date.now() + 60_000).toISOString()},
+      })
+    }
+    if (url.endsWith('/host/readiness')) return new Promise(() => {})
+    return Response.json({code: 'session_required'}, {status: 401})
+  })
+  const page = render(<App />)
+  fireEvent.click(await screen.findByRole('button', {name: 'Sign in as host'}))
+  fireEvent.change(screen.getByLabelText('Team name'), {target: {value: 'Family'}})
+  fireEvent.change(screen.getByLabelText('4-digit host PIN'), {target: {value: '0123'}})
+  fireEvent.click(screen.getByRole('button', {name: 'Sign in'}))
+  await screen.findByRole('button', {name: 'Sign out of host controls'})
+  page.unmount()
+  render(<App />)
+  const row = await screen.findByRole('button', {name: 'Family'})
+  expect(screen.queryByRole('button', {name: 'Sign in as host'})).toBeNull()
+  fireEvent.click(row)
+  fireEvent.click(screen.getByRole('button', {name: 'Continue'}))
+  screen.getByLabelText('4-digit host PIN')
+  expect(screen.queryByLabelText('4-digit team PIN')).toBeNull()
+})

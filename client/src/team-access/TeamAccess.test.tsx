@@ -55,7 +55,7 @@ test('the host team gets bilingual setup instructions before authenticating', as
   screen.getByRole('heading', {name: '¡Prepara el juego!'})
   screen.getByText(/Abre Anfitrión/)
   fireEvent.click(screen.getByRole('link', {name: 'Anfitrión'}))
-  screen.getByLabelText('Contraseña de anfitrión')
+  screen.getByLabelText('PIN de anfitrión de 4 dígitos')
   expect(screen.queryByText('Antes de empezar')).toBeNull()
 })
 

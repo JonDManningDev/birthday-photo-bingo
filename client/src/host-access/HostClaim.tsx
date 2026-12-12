@@ -10,7 +10,6 @@ type Props = {
   gameId: string
   joined: (session: SessionContext) => void
   back?: () => void
-  stale?: () => void
   restoreSession?: () => void
 }
 
@@ -18,7 +17,7 @@ export function HostClaim(props: Props & {back: () => void}) {
   return <HostSignIn {...props} />
 }
 
-export function HostSignIn({gameId, language, joined, back, stale, restoreSession}: Props) {
+export function HostSignIn({gameId, language, joined, back, restoreSession}: Props) {
   const words = hostCopy[language]
   const [name, setName] = useState('')
   const [pin, setPin] = useState('')
@@ -38,7 +37,6 @@ export function HostSignIn({gameId, language, joined, back, stale, restoreSessio
     } catch (failure) {
       const code = failure instanceof TeamAccessError ? failure.message : ''
       if (restoreSession && ['session_expired', 'session_required', 'host_team_required'].includes(code)) return restoreSession()
-      if (code === 'host_claimed' || code === 'claim_closed' || code === 'name_taken') stale?.()
       setError(code === 'invalid_pin' || code === 'invalid_name' || code === 'name_taken' || code === 'host_claimed'
         || code === 'claim_closed' || code === 'session_changed' || code === 'too_many_guesses' ? code : 'unavailable')
       setBusy(false)
