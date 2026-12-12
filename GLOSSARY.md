@@ -4,13 +4,17 @@ Guests meet through a shared photo game and take home a collection of their part
 
 ## Language
 
-**Team**: A family, couple or individual playing on one **board**. Members can play from multiple phones.
+**Team**: A family, couple or individual joining the game together. Each competing team shares one **board** across its members’ phones.
 
 **Team PIN**: The shared four-digit code guests use to join their **team** from a phone.
 
 **Host**: The organizer who controls the game and receives the party-wide collection.
 
-**Host team**: The **host**’s designated playing **team**. A phone joined to this team can sign in to host controls.
+**Host team**: The **host**’s designated **team**. Its members can sign in to host controls, and the **host** decides during setup whether the team also competes.
+
+**Host and play**: The participation choice in which the **host team** competes for **bingos** and **milestone bonuses** alongside the other **teams**.
+
+**Host only**: The participation choice in which the **host team** manages the game without receiving a **board** or a leaderboard rank.
 
 **Challenge library**: The reusable collection of **photo challenges** and **categories** from which the **host** selects challenges for a game.
 
@@ -34,4 +38,4 @@ Guests meet through a shared photo game and take home a collection of their part
 
 **Walk-in start**: The moment a new **team** receives its first **board** during play. Its starting **bingos** earn line points and any **milestone bonuses** still available at that moment.
 
-**Scoring event**: A **team**’s initial evaluation at Start, a **walk-in start**, or the first eligible **submission** for a space. One event can earn zero or more **bingos** and **milestone bonuses**.
+**Scoring event**: A competing **team**’s initial evaluation at Start, a **walk-in start**, or the first eligible **submission** for a space. One event can earn zero or more **bingos** and **milestone bonuses**.
