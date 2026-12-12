@@ -8,6 +8,7 @@ export type Access = Awaited<ReturnType<typeof configureAccess>>
 export async function configureAccess(db: Kysely<DB>, env: NodeJS.ProcessEnv) {
   const pin = env.HOST_PIN
   if (typeof pin !== 'string' || !/^[0-9]{4}$/.test(pin)) throw new Error('HOST_PIN must contain four digits.')
+  const expected = Buffer.from(pin)
   const key = guestPinKey(env)
   await verifyGuestPinKey(db, key)
   // Keep a database snapshot from disclosing a four-digit PIN by offline enumeration.
@@ -28,7 +29,7 @@ export async function configureAccess(db: Kysely<DB>, env: NodeJS.ProcessEnv) {
       }, 60_000).unref()
     }
     if (window.count >= 5) return Math.ceil((window.until - now) / 1000)
-    if (timingSafeEqual(Buffer.from(guess), Buffer.from(pin))) return true
+    if (timingSafeEqual(Buffer.from(guess), expected)) return true
     window.count++
     return false
   }
