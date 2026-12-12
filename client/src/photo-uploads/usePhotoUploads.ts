@@ -7,13 +7,16 @@ import {uploadPhoto, type SubmissionScore} from './api'
 import {prepareGalleryPhoto} from './preparationQueue'
 import {duringTransfer} from './transfer'
 
-export type Draft = {name: string, state: 'queued' | 'preparing' | 'invalid' | 'ready'}
+export type Draft =
+  | {name: string, state: 'queued' | 'preparing' | 'invalid' | 'ready'}
+  | {name: string, state: 'decoder', requested: boolean}
 interface Selection {
   cancel: AbortController
   requested: boolean
   jpeg?: Blob
+  retry?: File
 }
-export type UploadState = 'preparing' | 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
+export type UploadState = 'decoder' | 'preparing' | 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
 interface Attempt {
   id: string
   historical?: boolean
@@ -169,17 +172,22 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     void transfer(spaceId, attempt, true, file)
   }
 
-  async function select(spaceId: string, file: File) {
+  async function select(spaceId: string, file: File, requested = false) {
     selections.current.get(spaceId)?.cancel.abort()
-    const job: Selection = {requested: false, cancel: new AbortController()}
+    const job: Selection = {requested, cancel: new AbortController()}
     selections.current.set(spaceId, job)
     const name = file.name
-    setDrafts(current => ({...current, [spaceId]: {name, state: 'preparing'}}))
+    setDrafts(current => ({...current, [spaceId]: {name, state: requested ? 'queued' : 'preparing'}}))
     let jpeg: Blob
     try {
       jpeg = await prepareGalleryPhoto(file, job.cancel.signal)
-    } catch {
+    } catch (error) {
       if (selections.current.get(spaceId) !== job) return
+      if (error instanceof Error && error.name === 'HeicDownloadError') {
+        job.retry = file
+        setDrafts(current => ({...current, [spaceId]: {name, state: 'decoder', requested: job.requested}}))
+        return
+      }
       selections.current.delete(spaceId)
       setDrafts(current => ({...current, [spaceId]: {name, state: 'invalid'}}))
       return
@@ -197,6 +205,10 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
 
   function uploadDraft(spaceId: string) {
     const job = selections.current.get(spaceId)
+    if (job?.retry) {
+      void select(spaceId, job.retry, job.requested)
+      return job.requested
+    }
     if (!job || job.requested) return false
     job.requested = true
     if (job.jpeg) {

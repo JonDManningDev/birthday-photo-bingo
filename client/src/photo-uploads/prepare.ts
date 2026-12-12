@@ -1,9 +1,9 @@
-import {nativeDecode} from './nativeDecode'
+import {decodePhoto} from './heic'
 
 const maxBytes = 2 * 1024 * 1024
 
 export async function convertToJpeg(file: File) {
-  const image = await nativeDecode(file)
+  const image = await decodePhoto(file)
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas')
   try {
     const context = canvas.getContext('2d')

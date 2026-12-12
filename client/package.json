@@ -9,6 +9,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "libheif-js": "1.23.7",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

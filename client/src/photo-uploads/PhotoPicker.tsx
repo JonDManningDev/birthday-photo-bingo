@@ -34,7 +34,9 @@ export function PhotoPicker({language, title, detailHref, back, close, draft, se
         <span>{words.imageStatus(draft?.name)}</span>
         <span>{draft && words[draft.state]}</span>
       </p>
-      <button className={styles.primary} disabled={!draft || draft.state === 'invalid' || draft.state === 'queued'} onClick={submit}>{words.upload}</button>
+      <button className={styles.primary} disabled={!draft || draft.state === 'invalid' || draft.state === 'queued'} onClick={submit}>
+        {draft?.state === 'decoder' ? draft.requested ? words.retry : words.retryPreparation : words.upload}
+      </button>
     </div>
     <div className={styles.group}>
       <RouteLink className="tertiary" href={detailHref} navigate={back}>{words.back}</RouteLink>

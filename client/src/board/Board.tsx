@@ -55,12 +55,13 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   function statusFor(space: BoardSpace) {
     const state = drafts[space.id]?.state
     if (state === 'queued') return photoStatus(space, 'preparing')
-    if (state === 'invalid') return photoStatus(space, 'invalid')
+    if (state === 'invalid' || state === 'decoder') return photoStatus(space, state)
     return photoStatus(space, uploads[space.id])
   }
+  const draft = selected && drafts[selected.id]
   const upload = selected && statusFor(selected)
   const eligible = selected?.challenge && !selected.currentPhotoVersionId && board?.phase !== 'before_start'
-  const needsFile = upload === 'reselect' || upload === 'invalid' || upload === 'too_large' || upload === 'failed'
+  const needsFile = upload === 'decoder' || upload === 'reselect' || upload === 'invalid' || upload === 'too_large' || upload === 'failed'
   const canPick = eligible && (!upload || needsFile || upload === 'preparing')
   const showPicker = route.picker && canPick
   const uploadWords = uploadCopy[language]
@@ -160,7 +161,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       )}</div>
     </section>}
     {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
-      draft={drafts[selected.id]} setFile={file => void select(selected.id, file)}
+      draft={draft} setFile={file => void select(selected.id, file)}
       detailHref={detailHref(selected.id)} back={returnToDetail} close={returnToBoard} submit={() => {
         if (uploadDraft(selected.id)) returnToDetail()
       }} />}
@@ -177,6 +178,9 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       {selected.currentPhotoVersionId && <PhotoPreview key={selected.currentPhotoVersionId} gameId={gameId}
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
         title={title} language={language} restoreSession={restoreSession} />}
+      {eligible && draft?.state === 'decoder' && <button onClick={() => uploadDraft(selected.id)}>
+        {draft.requested ? uploadWords.retry : uploadWords.retryPreparation}
+      </button>}
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
       {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile || upload === 'preparing' ? uploadWords.choose : uploadWords.upload}</RouteLink>}
     </section>}

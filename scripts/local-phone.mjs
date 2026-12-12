@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import { once } from 'node:events'
@@ -60,6 +61,13 @@ await preview({
   plugins: [{
     name: 'local-phone-probe',
     configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const asset = req.url.split('?')[0]
+        if (/^\/assets\/libheif-bundle-[\w-]+\.mjs$/.test(asset) && existsSync(join(root, 'client/dist', asset))) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        }
+        next()
+      })
       server.middlewares.use('/phone-check', phoneProbe(appOrigin, storage, signer))
     },
   }],

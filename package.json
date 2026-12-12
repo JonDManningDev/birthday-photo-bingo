@@ -47,7 +47,8 @@
     "test:local:host-access": "tsx --test scripts/test-host-access.mjs",
     "test:local:readiness": "tsx --test scripts/test-game-readiness.mjs",
     "test:local:recovery": "npm run build --workspace client && tsx --test scripts/test-gallery-recovery.mjs",
-    "test:local:gallery": "npm run build --workspace client && tsx --test scripts/test-gallery.mjs"
+    "test:local:gallery": "npm run build --workspace client && tsx --test scripts/test-gallery.mjs",
+    "test:local:heic": "npm run build --workspace client && tsx --test scripts/test-heic.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
