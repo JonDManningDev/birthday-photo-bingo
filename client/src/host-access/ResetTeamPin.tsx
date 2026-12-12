@@ -46,6 +46,7 @@ function ResetDialog({scope, team, language, handleAccessError, title, close}: P
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'pending' | 'saved' | 'unavailable' | 'team_unavailable'>()
   const busy = status === 'pending'
+  const saveLabel = busy ? words.pending : words.save
   const valid = /^[0-9]{4}$/.test(pin)
   useLayoutEffect(() => {
     const popup = dialog.current!
@@ -79,8 +80,8 @@ function ResetDialog({scope, team, language, handleAccessError, title, close}: P
         <input id="replacement-pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4}"
           required disabled={busy || status === 'team_unavailable'} value={pin} onChange={event => { setPin(event.target.value); setStatus(undefined) }} />
         {(status === 'unavailable' || status === 'team_unavailable') && <p role="alert">{copy[language][status]}</p>}
-        <button className={styles.primary} data-saving={busy} disabled={busy || !valid || status === 'team_unavailable'}>
-          <span role="status">{busy ? words.pending : words.save}</span>
+        <button className={styles.primary} aria-label={saveLabel} data-saving={busy} disabled={busy || !valid || status === 'team_unavailable'}>
+          <span role="status">{saveLabel}</span>
         </button>
       </>}
       <button type="button" className="tertiary" disabled={busy} onClick={close}>

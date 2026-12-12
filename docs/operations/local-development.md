@@ -347,6 +347,10 @@ From **Host controls** in the current game, choose **Share game / Compartir jueg
 
 With Docker Desktop, Chrome and Poppler (`pdfinfo` and `pdftoppm` on PATH), run `npm.cmd run test:local:invitation` from the repository root. This separate browser check builds the client and uses a disposable project for both the hosted configuration and loopback gateway. It intercepts the print dialog and uses Chrome's PDF renderer. The local jsQR decoder checks each screenshot, PNG and rasterized PDF against the expected URL. Inspect the Letter and A4 renderings in the ignored `.local/invitations/` directory for readable instructions, clear margins and absence of private content.
 
+### Check the lobby in Chrome
+
+With Docker Desktop running and desktop Chrome installed, run `npm.cmd run test:local:lobby` from the repository root. The command builds the production client and starts disposable local services. It runs an English Host and play game and a Spanish Host only game from the empty lobby through End, including real uploads of synthetic images, worker previews and a late submission. See the [lobby acceptance report](lobby-acceptance.md) for the story review, simulated conditions and invitation checks.
+
 ### Review game readiness
 
 Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, current teams and challenge counts together. The choice locks at Start. Teams arriving or leaving during review do not require another confirmation. Start uses the roster at that instant.
