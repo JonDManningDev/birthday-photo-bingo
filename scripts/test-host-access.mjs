@@ -1,3 +1,5 @@
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
 import {setTimeout as delay} from 'node:timers/promises'
 import {sql} from 'kysely'
 import assert from 'node:assert/strict'
@@ -109,14 +111,7 @@ test('host access belongs to one phone in one game', async t => {
     await db.transaction().execute(async trx => {
       await trx.selectFrom('host_credentials').select('game_id').where('game_id', '=', gameId).forUpdate().execute()
       signingIn = signIn(first.cookie).then(reply => reply)
-      let waiting = false
-      for (let i = 0; i < 250 && !waiting; i++) {
-        await sql`select pg_stat_clear_snapshot()`.execute(trx)
-        const blocked = await sql`select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting`.execute(trx)
-        waiting = blocked.rows[0].waiting
-        if (!waiting) await delay(20)
-      }
-      assert.ok(waiting)
+      await waitForBlockedRequest(trx)
       await trx.updateTable('team_sessions').set({revoked_at: new Date()}).where('id', '=', first.session.sessionId).execute()
     })
     const denied = await signingIn
@@ -133,5 +128,201 @@ test('host access belongs to one phone in one game', async t => {
     assert.equal(limited.json().code, 'too_many_guesses')
     assert.ok(Number(limited.headers['retry-after']) > 0)
     assert.deepEqual(await restore(phone.cookie), phone.session)
+  })
+})
+
+async function waitForBlockedRequest(trx) {
+  let waiting = false
+  for (let i = 0; i < 250 && !waiting; i++) {
+    await sql`select pg_stat_clear_snapshot()`.execute(trx)
+    const blocked = await sql`select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting`.execute(trx)
+    waiting = blocked.rows[0].waiting
+    if (!waiting) await delay(20)
+  }
+  assert.ok(waiting)
+}
+
+const secret = () => randomBytes(24).toString('base64url')
+
+// Simulate the private terminal only in the command process. Do not echo its output on failure.
+async function hostCommand(env, gameId, password) {
+  const tty = 'data:text/javascript,' + encodeURIComponent('process.stdin.isTTY = process.stdout.isTTY = true')
+  const command = password ? 'local:host-setup' : 'local:host-regenerate'
+  const child = spawn(process.execPath, [process.env.npm_execpath, 'run', command, '--', gameId], {
+    env: {...env, NODE_OPTIONS: '--import=' + tty}, timeout: 30_000, windowsHide: true,
+  })
+  let output = ''
+  let errors = ''
+  child.stdout.on('data', data => {
+    output += data
+    if (password && output.endsWith('(hidden): ')) child.stdin.write(password + '\n')
+  })
+  child.stderr.on('data', data => { errors += data })
+  const [status] = await once(child, 'close')
+  assert.equal(status, 0)
+  const code = output.trim().split(/\r?\n/).at(-1)
+  assert.ok(/^[A-Za-z0-9_-]{32}$/.test(code))
+  assert.ok(!errors.includes(code) && (!password || !output.includes(password) && !errors.includes(password)))
+  return code
+}
+
+test('credential changes preserve team access and isolate games', async t => {
+  const {env, run, settings, cleanup} = disposableProject()
+  t.after(cleanup)
+  run('local:services')
+  run('local:migrate')
+  run('local:seed')
+  const db = connectDatabase(settings('services.env').DATABASE_URL)
+  const app = createApp(db)
+  t.after(async () => { await app.close(); await db.destroy() })
+  const gameId = fixtureId(1)
+  const base = '/api/games/' + gameId
+  const password = secret()
+  const code = await hostCommand(env, gameId, password)
+  const pins = settings('team-pins.env')
+  async function join(teamId = fixtureId(2), pin = pins.BIRTHDAY_CREW_PIN, game = base) {
+    const result = await app.inject({method: 'POST', url: game + '/teams/' + teamId + '/join', payload: {pin}})
+    assert.equal(result.statusCode, 200)
+    return {cookie: result.headers['set-cookie'].split(';')[0], session: result.json()}
+  }
+  const post = (path, cookie, payload, game = base) => app.inject({
+    method: 'POST', url: game + '/host/' + path, headers: {cookie}, payload,
+  })
+  const restore = async (cookie, game = base) => (await app.inject({url: game + '/session', headers: {cookie}})).json()
+  const renewed = (phone, result) => {
+    assert.equal(result.statusCode, 200)
+    assert.ok(/^__Host-bingo_host_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/.test(result.headers['set-cookie']))
+    return phone.cookie + '; ' + result.headers['set-cookie'].split(';')[0]
+  }
+  const link = run('local:prepare', 'pipe').toString()
+  const otherGame = link.match(/\?game=([0-9a-f-]{36})/)?.[1]
+  assert.ok(otherGame)
+  const other = '/api/games/' + otherGame
+  const otherPassword = secret()
+  await hostCommand(env, otherGame, otherPassword)
+  const teams = (await app.inject({url: other + '/teams'})).json().teams
+  const elsewhere = await join(teams.find(team => team.displayName === 'Birthday Crew').id,
+    settings('team-pins-' + otherGame + '.env').BIRTHDAY_CREW_PIN, other)
+  const unaffected = renewed(elsewhere, await post('session', elsewhere.cookie, {password: otherPassword}, other))
+  const first = await join()
+  const second = await join()
+  const one = renewed(first, await post('session', first.cookie, {password}))
+  const two = renewed(second, await post('session', second.cookie, {password}))
+  const board = async () => (await app.inject({url: base + '/boards/' + first.session.boardId, headers: {cookie: first.cookie}})).json()
+  const before = await board()
+  assert.equal(before.spaces.length, 16)
+  const next = secret()
+  const change = (cookie, currentPassword = password, newPassword = next) =>
+    post('password', cookie, {currentPassword, newPassword})
+  assert.equal((await change(first.cookie)).statusCode, 403)
+  assert.equal((await change(one, secret())).json().code, 'invalid_password')
+  assert.equal((await change(one, password, '   ')).statusCode, 400)
+  assert.ok((await restore(two)).hostAccess)
+  const changed = await change(one)
+  const fresh = renewed(first, changed)
+  assert.deepEqual(await restore(fresh), changed.json())
+  assert.ok(changed.json().hostAccess)
+  assert.deepEqual(await restore(one), first.session)
+  assert.deepEqual(await restore(two), second.session)
+  assert.equal((await post('session', second.cookie, {password})).json().code, 'invalid_password')
+  const signedIn = renewed(second, await post('session', second.cookie, {password: next}))
+  assert.deepEqual(await board(), before)
+  assert.ok((await restore(unaffected, other)).hostAccess)
+
+  const recover = (cookie, recoveryCode = code, newPassword = secret()) =>
+    post('recovery', cookie, {recoveryCode, newPassword})
+  const guest = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
+  assert.equal((await recover(guest.cookie)).statusCode, 403)
+  assert.equal((await post('recovery?teamId=ignored', first.cookie, {recoveryCode: code, newPassword: secret()})).statusCode, 400)
+  assert.equal((await post('recovery', first.cookie, {recoveryCode: code, newPassword: secret(), isHostTeam: true})).statusCode, 400)
+  assert.equal((await recover(elsewhere.cookie)).statusCode, 401)
+  assert.equal((await recover(first.cookie, secret())).json().code, 'invalid_recovery_code')
+  assert.ok((await restore(fresh)).hostAccess)
+  let previous = next
+  let displaced = signedIn
+  for (let i = 0; i < 2; i++) {
+    const replacement = secret()
+    const recovered = await recover(first.cookie, code, replacement)
+    assert.equal(recovered.statusCode, 200)
+    assert.ok(recovered.headers['set-cookie'].startsWith('__Host-bingo_host_session=;'))
+    assert.ok(recovered.headers['set-cookie'].includes('Max-Age=0'))
+    assert.deepEqual(recovered.json(), first.session)
+    assert.deepEqual(await restore(fresh), first.session)
+    assert.deepEqual(await restore(displaced), second.session)
+    assert.equal((await post('session', second.cookie, {password: previous})).json().code, 'invalid_password')
+    displaced = renewed(second, await post('session', second.cookie, {password: replacement}))
+    previous = replacement
+    assert.ok((await restore(unaffected, other)).hostAccess)
+    assert.deepEqual(await board(), before)
+  }
+
+  const regenerated = await hostCommand(env, gameId)
+  assert.ok(code !== regenerated)
+  assert.equal((await recover(first.cookie)).json().code, 'invalid_recovery_code')
+  assert.ok((await restore(displaced)).hostAccess)
+  const finalPassword = secret()
+  assert.equal((await recover(first.cookie, regenerated, finalPassword)).statusCode, 200)
+  assert.deepEqual(await restore(displaced), second.session)
+  const latest = renewed(first, await post('session', first.cookie, {password: finalPassword}))
+  assert.ok((await restore(unaffected, other)).hostAccess)
+
+  await t.test('a host signing out while a change waits prevents the password change', async () => {
+    let pending
+    await db.transaction().execute(async trx => {
+      await trx.selectFrom('host_credentials').select('game_id').where('game_id', '=', gameId).forUpdate().execute()
+      pending = change(latest, finalPassword, secret()).then(reply => reply)
+      await waitForBlockedRequest(trx)
+      const signedOut = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: latest}})
+      assert.equal(signedOut.statusCode, 200)
+    })
+    const denied = await pending
+    assert.equal(denied.statusCode, 403)
+    assert.ok(!denied.headers['set-cookie'])
+    assert.deepEqual(await restore(latest), first.session)
+  })
+
+  const active = renewed(first, await post('session', first.cookie, {password: finalPassword}))
+  await t.test('recovery rechecks team membership after credential verification', async () => {
+    let pending
+    await db.transaction().execute(async trx => {
+      await trx.selectFrom('host_credentials').select('game_id').where('game_id', '=', gameId).forUpdate().execute()
+      pending = recover(second.cookie, regenerated).then(reply => reply)
+      await waitForBlockedRequest(trx)
+      await trx.updateTable('team_sessions').set({revoked_at: new Date()}).where('id', '=', second.session.sessionId).execute()
+    })
+    const denied = await pending
+    assert.equal(denied.statusCode, 401)
+    assert.equal(denied.json().code, 'session_expired')
+    assert.ok((await restore(active)).hostAccess)
+  })
+
+  await t.test('concurrent wrong recovery codes are limited separately from password guesses', async () => {
+    const attempt = recoveryCode => app.inject({
+      method: 'POST', url: base + '/host/recovery', remoteAddress: '127.0.0.2',
+      headers: {cookie: first.cookie}, payload: {recoveryCode, newPassword: secret()},
+    })
+    const replies = await Promise.all(Array.from({length: 6}, () => attempt(secret())))
+    assert.equal(replies.filter(reply => reply.json().code === 'invalid_recovery_code').length, 5)
+    const limited = await attempt(regenerated)
+    assert.equal(limited.statusCode, 429)
+    assert.ok(Number(limited.headers['retry-after']) > 0)
+    assert.ok((await restore(active)).hostAccess)
+  })
+
+  await t.test('failure to issue the replacement session rolls back the password and revocations', async () => {
+    const owner = connectDatabase(settings('services.env').MIGRATION_DATABASE_URL)
+    try {
+      await sql`revoke insert on host_sessions from bingo_app`.execute(owner)
+      const failed = await change(active, finalPassword, secret())
+      assert.equal(failed.statusCode, 503)
+      assert.ok(!failed.headers['set-cookie'])
+      assert.ok((await restore(active)).hostAccess)
+      await sql`grant insert on host_sessions to bingo_app`.execute(owner)
+      const signedIn = await app.inject({method: 'POST', url: base + '/host/session', remoteAddress: '127.0.0.2',
+        headers: {cookie: first.cookie}, payload: {password: finalPassword}})
+      assert.equal(signedIn.statusCode, 200)
+    } finally {
+      await owner.destroy()
+    }
   })
 })

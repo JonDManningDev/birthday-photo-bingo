@@ -1,3 +1,4 @@
+import {registerGameReadiness} from './game-readiness/routes.js'
 import { registerGameLog } from './game-log/routes.js'
 import {registerHostAccess} from './host-access/routes.js'
 import { photoLimits } from './photo-uploads/verify-photo.js'
@@ -29,6 +30,7 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
     })
     party.register(registerTeamAccess, { db })
     party.register(registerHostAccess, { db })
+    party.register(registerGameReadiness, { db })
     party.register(registerGameLog, { db, storage })
     party.register(registerBoards, { db })
     party.register(registerLeaderboard, { db })

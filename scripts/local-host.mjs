@@ -4,11 +4,11 @@ import {createInterface} from 'node:readline/promises'
 import {Writable} from 'node:stream'
 import {parseEnv} from 'node:util'
 import {connectDatabase} from '../server/src/database/connect.ts'
-import {setupHostCredentials} from '../server/src/host-access/service.ts'
+import {regenerateHostCode, setupHostCredentials} from '../server/src/host-access/service.ts'
 import {localProjectName} from './local-compose.mts'
 
-const gameId = process.argv[2]
-if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(gameId) || process.argv.length !== 3) {
+const [operation, gameId] = process.argv.slice(2)
+if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(gameId) || process.argv.length !== 4) {
   throw new Error('Provide the game UUID from the party link.')
 }
 if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Use a private interactive terminal.')
@@ -19,8 +19,13 @@ try {
   const team = await db.selectFrom('teams').where('game_id', '=', gameId)
     .where('is_host_team', '=', true).select('id').executeTakeFirst()
   if (!team) throw new Error('Prepare the game and its host team first.')
-  const password = await promptPassword()
-  const code = await setupHostCredentials(db, gameId, password)
+  let code
+  if (operation === 'regenerate') {
+    code = await regenerateHostCode(db, gameId)
+    if (!code) throw new Error('Set up host credentials first.')
+  } else if (operation === 'setup') {
+    code = await setupHostCredentials(db, gameId, await promptPassword())
+  } else throw new Error('Unknown host credential command.')
   if (code) process.stdout.write('Save this reusable recovery code privately. It will only be shown once.\n' + code + '\n')
   else process.stdout.write('Host credentials already exist. Nothing changed.\n')
 } finally {

@@ -30,7 +30,8 @@
     "local:types": "tsx scripts/local-database.mjs types",
     "local:types:check": "tsx scripts/local-database.mjs types:check",
     "local:seed": "tsx scripts/local-database.mjs seed",
-    "local:host-setup": "tsx scripts/local-host.mjs",
+    "local:host-setup": "tsx scripts/local-host.mjs setup",
+    "local:host-regenerate": "tsx scripts/local-host.mjs regenerate",
     "local:prepare": "tsx scripts/local-database.mjs prepare",
     "verify:local": "tsx scripts/verify-local.mjs",
     "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup",
@@ -42,7 +43,8 @@
     "test:local:photo-processing": "tsx --test scripts/test-photo-processing.mjs",
     "local:media": "node scripts/start-local-media.mjs",
     "local:retry-photo": "node scripts/local-retry-photo.mjs",
-    "test:local:host-access": "tsx --test scripts/test-host-access.mjs"
+    "test:local:host-access": "tsx --test scripts/test-host-access.mjs",
+    "test:local:readiness": "tsx --test scripts/test-game-readiness.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -125,6 +125,8 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     payload: {password}, headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
   assert.equal(authenticated.statusCode, 200)
   assert.ok(authenticated.json().hostAccess.expiresAt)
+  const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
+  assert.deepEqual(leaderboard.json().standings.map(team => [team.id, team.totalPoints]), [[guests, 2], [crew, 0]])
   for (const team of [fixtureId(5), fixtureId(6)]) {
     const session = await app.inject({method: 'POST', url: '/api/games/' + otherGame + '/teams/' + team + '/join', payload: {pin: '5136'}})
     const fullBoard = await readBoard(otherGame, session)

@@ -504,3 +504,27 @@ test('host game log distinguishes the game transition from each opening evaluati
     assert.equal((await readLog(host, '*')).statusCode, 403)
   })
 })
+
+test('host password change and recovery preserve the team’s photos, scores and staged upload', async t => {
+  const {app, db, base, join, pins, read, play, stage, accept} = await uploadGame(t)
+  const phone = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const spaces = (await read(phone)).json().spaces
+  for (const space of spaces.slice(0, 4)) await play(space, phone.cookie)
+  const pending = await stage(spaces[4], phone.cookie)
+  const before = (await read(phone)).json()
+  assert.equal(before.score.totalPoints, 2)
+  const password = randomUUID()
+  const recoveryCode = await setupHostCredentials(db, fixtureId(1), password)
+  const post = (path, payload, cookie = phone.cookie) => app.inject({
+    method: 'POST', url: base + '/host/' + path, headers: {cookie}, payload,
+  })
+  const signedIn = await post('session', {password})
+  assert.equal(signedIn.statusCode, 200)
+  const both = phone.cookie + '; ' + signedIn.headers['set-cookie'].split(';')[0]
+  assert.equal((await post('password', {currentPassword: password, newPassword: randomUUID()}, both)).statusCode, 200)
+  assert.deepEqual((await read(phone)).json(), before)
+  assert.equal((await post('recovery', {recoveryCode, newPassword: randomUUID()})).statusCode, 200)
+  assert.deepEqual((await read(phone)).json(), before)
+  assert.equal((await accept(pending.id, phone.cookie)).statusCode, 200)
+  assert.ok((await read(phone)).json().spaces[4].currentPhotoVersionId)
+})

@@ -36,7 +36,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
         const [space] = await query('insert into board_spaces (board_id, position) values ($1, 1) returning *', [board.id])
         run('local:migrate')
         assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null }])
-        assert.deepEqual(await query('select * from games'), [game])
+        assert.deepEqual(await query('select * from games'), [{...game, host_team_competes: true}])
         assert.deepEqual(await query('select * from boards'), [board])
         assert.deepEqual(await query('select * from board_spaces'), [{...space, current_photo_version_id: null}])
         await db.query('delete from board_spaces where id = $1', [space.id])

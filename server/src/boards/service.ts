@@ -52,6 +52,7 @@ export async function startGame(db: Kysely<DB>, gameId: string) {
       .expression(tx.selectFrom('teams as t').innerJoin('games as g', 'g.id', 't.game_id')
         .innerJoin('boards as b', 'b.team_id', 't.id')
         .where('g.id', '=', gameId)
+        .where(eb => eb.or([eb('t.is_host_team', '=', false), eb('g.host_team_competes', '=', true)]))
         .select(eb => ['t.game_id', 't.id as team_id', eb.val('game_start').as('event_type'),
           sql<number>`row_number() over (order by t.id)`.as('sequence_number'),
           eb.ref('g.started_at').$notNull().as('occurred_at')]))
@@ -72,6 +73,7 @@ export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.r
     const team = await tx.selectFrom('teams')
       .innerJoin('games', 'games.id', 'teams.game_id')
       .where('teams.id', '=', teamId)
+      .where(eb => eb.or([eb('teams.is_host_team', '=', false), eb('games.host_team_competes', '=', true)]))
       .$if(mode === 'walk_in', query => query.where('games.started_at', 'is not', null))
       .select(['teams.game_id', 'games.started_at', 'games.ended_at']).forUpdate('games').executeTakeFirstOrThrow()
     const existing = await tx.selectFrom('boards').where('team_id', '=', teamId)
