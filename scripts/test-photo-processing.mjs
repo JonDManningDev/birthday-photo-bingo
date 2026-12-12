@@ -30,6 +30,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     finally { cleanup() }
   })
   run('local:setup')
+  run('local:seed')
   run('local:media')
   const apiBase = () => {
     const port = new URL('tcp://' + compose(['port', 'api', '3000']).trim()).port

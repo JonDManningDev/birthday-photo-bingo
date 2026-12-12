@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import {emptyScore} from './score.fixture'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import '../dialog.fixture'
+
+beforeEach(() => { history.replaceState(null, '', '/?game=party') })
 
 afterEach(() => {
   cleanup()

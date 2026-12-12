@@ -58,7 +58,11 @@ npm.cmd ci
 npm.cmd run local:setup
 ```
 
-Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL 18.3 and single-node Garage 2.3.0. It applies pending migrations, provisions the private bucket and seeds a started game with two 4 × 4 boards. The default loopback ports are 25432 for SQL and 23900 for S3.
+Setup starts the `birthday-photo-bingo` Compose project and waits for PostgreSQL 18.3 and single-node Garage 2.3.0. It applies pending migrations, provisions the private bucket and runs `local:party` to prepare one waiting game with 17 bilingual library challenges, 16 selections and no teams or boards. The default loopback ports are 25432 for SQL and 23900 for S3.
+
+Run `npm.cmd run dev` and open [the party link](http://localhost:5173/) or use the HTTPS gateway root. The root resolves the current game and restores the device’s membership. If setup failed, correct the reported problem, rerun `npm.cmd run local:setup` and select **Try again / Volver a intentar**. An empty lobby means the game is ready for its first team.
+
+Migration 014 leaves every earlier game in place with `is_current = false`. A partial unique index allows only one current game. The first successful `local:party` commits the game and its pool together. Concurrent runs converge on that game. Setup preserves game edits, memberships, boards, photos and scoring history through End. The explicit `local:seed` and `local:prepare` fixtures retain their own links and stay separate from the root.
 
 Run `npm.cmd run local:down` to stop the project. Compose removes its containers and network and retains the PostgreSQL, Garage metadata and object volumes. Run `npm.cmd run local:setup` again to resume. Use the same command after an interrupted setup. Keep the ignored `.local/birthday-photo-bingo/` directory with its credentials for as long as you keep those volumes. Use the same checkout for this development project.
 
@@ -126,7 +130,7 @@ Run these commands from the repository root after starting Docker Desktop.
 npm.cmd run local:services
 npm.cmd run local:migrate
 npm.cmd run local:types:check
-npm.cmd run local:seed
+npm.cmd run local:party
 npm.cmd run test:local:database
 ```
 
@@ -138,9 +142,9 @@ On December 11, 2026, `npm.cmd run test:local:database` upgraded a disposable co
 
 A 320 × 568 browser check against the disposable upgrade showed the score and four highlighted tiles without opening a celebration. Both Minecraft fonts loaded. The header and footer stayed in place in English and Spanish, including Spanish at 125% text size. Opening **En cámara** and closing the challenge returned focus to its tile. Physical phone rehearsal remains separate.
 
-The seed creates **Birthday Photo Bingo**, the **Birthday Crew** host team and **Party Guests** guest team. Its 17 library challenges span two bilingual categories. The game starts with 16 selections and an explicit exclusion for **Grandparents**. **Birthday wish** is required by default in the library and optional in this game.
+For a populated fixture, run `npm.cmd run local:seed`. The seed creates **Birthday Photo Bingo**, the **Birthday Crew** host team and **Party Guests** guest team. Its 17 library challenges span two bilingual categories. The game starts with 16 selections and an explicit exclusion for **Grandparents**. **Birthday wish** is required by default in the library and optional in this game.
 
-The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. After the pool commits, the seed issues one 16-space board per team. Each board uses its own transaction and a repeatable shuffle. The first space is **High five** for Birthday Crew and **Balloon pals** for Party Guests. After both draws succeed, one transaction records Start and an opening scoring event for each team. Both standard boards start with zero submissions and zero points. If the guest draw fails, the host board remains in place and Start waits for the next successful setup. Repeating the seed creates a missing board or fills missing positions on an existing fixture board. Surviving spaces keep their IDs and assignments.
+The seed copies the pool, exclusions, category wording and category assignments in the transaction that creates the game. Repeated runs restore missing fixture library entries and teams. Existing game-owned wording, selections, exclusions and chapter assignments remain as the host edited them. After the pool commits, the seed issues one 16-space board per team. Each board uses its own transaction and a repeatable shuffle. The first space is **High five** for Birthday Crew and **Balloon pals** for Party Guests. After both draws succeed, one transaction records Start and an opening scoring event for each team. Both standard boards start with zero submissions and zero points. If the guest draw fails, the host board remains in place and Start waits for the next successful `local:seed`. Repeating the seed creates a missing board or fills missing positions on an existing fixture board. Surviving spaces keep their IDs and assignments.
 
 If a fixture team is playing in another started game, issuance and repair both draw from that team's current game.
 
@@ -312,7 +316,7 @@ On December 10, 2026, the disposable tests passed on Windows using real Garage. 
 
 ### Prepare a fresh game before Start
 
-With local services running and migrations applied, run `npm.cmd run local:prepare` from the repository root. For a new project that only needs a waiting lobby, run these commands in order.
+Use `npm.cmd run local:setup` for the empty party lobby. For a separate two-team waiting fixture, run these commands from the repository root.
 
 ```powershell
 npm.cmd run local:services
@@ -323,7 +327,7 @@ npm.cmd run local:prepare
 
 Save the printed `/?game=<uuid>` path. Append it to the development origin or phone gateway address on each device. Read the four-digit PINs privately from the printed file location, `.local/<project>/team-pins-<uuid>.env`. Birthday Crew is the designated host team. Party Guests is the guest team. Each game has its own 16 challenge selections, team identities and PIN file. Joining either team opens the waiting lobby. Uploads open at Start.
 
-Every invocation without an ID creates another game. To resume the same game after `local:down`, restart services, migrations and storage as above, then use the saved link. To repeat preparation for a specific game, run `npm.cmd run local:prepare -- <uuid>` with its UUID. This preserves the existing game, including its phase, selections and sessions. Keep its PIN file with the volumes. Ordinary `local:setup` still prepares the separate automatically started fixture at the root link. It leaves waiting games alone.
+Every invocation without an ID creates another game. To resume the same game after `local:down`, restart services, migrations and storage as above, then use the saved link. To repeat preparation for a specific game, run `npm.cmd run local:prepare -- <uuid>` with its UUID. This preserves the existing game, including its phase, selections and sessions. Keep its PIN file with the volumes. Ordinary `local:setup` leaves these explicit fixtures alone.
 
 ### Set up host access
 
@@ -341,7 +345,7 @@ Run `npm.cmd run test:local:host-access` to check credential setup and regenerat
 
 Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, invited teams and challenge counts together. The choice locks at Start.
 
-Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:setup` for the automatic fixture or prepare a fresh game for live play.
+Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:seed` for the automatic fixture or prepare a fresh game for live play.
 
 Choose **Start game** or **Iniciar juego** on the final review. If another phone changes the participation choice, return to setup and review the saved choice again. Start issues all competing boards and opening scores together. If the reply is lost, retry safely. The original Start time, boards and awards stay in place. The host log shows one Start with the initiating host session and a separate opening evaluation for each competing team. Automatically started games keep their original time and unknown host.
 
@@ -367,7 +371,7 @@ The Windows desktop Chrome 158 walkthrough used separate host and guest sessions
 
 ### Join a team from a local browser
 
-After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
+After `local:setup`, run `npm.cmd run local:seed`, then `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
 
 The server development command reads the default project's runtime database URL. For a disposable project, pass its `DATABASE_URL` from its own `services.env` in the server environment. A compiled server without `DATABASE_URL` still serves the health endpoint. The HTTP-only Secure cookie needs trusted HTTPS on a phone. Loopback localhost works for desktop development.
 
@@ -645,7 +649,7 @@ Phone access to Garage requires a trusted, LAN-reachable HTTPS endpoint. Cloudfl
 
 ### Rehearsal before paid hosting
 
-1. Run `npm.cmd run local:setup` from the repository root to prepare the game and two known boards.
+1. Run `npm.cmd run local:setup` and `npm.cmd run local:seed` from the repository root to prepare the separate fixture with two known boards.
 2. Run two phones and 18 scripted teams through the deployed-equivalent upload and acceptance path on the local network. Measure tap-to-next-challenge, transfer, durable acceptance and image-ready times separately. Verify reconnect after an interrupted upload, recovery after a database rollback or lost receipt, and worker retry without duplicate scoring.
 3. Exercise guest and host access in both languages. Download and open the MP4 and ZIP independently of the running app. Encode a full host MP4 under the shared compute limit while another team opens its board and submits a late photo.
 4. Carry the evidence into the hosted rehearsal. Test actual carrier interruptions and latency, the R2 configuration, the starting Render Postgres plan and API responsiveness during encoding. Use BlueStacks results for emulated Android behavior. Physical Android camera and cellular performance remain unverified. [Rehearsal criteria](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13#issuecomment-7597611455)

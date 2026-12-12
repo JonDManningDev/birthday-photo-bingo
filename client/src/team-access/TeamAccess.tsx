@@ -1,7 +1,7 @@
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
+import { joinTeam, listTeams, readCurrentGame, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
 import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
 
@@ -10,6 +10,39 @@ type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: Liste
 
 function joinedView({hostAccess, ...session}: SessionContext) {
   return {kind: 'joined', session, hostAccess} as const
+}
+
+function OpeningGame({language}: {language: Language}) {
+  return <section className={styles.panel} role="status">
+    {copy[language].loading}
+    <div aria-hidden="true" className={styles.skeleton} />
+  </section>
+}
+
+export function CurrentGame(controls: LanguageControls) {
+  const [gameId, setGameId] = useState<string>()
+  const [failure, setFailure] = useState<'party_not_ready' | 'unavailable'>()
+  useEffect(() => {
+    if (failure) return
+    const controller = new AbortController()
+    const {signal} = controller
+    readCurrentGame(signal).then(game => {
+      if (!signal.aborted) setGameId(game.id)
+    }).catch(error => {
+      if (!signal.aborted) setFailure(error instanceof TeamAccessError && error.message === 'party_not_ready'
+        ? 'party_not_ready' : 'unavailable')
+    })
+    return () => controller.abort()
+  }, [failure])
+
+  if (gameId) return <TeamAccess gameId={gameId} {...controls} />
+  const words = copy[controls.language]
+  return <GameShell {...controls} title={words.title}>
+    {failure ? <section className={styles.panel}>
+      <p role="alert">{words[failure]}</p>
+      <button onClick={() => setFailure(undefined)}>{words.retry}</button>
+    </section> : <OpeningGame language={controls.language} />}
+  </GameShell>
 }
 
 export function TeamAccess({ gameId, language, changeLanguage }: { gameId: string } & LanguageControls) {
@@ -129,7 +162,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       <p role="alert">{words.unavailable}</p>
       <button onClick={() => { setView({ kind: 'loading' }); setReload(value => value + 1) }}>{words.retry}</button>
     </section>
-    if (view.kind !== 'picker') return <p role="status">{words.loading}</p>
+    if (view.kind !== 'picker') return <OpeningGame language={language} />
 
     if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
       joined={session => {

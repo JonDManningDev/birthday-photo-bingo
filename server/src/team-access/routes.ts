@@ -5,10 +5,21 @@ import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 import { cookieValue, hostCookie, sessionCookie } from './cookie.js'
-import { errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
-import { joinTeam, listTeams, sessionSeconds } from './service.js'
+import { currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, sessionContext, teamList } from './json-schema.js'
+import { joinTeam, listTeams, readCurrentGame, sessionSeconds } from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db }: { db: Kysely<DB> }) {
+  app.get('/api/games/current', {
+    schema: {
+      querystring: {type: 'object', additionalProperties: false},
+      response: {200: currentGame, 503: errorSchema},
+    },
+  }, async (request, reply) => {
+    const game = await readCurrentGame(db)
+    if (!game) return reply.code(503).send({code: 'party_not_ready', requestId: request.id})
+    return game
+  })
+
   app.get<{ Params: { gameId: string } }>('/api/games/:gameId/teams', {
     schema: { params: gameParams, response: { 200: teamList } },
   }, async request => ({ teams: await listTeams(db, request.params.gameId) }))

@@ -1,17 +1,18 @@
 import {storeValue} from './storage'
 import { useEffect, useState } from 'react'
-import { TeamAccess } from './team-access/TeamAccess'
+import { CurrentGame, TeamAccess } from './team-access/TeamAccess'
 import { initialLanguage } from './team-access/language'
-
-const localGame = '00000000-0000-4000-8000-000000000001'
 
 export function App() {
   const [language, setLanguage] = useState(initialLanguage)
-  const gameId = new URLSearchParams(window.location.search).get('game') ?? localGame
+  const gameId = new URLSearchParams(window.location.search).get('game')
   useEffect(() => { document.documentElement.lang = language }, [language])
-  return <TeamAccess key={gameId} gameId={gameId} language={language} changeLanguage={() => {
+  function changeLanguage() {
     const next = language === 'en' ? 'es' : 'en'
     setLanguage(next)
     storeValue('bingo.language', next)
-  }} />
+  }
+  return gameId === null
+    ? <CurrentGame language={language} changeLanguage={changeLanguage} />
+    : <TeamAccess key={gameId} gameId={gameId} language={language} changeLanguage={changeLanguage} />
 }

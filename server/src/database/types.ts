@@ -100,6 +100,7 @@ export interface Games {
   ended_by_host_session_id: string | null;
   host_team_competes: Generated<boolean>;
   id: Generated<string>;
+  is_current: Generated<boolean>;
   name: string;
   started_at: Timestamp | null;
   started_by_host_session_id: string | null;

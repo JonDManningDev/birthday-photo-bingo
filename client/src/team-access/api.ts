@@ -44,6 +44,8 @@ export async function readConditional<T extends {sessionId: string}>(
 }
 
 const base = (gameId: string) => '/api/games/' + encodeURIComponent(gameId)
+export const readCurrentGame = (signal: AbortSignal) =>
+  request<{id: string}>('/api/games/current', {signal})
 export const readSession = (gameId: string, signal: AbortSignal) =>
   request<SessionContext>(base(gameId) + '/session', { signal })
 export const listTeams = (gameId: string, signal: AbortSignal) =>

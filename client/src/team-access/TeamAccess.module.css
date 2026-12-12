@@ -3,6 +3,7 @@
   border-bottom-width: 4px; margin: 2rem auto;
 }
 .panel h2 { margin: 0 0 1rem; font-size: 1.6rem; }
+.skeleton { height: 44px; margin-top: 1rem; background: var(--skeleton); }
 .teams { display: grid; gap: 0.7rem; }
 .team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em; text-align: left; }
 .team small { background: var(--badge); padding: 0.25em; }

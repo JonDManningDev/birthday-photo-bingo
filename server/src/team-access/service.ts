@@ -6,6 +6,12 @@ import { verifyPin } from './pin.js'
 export const sessionSeconds = 30 * 24 * 60 * 60
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
 
+export async function readCurrentGame(db: Kysely<DB>) {
+  return db.selectFrom('games').where('is_current', '=', true)
+    .where(eb => eb.exists(eb.selectFrom('game_challenges').whereRef('game_id', '=', 'games.id').select('id')))
+    .select('games.id').executeTakeFirst()
+}
+
 export async function listTeams(db: Kysely<DB>, gameId: string) {
   return db.selectFrom('teams').select(['id', 'display_name as displayName'])
     .select(eb => eb.exists(eb.selectFrom('team_sessions').select('id')

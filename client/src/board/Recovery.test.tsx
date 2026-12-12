@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import {emptyScore} from './score.fixture'
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
-import {afterEach, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
 import '../dialog.fixture'
 
-const game = '00000000-0000-4000-8000-000000000001'
+const game = 'party'
 const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
 const space = {id: 'one', bingoLineKeys: [], currentPhotoVersionId: null, pendingAttemptId: null,
   challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose', es: 'Posa'}, artworkKey: 'balloon'}}
 const key = 'bingo.attempt.v2.' + game + '.team.device.one'
 const receipt = {state: 'accepted', attemptId: 'original', photoVersionId: 'version', boardSpaceId: 'one', isScoringEligible: true,
   score: {eventId: 'event', lineKeys: [], bingoCounts: [], milestones: [], pointsEarned: 0, bingoCount: 0, bonusPoints: 0, totalPoints: 0}}
+
+beforeEach(() => { history.replaceState(null, '', '/?game=party') })
 
 afterEach(() => {
   cleanup()

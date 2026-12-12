@@ -37,7 +37,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
         run('local:migrate')
         assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null }])
         assert.deepEqual(await query('select * from games'), [{
-          ...game, host_team_competes: true, started_by_host_session_id: null, ended_by_host_session_id: null,
+          ...game, is_current: false, host_team_competes: true, started_by_host_session_id: null, ended_by_host_session_id: null,
         }])
         await assert.rejects(query('update games set started_at = null'), {code: '23514'})
         await assert.rejects(query("update games set ended_at = started_at - interval '1 second'"), {code: '23514'})
@@ -135,7 +135,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
     await db.query("delete from challenges where title_en = 'Grandparents'")
     run('local:seed')
     assert.deepEqual(await snapshot(), edited)
-    await t.test('ordinary setup restores missing board spaces and preserves surviving IDs and assignments', async () => {
+    await t.test('explicit fixture setup restores missing board spaces and preserves surviving IDs and assignments', async () => {
       const readSpaces = () => query('select * from board_spaces order by board_id, position')
       // One fixture board has locally exchanged challenges at positions 3 and 5.
       const [third, fifth] = await query(`select id, game_challenge_id from board_spaces
@@ -144,7 +144,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
       await db.query('update board_spaces set game_challenge_id = $1 where id = $2', [fifth.game_challenge_id, third.id])
       const before = await readSpaces()
       await db.query('delete from board_spaces where position in (3, 12)')
-      run('local:setup')
+      run('local:seed')
       const after = await readSpaces()
       const survivors = rows => rows.filter(row => row.position !== 3 && row.position !== 12)
       assert.deepEqual(survivors(after), survivors(before))

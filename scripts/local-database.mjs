@@ -8,7 +8,7 @@ import { parseEnv } from 'node:util'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { migrateDatabase } from '../server/src/database/migrate.ts'
-import { prepareLocalGame, seedLocalGame } from '../server/src/database/seed.ts'
+import { prepareCurrentGame, prepareLocalGame, seedLocalGame } from '../server/src/database/seed.ts'
 import { prepareTeamPins } from './local-secrets.mjs'
 import { localProjectName } from './local-compose.mts'
 
@@ -22,12 +22,14 @@ if (operation === 'types' || operation === 'types:check') {
     '--log-level', 'error']
   if (operation === 'types:check') args.push('--verify')
   execFileSync(process.execPath, args, { env: { ...process.env, DATABASE_URL: settings.DATABASE_URL }, stdio: 'inherit' })
-} else if (operation === 'migrate' || operation === 'seed' || operation === 'prepare') {
+} else if (operation === 'migrate' || operation === 'seed' || operation === 'party' || operation === 'prepare') {
   const db = connectDatabase(operation === 'migrate' ? settings.MIGRATION_DATABASE_URL : settings.DATABASE_URL)
   try {
     if (operation === 'migrate') {
       await migrateDatabase(db)
       await runMigrations({connectionString: settings.WORKER_DATABASE_URL})
+    } else if (operation === 'party') {
+      await prepareCurrentGame(db)
     } else if (operation === 'prepare') {
       const gameId = process.argv[3]?.toLowerCase() ?? randomUUID()
       if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(gameId) || gameId === fixtureId(1) || process.argv.length > 4) {
@@ -42,7 +44,9 @@ if (operation === 'types' || operation === 'types:check') {
       await prepareLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN], gameId)
       console.log(`Party link: /?game=${gameId}\nPrivate team PIN file: ${file}`)
     } else {
-      const pins = parseEnv(readFileSync(join('.local', project, 'team-pins.env'), 'utf8'))
+      const file = join('.local', project, 'team-pins.env')
+      prepareTeamPins(file)
+      const pins = parseEnv(readFileSync(file, 'utf8'))
       await seedLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN])
     }
   } finally {

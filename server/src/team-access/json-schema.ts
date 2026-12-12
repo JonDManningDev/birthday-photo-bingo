@@ -1,4 +1,7 @@
 const uuid = { type: 'string', format: 'uuid' } as const
+export const currentGame = {
+  type: 'object', required: ['id'], properties: {id: uuid}, additionalProperties: false,
+} as const
 export const gameParams = {
   type: 'object', required: ['gameId'], properties: { gameId: uuid }, additionalProperties: false,
 } as const

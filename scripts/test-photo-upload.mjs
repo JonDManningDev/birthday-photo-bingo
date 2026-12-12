@@ -24,6 +24,7 @@ async function uploadGame(t) {
     }
   })
   run('local:setup')
+  run('local:seed')
   const env = {...settings('services.env'), ...settings('storage.env')}
   const storage = createObjectStorage(env)
   const db = connectDatabase(env.DATABASE_URL)

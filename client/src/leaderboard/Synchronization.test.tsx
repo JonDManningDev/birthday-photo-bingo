@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import type { TeamBoard } from '../board/api'
 import { emptyScore } from '../board/score.fixture'
@@ -10,6 +10,8 @@ const board = {...session, score: emptyScore, phase: 'playing', spaces: []}
 const standings = [{...session.team, bingoCount: 1, bonusPoints: 1, totalPoints: 2, rank: 1}]
 const current = {sessionId: session.sessionId, phase: 'playing', standings}
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+beforeEach(() => { history.replaceState(null, '', '/?game=party') })
 
 afterEach(() => {
   cleanup()
@@ -57,7 +59,7 @@ test('visible standings poll conditionally every five seconds and stop when hidd
 })
 
 test('failed updates keep the last standings, back off, and recover on localized retry', async () => {
-  history.replaceState(null, '', '/#view=leaderboard')
+  history.replaceState(null, '', '/?game=party#view=leaderboard')
   let reads = 0
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/session')) return Response.json(session)
@@ -87,7 +89,7 @@ test('failed updates keep the last standings, back off, and recover on localized
 })
 
 test('after End standings stay still until a guest requests an update or returns to the page', async () => {
-  history.replaceState(null, '', '/#view=leaderboard')
+  history.replaceState(null, '', '/?game=party#view=leaderboard')
   let reads = 0
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/session')) return Response.json(session)
@@ -147,7 +149,7 @@ test('teammates catch up on board re-entry, foreground and reconnect without awa
 })
 
 test('an offline return still gives standings a retry and resumes polling when service recovers', async () => {
-  history.replaceState(null, '', '/#view=leaderboard')
+  history.replaceState(null, '', '/?game=party#view=leaderboard')
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   let offline = false
   let reads = 0

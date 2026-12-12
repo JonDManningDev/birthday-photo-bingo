@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { localComposeProject } from './local-compose.mts'
-import { prepareSecret, prepareTeamPins } from './local-secrets.mjs'
+import { prepareSecret } from './local-secrets.mjs'
 
 const { project, disposable, directory, env, compose } = localComposeProject(process.env)
 
@@ -17,7 +17,6 @@ function start() {
   for (const name of ['postgres_password', 'migration_password', 'runtime_password', 'worker_password']) {
     prepareSecret(join(directory, 'secrets', name), randomBytes(32).toString('hex'))
   }
-  prepareTeamPins(join(directory, 'team-pins.env'))
   prepareSecret(join(directory, 'secrets', 'garage.env'), 'GARAGE_RPC_SECRET=' + randomBytes(32).toString('hex'))
   compose(['up', '-d', '--wait', '--wait-timeout', '120'], { stdio: 'inherit' })
   compose(['exec', '-T', 'postgres', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'birthday_photo_bingo'], {

@@ -42,7 +42,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   }
   const guests = fixtureId(3)
   const crew = fixtureId(2)
-  const pin = settings('team-pins.env').PARTY_GUESTS_PIN
+  const pin = '0513'
   await db.insertInto('games').values({id: game, name: 'Party', started_at: sql`'2026-12-01 18:00:00.123456Z'`}).execute()
   await db.insertInto('teams').values([
     {id: guests, game_id: game, display_name: 'Party Guests', pin_hash: await hashPin(pin)},
@@ -99,7 +99,15 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     [crew, 1, 'game_start', null, true], [guests, 2, 'game_start', null, true],
     ...Array.from({length: 8}, (_, i) => [guests, 3 + i, 'submission', fixtureId(900 + i), true]),
   ])
+  assert.deepEqual(await db.selectFrom('games').select('id').where('is_current', '=', true).execute(), [])
   run('local:setup')
+  const party = await db.selectFrom('games').select('id').where('is_current', '=', true).executeTakeFirstOrThrow()
+  assert.ok(![game, otherGame].includes(party.id))
+  const categorized = await db.selectFrom('game_challenges as c')
+    .innerJoin('game_challenge_categories as a', 'a.game_challenge_id', 'c.id')
+    .where('c.game_id', '=', party.id).select('c.id').distinct().execute()
+  assert.equal(categorized.length, 16)
+  assert.deepEqual((await app.inject({url: '/api/games/current'})).json(), party)
   run('local:prepare')
   run('local:seed')
   assert.deepEqual(await history(), events)
