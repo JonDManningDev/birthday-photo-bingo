@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 test('open a bilingual challenge, retain it on an unchanged read, and return focus to its tile', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   let conditional = 0
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
     if (url.endsWith('/session')) return Response.json(session)
@@ -46,7 +46,7 @@ test('open a bilingual challenge, retain it on an unchanged read, and return foc
 })
 
 test('saved bingos show intersecting lines and points in either language without a celebration', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   const spaces = Array.from({length: 16}, (_, i) => ({
     id: String(i + 1), position: i + 1, challenge: null,
     bingoLineKeys: ['row_' + (Math.floor(i / 4) + 1), 'column_' + (i % 4 + 1),
@@ -72,7 +72,7 @@ test('saved bingos show intersecting lines and points in either language without
 })
 
 test('a guest can retry a failed board read and rejoin when the session expires', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   let reads = 0
   let expired = false
   vi.stubGlobal('fetch', async (url: string) => {
@@ -95,7 +95,7 @@ test('a guest can retry a failed board read and rejoin when the session expires'
 })
 
 test('a direct picker link follows browser Back and Forward and closes to its focused tile', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   history.replaceState(null, '', '/?game=party#space=one&view=upload')
   vi.stubGlobal('fetch', async (url: string) => url.endsWith('/session') ? Response.json(session)
     : Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{id: 'one', bingoLineKeys: [], challenge: {

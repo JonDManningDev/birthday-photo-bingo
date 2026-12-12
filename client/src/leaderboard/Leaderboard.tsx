@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TeamAccessError, type SessionContext } from '../team-access/api'
+import { TeamAccessError, type Phase, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readLeaderboard, type LeaderboardResponse } from './api'
 import { leaderboardCopy } from './language'
@@ -8,7 +8,8 @@ import styles from './Leaderboard.module.css'
 const pollInterval = 5000
 const maxBackoff = 60000
 
-export function Leaderboard({gameId, session, restoreSession, language}: {
+export function Leaderboard({gameId, session, restoreSession, language, observePhase}: {
+  observePhase: (phase: Phase) => void,
   gameId: string, session: SessionContext, restoreSession: () => void, language: Language,
 }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>()
@@ -47,6 +48,7 @@ export function Leaderboard({gameId, session, restoreSession, language}: {
         if (result) {
           cached.current = result
           setLeaderboard(result.leaderboard)
+          observePhase(result.leaderboard.phase)
         }
         setFailed(false)
         delay = pollInterval
@@ -69,7 +71,7 @@ export function Leaderboard({gameId, session, restoreSession, language}: {
       window.removeEventListener('pageshow', resume)
       stop()
     }
-  }, [gameId, sessionId, restoreSession, reload])
+  }, [gameId, sessionId, restoreSession, reload, observePhase])
 
   return <>
     {failed && <div role="alert">

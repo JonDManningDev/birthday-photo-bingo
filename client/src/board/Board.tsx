@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { TeamAccessError, type BoardSession } from '../team-access/api'
+import { TeamAccessError, type BoardSession, type Phase } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
 import { PhotoPreview } from './PhotoPreview'
@@ -14,7 +14,8 @@ import { uploadCopy } from '../photo-uploads/language'
 import {RouteLink, detailHref, type GameNavigation} from '../navigation'
 import styles from './Board.module.css'
 
-export function useBoardPage({gameId, session, language, restoreSession, navigation, active}: {
+export function useBoardPage({gameId, session, language, restoreSession, navigation, active, phase, observePhase}: {
+  phase: Phase, observePhase: (current: Phase) => void,
   language: Language, navigation: GameNavigation, active: boolean,
   gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
@@ -72,6 +73,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
           cachedBoard.current = result.board
           etag.current = result.etag
           setBoard(result.board)
+          observePhase(result.board.phase)
         }
         if (cachedBoard.current && document.visibilityState === 'visible') {
           recoverBoard(cachedBoard.current, lastSession.current !== session)
@@ -90,7 +92,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     }
     void refresh()
     return () => controller.abort()
-  }, [gameId, session, restoreSession, reload, recoverBoard])
+  }, [gameId, session, restoreSession, reload, recoverBoard, observePhase])
 
   const away = !active || !!route.spaceId
   const wasAway = useRef(away)
@@ -131,6 +133,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   const content = <>
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
+    {phase === 'ended' && <p role="status">{words.cutoff}</p>}
     {board && <section className={styles.board} hidden={!!selected} aria-label={words.board}>
       <div className={styles.summary}>
         <div className={styles.score}>
@@ -140,7 +143,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
         {board.openingScore && <p className={styles.opening}>
           {words.opening(words.bingos(board.openingScore.bingoCount), board.openingScore.bonusPoints)}
         </p>}
-        <div><span>{words.progress(complete, board.spaces.length)}</span><span className={styles.phase}>{words[board.phase]}</span></div>
+        <div><span>{words.progress(complete, board.spaces.length)}</span><span className={styles.phase}>{words[phase === 'ended' ? phase : board.phase]}</span></div>
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
       <div className={styles.grid}>{board.spaces.map(space =>

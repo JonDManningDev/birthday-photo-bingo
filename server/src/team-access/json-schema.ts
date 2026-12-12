@@ -31,3 +31,10 @@ export const teamList = {
     } },
   },
 } as const
+
+const transitionTime = {type: 'string', format: 'date-time', nullable: true} as const
+export const gamePhase = {
+  type: 'object', required: ['phase', 'startedAt', 'endedAt'], properties: {
+    phase: sessionContext.properties.game.properties.phase, startedAt: transitionTime, endedAt: transitionTime,
+  },
+} as const

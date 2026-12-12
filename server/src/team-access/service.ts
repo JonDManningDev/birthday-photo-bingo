@@ -41,7 +41,8 @@ export async function readTeamSession(db: Kysely<DB>, gameId: string, token?: st
   if (!row) return null
   return {
     sessionId: row.sessionId, boardId: row.started_at ? row.boardId : null, hostAccess: null,
-    game: {id: row.gameId, phase: row.ended_at ? 'ended' : row.started_at ? 'playing' : 'before_start'},
+    game: {id: row.gameId, startedAt: row.started_at, endedAt: row.ended_at,
+      phase: row.ended_at ? 'ended' : row.started_at ? 'playing' : 'before_start'},
     team: {id: row.teamId, displayName: row.displayName, isHostTeam: row.is_host_team},
   } as const
 }

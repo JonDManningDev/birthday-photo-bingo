@@ -6,7 +6,7 @@ import {App} from '../App'
 import '../dialog.fixture'
 
 const game = '00000000-0000-4000-8000-000000000001'
-const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
 const space = {id: 'one', bingoLineKeys: [], currentPhotoVersionId: null, pendingAttemptId: null,
   challenge: {title: {en: 'Balloon pals', es: 'Con globos'}, description: {en: 'Pose', es: 'Posa'}, artworkKey: 'balloon'}}
 const key = 'bingo.attempt.v2.' + game + '.team.device.one'
@@ -312,15 +312,16 @@ test('a new selection after image rejection survives a lost begin reply', async 
   expect(ids[2]).toBe(ids[1])
 })
 
-test('polls a pending preview while visible, checks once on return, and stops after readiness', async () => {
+test('after End polls a pending preview while visible, checks once on return, and stops after readiness', async () => {
+  const finalSession = {...session, game: {id: 'party', phase: 'ended'}}
   let reads = 0
   let ready = false
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
-    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/session')) return Response.json(finalSession)
     reads++
     if (new Headers(options.headers).get('If-None-Match') === '"pending"' && !ready) return new Response(null, {status: 304})
-    return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{...space, currentPhotoVersionId: 'accepted',
+    return Response.json({...finalSession, score: emptyScore, phase: 'ended', spaces: [{...space, currentPhotoVersionId: 'accepted',
       processingStatus: ready ? 'ready' : 'pending'}]}, {headers: {etag: ready ? '"ready"' : '"pending"'}})
   })
   vi.useFakeTimers()

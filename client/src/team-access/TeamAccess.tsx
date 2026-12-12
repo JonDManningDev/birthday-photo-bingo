@@ -1,5 +1,5 @@
 import {readStoredValue, storeValue} from '../storage'
-import { GameShell, JoinedGame, type LanguageControls } from '../GameShell'
+import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
 import { copy, type Language } from './language'
@@ -13,7 +13,11 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [selected, setSelected] = useState<ListedTeam>()
   const [reload, setReload] = useState(0)
-  const restoreSession = useCallback(() => {
+  const restoreSession = useCallback((session?: SessionContext) => {
+    if (session) {
+      setView({kind: 'joined', session})
+      return
+    }
     setView({ kind: 'loading' })
     setReload(value => value + 1)
   }, [])
@@ -66,12 +70,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
   if (view.kind === 'joined') {
     const {session} = view
-    if (session.boardId === null) return <GameShell language={language} changeLanguage={changeLanguage} title={words.waiting}>
-      <section className={styles.panel}>
-        <h2>{session.team.displayName}</h2>
-        <p role="status">{words.joined}</p>
-      </section>
-    </GameShell>
+    if (session.boardId === null) return <NoBoardGame key={session.sessionId} gameId={gameId} session={session}
+      language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
     return <JoinedGame key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
   }

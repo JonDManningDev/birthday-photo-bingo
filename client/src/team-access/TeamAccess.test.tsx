@@ -50,7 +50,7 @@ test('a guest can switch languages, correct their PIN and return in their chosen
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-GT'])
   let joined = false
   const team = { id: 'guest-id', displayName: 'Party Guests' }
-  const context = { team, boardId: 'board-id', sessionId: 'session-id' }
+  const context = { game: {id: 'party', phase: 'playing'}, team, boardId: 'board-id', sessionId: 'session-id' }
   vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
     if (url.endsWith('/boards/board-id')) return Response.json({...context, score: emptyScore, phase: 'playing', spaces: []})
     if (url.endsWith('/session')) return joined ? Response.json(context) : Response.json({ code: 'session_required' }, { status: 401 })

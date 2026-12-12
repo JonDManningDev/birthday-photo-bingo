@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 test('opens the accepted thumbnail in both languages and renews a failed large-image grant', async () => {
-  const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
   let grants = 0
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/session')) return Response.json(session)
