@@ -41,10 +41,14 @@ export function createObjectStorage(settings: Record<string, string | undefined>
         throw error
       }
     },
-    async readObject(key: string, maxBytes?: number): Promise<Uint8Array> {
+    async readObject(key: string): Promise<Uint8Array> {
       const object = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
       if (!object.Body) throw new Error('Storage returned no object body.')
-      if (maxBytes === undefined) return object.Body.transformToByteArray()
+      return object.Body.transformToByteArray()
+    },
+    async readStagedPhoto(key: string, maxBytes: number) {
+      const object = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+      if (!object.Body) throw new Error('Storage returned no object body.')
       const stream = object.Body as Readable
       try {
         if ((object.ContentLength ?? 0) > maxBytes) throw new PhotoTooLarge()
@@ -56,7 +60,7 @@ export function createObjectStorage(settings: Record<string, string | undefined>
           if (size > maxBytes) throw new PhotoTooLarge()
           chunks.push(bytes)
         }
-        return Buffer.concat(chunks, size)
+        return {bytes: Buffer.concat(chunks, size), contentType: object.ContentType}
       } finally {
         stream.destroy()
       }
