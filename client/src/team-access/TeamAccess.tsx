@@ -98,6 +98,14 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     storeValue(joinedKey, 'yes')
   }, [joinedKey])
 
+  function leftTeam() {
+    pendingRead.current?.abort()
+    joinedHere.current = false
+    storeValue(joinedKey, null)
+    history.replaceState(null, '', window.location.pathname + window.location.search)
+    restoreSession()
+  }
+
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -153,9 +161,9 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       <button className="tertiary" onClick={() => setView({...view, created: false})}>{words.dismiss}</button>
     </div>
     if (session.boardId === null) return <NoBoardGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
-      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} leftTeam={leftTeam} />
     return <JoinedGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
-      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} leftTeam={leftTeam} />
   }
 
   return <GameShell language={language} changeLanguage={changeLanguage} title={words.title}>{accessPage()}</GameShell>

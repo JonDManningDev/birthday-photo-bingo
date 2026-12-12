@@ -66,6 +66,16 @@ export const joinTeam = (gameId: string, teamId: string, pin: string) =>
 
 export type Phase = SessionContext['game']['phase']
 
+export const previewDeparture = ({game, sessionId}: TeamSession, signal: AbortSignal) =>
+  request<{deleteTeam: boolean}>(base(game.id) + '/session/leave-preview', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId}), signal,
+  })
+
+export const leaveTeam = ({game, sessionId}: TeamSession, deleteTeam: boolean, signal: AbortSignal) =>
+  request<{left: true}>(base(game.id) + '/session/leave', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId, deleteTeam}), signal,
+  })
+
 export async function readPhase(gameId: string, sessionId: string, signal: AbortSignal, etag?: string) {
   const response = await fetch(base(gameId) + '/phase', {
     credentials: 'same-origin', cache: 'no-store', signal, headers: etag ? {'If-None-Match': etag} : {},

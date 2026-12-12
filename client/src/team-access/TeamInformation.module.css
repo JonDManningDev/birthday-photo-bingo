@@ -4,7 +4,8 @@
 }
 .dialog::backdrop { background: #102c26b0; }
 .dialog h2 { margin: 0; }
-.dialog button { width: 100%; }
+.dialog button { width: 100%; overflow-wrap: anywhere; }
+.dialog button + button { margin-top: .75rem; }
 .guest { margin-bottom: .75rem; }
 .pin { font-size: 1.75rem; letter-spacing: .15em; min-height: 2.5rem; }
 .loading { display: block; background: var(--skeleton); font-size: 1rem; line-height: 2.5; letter-spacing: normal; }
