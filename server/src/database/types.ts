@@ -97,6 +97,7 @@ export interface GameChallenges {
 export interface Games {
   challenge_pool_target_size: Generated<number>;
   ended_at: Timestamp | null;
+  ended_by_host_session_id: string | null;
   host_team_competes: Generated<boolean>;
   id: Generated<string>;
   name: string;

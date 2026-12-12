@@ -1,7 +1,24 @@
 import {sql, type Kysely} from 'kysely'
 import {jsonArrayFrom} from 'kysely/helpers/postgres'
 import type {DB} from '../database/types.js'
+import {lockHostSession, type HostSession} from '../host-access/service.js'
 import {readLeaderboard} from '../leaderboard/service.js'
+
+export async function confirmEnd(db: Kysely<DB>, host: HostSession) {
+  return db.transaction().execute(async tx => {
+    // Photo acceptance takes the same lock before deciding whether to award credit.
+    const game = await tx.selectFrom('games').where('id', '=', host.gameId)
+      .select(['started_at', 'ended_at']).forUpdate().executeTakeFirstOrThrow()
+    if (!await lockHostSession(tx, host)) return 'host_access_required' as const
+    if (!game.started_at) return 'before_start' as const
+    if (game.ended_at) return {endedAt: game.ended_at.toISOString()}
+
+    const end = await tx.updateTable('games').where('id', '=', host.gameId)
+      .set({ended_at: sql<Date>`clock_timestamp()`, ended_by_host_session_id: host.hostSessionId})
+      .returning('ended_at').executeTakeFirstOrThrow()
+    return {endedAt: end.ended_at!.toISOString()}
+  })
+}
 
 const emptyCounts = () => ({accepted: 0, outstanding: 0, processing: 0, failed: 0, late: 0})
 

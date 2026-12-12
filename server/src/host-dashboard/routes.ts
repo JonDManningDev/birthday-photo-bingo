@@ -3,9 +3,9 @@ import type {Kysely} from 'kysely'
 import {conditionalResponse} from '../conditional-response.js'
 import type {DB} from '../database/types.js'
 import {requireHostSession} from '../host-access/session.js'
-import {readDashboard} from './service.js'
+import {confirmEnd, readDashboard} from './service.js'
 import {errorSchema, gameParams} from '../team-access/json-schema.js'
-import {dashboardResponse} from './json-schema.js'
+import {dashboardResponse, endResponse} from './json-schema.js'
 
 export async function registerHostDashboard(app: FastifyInstance, {db}: {db: Kysely<DB>}) {
   app.get<{Params: {gameId: string}}>('/api/games/:gameId/host/dashboard', {
@@ -21,5 +21,21 @@ export async function registerHostDashboard(app: FastifyInstance, {db}: {db: Kys
       ...dashboard, sessionId: host.sessionId, hostExpiresAt: host.expiresAt.toISOString(), hostSessionId: host.hostSessionId,
     }
     return conditionalResponse(reply, result)
+  })
+
+  app.post<{Params: {gameId: string}}>('/api/games/:gameId/host/end', {
+    schema: {
+      params: gameParams, querystring: {type: 'object', additionalProperties: false},
+      response: {200: endResponse, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema},
+    },
+  }, async (request, reply) => {
+    const host = await requireHostSession(db, request, reply)
+    if (!host) return reply
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    const result = await confirmEnd(db, host)
+    if (typeof result === 'string') {
+      return reply.code(result === 'host_access_required' ? 403 : 409).send({code: result, requestId: request.id})
+    }
+    return {...result, sessionId: host.sessionId}
   })
 }

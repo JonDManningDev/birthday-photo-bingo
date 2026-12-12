@@ -18,3 +18,13 @@
 .teams ul { padding-inline-start: 1.2rem; margin: .25rem 0; }
 .teams strong { color: var(--forest); }
 .status { background: var(--complete-surface); padding: .35rem .5rem; border-left: 4px solid var(--completion-mark); }
+.confirmation {
+  width: min(26rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  color: var(--ink);
+}
+.confirmation::backdrop { background: #102c26b0; }
+.confirmation button { width: 100%; margin-top: .55rem; }
+.confirm { background: var(--gold-dark); color: var(--light-ink); font-family: var(--font-heading); }
+:lang(es) .confirm, :lang(es) .confirmation h2 { font-family: var(--font-body); }

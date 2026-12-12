@@ -32,7 +32,8 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
 
   // One snapshot keeps uploads and their awards together even during acceptance.
   const game = await db.selectFrom('games').where('id', '=', gameId)
-    .select(['started_at', 'started_by_host_session_id', 'ended_at', jsonArrayFrom(plays).as('plays'), jsonArrayFrom(attempts).as('attempts')])
+    .select(['started_at', 'started_by_host_session_id', 'ended_at', 'ended_by_host_session_id',
+      jsonArrayFrom(plays).as('plays'), jsonArrayFrom(attempts).as('attempts')])
     .executeTakeFirstOrThrow()
 
   const scores = new Map<string, {lineKeys: string[], milestones: number[], pointsEarned: number}>()
@@ -70,7 +71,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     id: 'start', type: 'start', occurredAt: game.started_at.toISOString(), hostSessionId: game.started_by_host_session_id,
   })
   if (game.ended_at) entries.push({
-    id: 'end', type: 'end', occurredAt: game.ended_at.toISOString(), hostSessionId: null,
+    id: 'end', type: 'end', occurredAt: game.ended_at.toISOString(), hostSessionId: game.ended_by_host_session_id,
   })
   return entries.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
 }

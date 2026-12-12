@@ -26,7 +26,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
         })
         const initial = await previous.migrateTo('001_game_pool')
         if (initial.error) throw initial.error
-        const [game] = await query("insert into games (name, started_at) values ('Our family party', now()) returning *")
+        const [game] = await query("insert into games (name, started_at, ended_at) values ('Our family party', now(), now()) returning *")
         const [team] = await query("insert into teams (game_id, display_name) values ($1, 'Cousins') returning *", [game.id])
         const upgraded = await previous.migrateToLatest()
         if (upgraded.error) throw upgraded.error
@@ -36,7 +36,12 @@ test('database commands migrate and seed an isolated game', async (t) => {
         const [space] = await query('insert into board_spaces (board_id, position) values ($1, 1) returning *', [board.id])
         run('local:migrate')
         assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null }])
-        assert.deepEqual(await query('select * from games'), [{...game, host_team_competes: true, started_by_host_session_id: null}])
+        assert.deepEqual(await query('select * from games'), [{
+          ...game, host_team_competes: true, started_by_host_session_id: null, ended_by_host_session_id: null,
+        }])
+        await assert.rejects(query('update games set started_at = null'), {code: '23514'})
+        await assert.rejects(query("update games set ended_at = started_at - interval '1 second'"), {code: '23514'})
+        await assert.rejects(query('update games set ended_by_host_session_id = gen_random_uuid()'), {code: '23503'})
         assert.deepEqual(await query('select * from boards'), [board])
         assert.deepEqual(await query('select * from board_spaces'), [{...space, current_photo_version_id: null}])
         await db.query('delete from board_spaces where id = $1', [space.id])

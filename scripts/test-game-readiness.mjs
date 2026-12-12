@@ -22,7 +22,7 @@ test('host review and participation in a prepared game', async t => {
   const app = createApp(db, storage)
   t.after(async () => { await app.close(); storage.close(); await db.destroy() })
   const prepare = () => prepareGame(run, settings, db, app)
-  const {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save} = await prepare()
+  const {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save, end} = await prepare()
   const ready = await review(host)
   assert.equal(ready.statusCode, 200)
   assert.deepEqual(ready.json(), {
@@ -92,6 +92,15 @@ test('host review and participation in a prepared game', async t => {
 
   const dashboard = (cookie, tag) => app.inject({url: base + '/host/dashboard',
     headers: {cookie, ...(tag && {'if-none-match': tag})}})
+  await t.test('only a signed-in host can End a game and only after Start', async () => {
+    const early = await end(host)
+    assert.equal(early.statusCode, 409)
+    assert.equal(early.json().code, 'before_start')
+    for (const cookie of [guest.cookie, first.cookie]) assert.equal((await end(cookie)).statusCode, 403)
+    assert.equal((await end(host, {endedAt: null})).statusCode, 400)
+    assert.equal((await review(host)).json().phase, 'before_start')
+  })
+
   await t.test('Host only keeps team access without boards, uploads or a rank, even after host sign-out', async () => {
     // Hold the game lock until the participation edit from the other phone is queued ahead of Start.
     let editing, launching
@@ -191,6 +200,96 @@ test('host review and participation in a prepared game', async t => {
     assert.deepEqual(accepted.teams[1].attention, [{challenge: space.challenge.title, status: 'processing'}])
   })
 
+  await t.test('a host revoked while End waits for the game lock cannot stop scoring', async () => {
+    const revoked = await signIn(await join())
+    let pending
+    await db.transaction().execute(async tx => {
+      await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+      pending = end(revoked).then(reply => reply)
+      await waitForBlockedRequest(tx)
+      const signedOut = await app.inject({method: 'DELETE', url: base + '/host/session', headers: {cookie: revoked}})
+      assert.equal(signedOut.statusCode, 200)
+    })
+    assert.equal((await pending).statusCode, 403)
+    assert.equal((await dashboard(second)).json().phase, 'playing')
+  })
+
+  for (const photoFirst of [true, false]) {
+    await t.test('two hosts confirm one End ' + (photoFirst ? 'after' : 'before') + ' a bingo photo is accepted', async () => {
+      const game = await prepare()
+      const {startedAt} = (await game.start(game.host, true)).json()
+      const read = async (path, cookie = game.guest.cookie) => {
+        const result = await app.inject({url: game.base + path, headers: {cookie}})
+        assert.equal(result.statusCode, 200)
+        return result.json()
+      }
+      const boardPath = '/boards/' + (await read('/session')).boardId
+      const {spaces} = await read(boardPath)
+      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: 'blue'}}).png().toBuffer()
+      async function stage(space) {
+        const url = game.base + '/photo-upload-attempts/' + randomUUID()
+        const headers = {cookie: game.guest.cookie}
+        const attempt = await app.inject({method: 'PUT', url, headers, payload: {boardSpaceId: space.id}})
+        assert.ok((await fetch(attempt.json().uploadUrl, {method: 'PUT', body: png})).ok)
+        return async () => {
+          const result = await app.inject({method: 'POST', url: url + '/accept', headers})
+          assert.equal(result.statusCode, 200)
+          return result.json()
+        }
+      }
+      for (const space of spaces.slice(0, 3)) await (await stage(space))()
+      const accept = await stage(spaces[3])
+      const before = await read('/host/dashboard', game.host)
+      assert.deepEqual(before.counts, {accepted: 3, outstanding: 1, processing: 3, failed: 0, late: 0})
+
+      let accepting, ending, duplicate
+      await db.transaction().execute(async tx => {
+        await tx.selectFrom('games').where('id', '=', game.gameId).select('id').forUpdate().execute()
+        if (photoFirst) {
+          accepting = accept()
+          await waitForBlockedRequest(tx)
+        }
+        ending = game.end(game.host).then(reply => reply)
+        await waitForBlockedRequest(tx, photoFirst ? 2 : 1)
+        if (!photoFirst) accepting = accept()
+        duplicate = game.end(game.second).then(reply => reply)
+        await waitForBlockedRequest(tx, 3)
+      })
+      const [photo, firstEnd, secondEnd] = await Promise.all([accepting, ending, duplicate])
+      assert.equal(firstEnd.statusCode, 200)
+      assert.equal(secondEnd.statusCode, 200)
+      const {endedAt} = firstEnd.json()
+      assert.deepEqual(firstEnd.json(), {sessionId: game.first.session.sessionId, endedAt})
+      assert.equal(secondEnd.json().endedAt, endedAt)
+      assert.deepEqual((await game.end(game.host)).json(), firstEnd.json())
+      assert.equal((await game.start(game.second, true)).json().startedAt, startedAt)
+      assert.deepEqual(await read('/phase'), {phase: 'ended', startedAt, endedAt})
+      assert.deepEqual(await accept(), photo)
+      assert.equal(photo.isScoringEligible, photoFirst)
+      if (photoFirst) {
+        assert.ok(Date.parse(photo.acceptedAt) <= Date.parse(endedAt))
+        assert.equal(photo.score.pointsEarned, 2)
+      } else {
+        assert.ok(Date.parse(photo.acceptedAt) >= Date.parse(endedAt))
+        assert.equal(photo.score, null)
+      }
+      const board = await read(boardPath)
+      assert.equal(board.spaces[3].currentPhotoVersionId, photo.photoVersionId)
+      assert.equal(board.spaces[3].isScoringEligible, photoFirst)
+      assert.equal(board.score.totalPoints, photoFirst ? 2 : 0)
+      const after = await read('/host/dashboard', game.second)
+      assert.equal(after.phase, 'ended')
+      assert.deepEqual(after.counts, {accepted: 4, outstanding: 0, processing: 4, failed: 0, late: photoFirst ? 0 : 1})
+      assert.deepEqual(after.standings, (await read('/leaderboard')).standings)
+      if (!photoFirst) assert.deepEqual(after.standings, before.standings)
+      const {entries} = await read('/host/log', game.second)
+      const actor = entries.find(entry => entry.type === 'start').hostSessionId
+      assert.ok(actor)
+      assert.deepEqual(entries.filter(entry => entry.type === 'end'),
+        [{id: 'end', type: 'end', occurredAt: endedAt, hostSessionId: actor}])
+    })
+  }
+
   await t.test('a failed second board rolls back Start, then both hosts confirm one set of tied openings', async () => {
     const game = await prepare()
     const read = async (cookie, path) => {
@@ -281,5 +380,6 @@ async function prepareGame(run, settings, db, app) {
     headers: {cookie}, payload: {hostTeamCompetes, ...extra}})
   const second = await signIn(await join())
   const guest = await join(guests, pins.PARTY_GUESTS_PIN)
-  return {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save}
+  const end = (cookie, payload) => app.inject({method: 'POST', url: base + '/host/end', headers: {cookie}, payload})
+  return {base, gameId, crew, guests, first, host, second, guest, pins, review, signIn, join, start, save, end}
 }

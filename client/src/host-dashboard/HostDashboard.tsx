@@ -7,7 +7,7 @@ import {Standings} from '../leaderboard/Leaderboard'
 import {leaderboardCopy} from '../leaderboard/language'
 import {TeamAccessError, type Phase, type TeamSession} from '../team-access/api'
 import {copy, type Language} from '../team-access/language'
-import {readDashboard, type Dashboard} from './api'
+import {confirmEnd, readDashboard, type Dashboard} from './api'
 import {dashboardCopy} from './language'
 import styles from './HostDashboard.module.css'
 
@@ -21,11 +21,45 @@ export function HostDashboard({session, host, expiresAt, language, observePhase,
   const [reload, setReload] = useState(0)
   const [failed, setFailed] = useState(false)
   const cached = useRef<Awaited<ReturnType<typeof readDashboard>>>(null)
-  const closeHost = useEffectEvent(() => host.setAccess(null))
+  const dialog = useRef<HTMLDialogElement>(null)
+  const write = useRef<AbortController>(undefined)
+  const [ending, setEnding] = useState(false)
+  const [endFailed, setEndFailed] = useState(false)
   const words = dashboardCopy[language]
   const leaderboard = leaderboardCopy[language]
 
+  function handleAccessError(error: unknown) {
+    if (!(error instanceof TeamAccessError)) return false
+    if (error.message === 'host_access_required') host.setAccess(null)
+    else if (['session_expired', 'session_required', 'session_changed', 'before_start'].includes(error.message)) restoreSession()
+    else return false
+    return true
+  }
+  const handleReadError = useEffectEvent(handleAccessError)
+
+  useEffect(() => () => write.current?.abort(), [])
+  async function end() {
+    const controller = new AbortController()
+    write.current = controller
+    setEnding(true)
+    setEndFailed(false)
+    try {
+      await confirmEnd(gameId, sessionId, controller.signal)
+      if (controller.signal.aborted) return
+      dialog.current?.close()
+      observePhase('ended')
+      // A scoring photo may have committed since the last poll. Fetch final standings before showing them.
+      cached.current = null
+      setData(undefined)
+    } catch (error) {
+      if (!controller.signal.aborted && !handleAccessError(error)) setEndFailed(true)
+    } finally {
+      if (!controller.signal.aborted) setEnding(false)
+    }
+  }
+
   useEffect(() => {
+    if (ending) return
     const controller = new AbortController()
     const {signal} = controller
     let timer: number | undefined
@@ -50,11 +84,7 @@ export function HostDashboard({session, host, expiresAt, language, observePhase,
         }
         delay = 5000
       } catch (error) {
-        if (signal.aborted) return
-        if (error instanceof TeamAccessError) {
-          if (error.message === 'host_access_required') return closeHost()
-          if (['session_expired', 'session_required', 'session_changed'].includes(error.message)) return restoreSession()
-        }
+        if (signal.aborted || handleReadError(error)) return
         setFailed(true)
         delay = Math.min(60_000, delay * 2)
       }
@@ -72,7 +102,7 @@ export function HostDashboard({session, host, expiresAt, language, observePhase,
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)
     }
-  }, [gameId, sessionId, expiresAt, session.game.phase, observePhase, restoreSession, reload])
+  }, [gameId, sessionId, expiresAt, session.game.phase, observePhase, reload, ending])
 
   return <>
     <section className={styles.dashboard}>
@@ -83,6 +113,24 @@ export function HostDashboard({session, host, expiresAt, language, observePhase,
       {!data && !failed && <p role="status">{copy[language].loading}</p>}
       {data && <>
         <Overview data={data} language={language} />
+        {data.phase === 'playing' && <>
+          <button disabled={failed} onClick={() => { setEndFailed(false); dialog.current?.showModal() }}>{words.end}</button>
+          <dialog ref={dialog} className={styles.overview + ' ' + styles.confirmation}
+            aria-labelledby="confirm-end" aria-describedby="cutoff-rule" onCancel={event => { if (ending) event.preventDefault() }}>
+            <h2 id="confirm-end">{words.confirm}</h2>
+            <dl>
+              <dt>{words.outstanding}</dt><dd>{data.counts.outstanding}</dd>
+              <dt>{words.processingCount}</dt><dd>{data.counts.processing}</dd>
+            </dl>
+            <p id="cutoff-rule">{words.warning}</p>
+            {endFailed && <p role="alert">{words.endFailed}</p>}
+            {failed && <p role="alert">{copy[language].unavailable}</p>}
+            <button disabled={ending} onClick={() => dialog.current?.close()}>{words.cancel}</button>
+            <button className={styles.confirm} disabled={ending || failed} onClick={() => void end()}>
+              {ending ? words.ending : words.finish}
+            </button>
+          </dialog>
+        </>}
         {data.phase === 'ended' && !failed && <button onClick={() => setReload(value => value + 1)}>{leaderboard.refresh}</button>}
         <h2>{data.phase === 'ended' ? words.finals : leaderboard.title}</h2>
         <Standings standings={data.standings} teamId={session.team.id} language={language} />
