@@ -25,10 +25,12 @@ type Staged = {state: 'staged', attemptId: string}
 type Status = Receipt | {state: 'upload_required' | 'staged', attemptId: string}
 
 export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptId: string,
-  file: Blob | undefined, reconcile: boolean, signal: AbortSignal) {
+  file: Blob | undefined, reconcile: boolean, signal: AbortSignal, sessionId: string) {
   const path = '/api/games/' + encodeURIComponent(gameId) + '/photo-upload-attempts/' + encodeURIComponent(attemptId)
   async function request<T>(suffix: string, options?: RequestInit): Promise<T> {
-    const reply = await fetch(path + suffix, {credentials: 'same-origin', cache: 'no-store', signal, ...options})
+    const headers = new Headers(options?.headers)
+    headers.set('X-Team-Session', sessionId)
+    const reply = await fetch(path + suffix, {credentials: 'same-origin', cache: 'no-store', signal, ...options, headers})
     if (!reply.ok) throw new TeamAccessError((await reply.json()).code)
     return reply.json()
   }

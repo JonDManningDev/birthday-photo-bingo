@@ -503,14 +503,14 @@ test('all ten lines count once and recovery preserves the original multi-line sc
   let jump
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (!url.startsWith('/api/')) return signedUpload(url, options)
-    const response = await app.inject({url, method: options.method, headers: {cookie}, payload: options.body})
+    const response = await app.inject({url, method: options.method, headers: {cookie, ...Object.fromEntries(options.headers)}, payload: options.body})
     if (url.endsWith('/accept') && !jump) {
       jump = response.json()
       throw new Error('Lost acceptance reply')
     }
     return new Response(response.body, {status: response.statusCode})
   })
-  const recover = () => uploadPhoto(fixtureId(1), spaces[12].id, staged.id, undefined, true, new AbortController().signal)
+  const recover = () => uploadPhoto(fixtureId(1), spaces[12].id, staged.id, undefined, true, new AbortController().signal, guest.sessionId)
   await assert.rejects(recover(), /Lost acceptance reply/)
   assert.deepEqual(jump.score, {eventId: jump.score.eventId, lineKeys: ['column_1', 'diagonal_up'],
     bingoCounts: [5, 6], milestones: [5, 6], pointsEarned: 4, bingoCount: 6, bonusPoints: 6, totalPoints: 12})

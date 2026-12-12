@@ -1,3 +1,4 @@
+import {recoveryPhotos} from '../photo-uploads/recovery'
 import {RequestButton} from '../RequestControls'
 import {Modal} from '../Modal'
 import {useLayoutEffect, useRef, useState} from 'react'
@@ -91,7 +92,10 @@ function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, subm
     try {
       const result = await whenTransfersIdle(session.sessionId, () => leaveTeam(session, deleteTeam, signal))
       if (signal.aborted) return
-      if (result) return leftTeam()
+      if (result) {
+        void recoveryPhotos(session.game.id)
+        return leftTeam()
+      }
       setSubmitting(false)
       setOtherTransfer(true)
     } catch (error) {

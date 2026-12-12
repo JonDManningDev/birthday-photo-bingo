@@ -11,6 +11,12 @@ import { acceptPhotoUpload, beginPhotoUpload, readPhotoUpload } from './service.
 async function requireUploadSession(db: Kysely<DB>, request: FastifyRequest<{Params: {gameId: string}}>, reply: FastifyReply) {
   const session = await requireTeamSession(db, request, reply)
   if (!session) return null
+  // The session cookie can change in another tab before the first grant.
+  const expected = request.headers['x-team-session']
+  if (expected !== undefined && expected !== session.sessionId) {
+    reply.code(409).send({code: 'session_changed', requestId: request.id})
+    return null
+  }
   if (!session.boardId) {
     const waiting = session.game.phase === 'before_start'
     reply.code(waiting ? 409 : 403).send({code: waiting ? 'before_start' : 'space_forbidden', requestId: request.id})
