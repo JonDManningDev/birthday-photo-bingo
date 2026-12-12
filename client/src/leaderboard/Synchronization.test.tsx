@@ -143,3 +143,29 @@ test('teammates catch up on board re-entry, foreground and reconnect without awa
   await advance(60000)
   expect(validators).toEqual([null, '"0"', '"2"', '"3"'])
 })
+
+test('an offline return still gives standings a retry and resumes polling when service recovers', async () => {
+  history.replaceState(null, '', '/#view=leaderboard')
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  let offline = false
+  let reads = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (offline) throw new TypeError('offline')
+    if (url.endsWith('/session')) return Response.json(session)
+    if (url.endsWith('/board')) return Response.json(board)
+    reads++
+    return Response.json(current)
+  })
+  vi.useFakeTimers()
+  await act(async () => { render(<App />) })
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  offline = true
+  visibility.mockReturnValue('visible')
+  await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+  expect(screen.queryByRole('button', {name: 'Try again'})).toBeTruthy()
+  offline = false
+  await advance(10000)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(reads).toBe(2)
+})

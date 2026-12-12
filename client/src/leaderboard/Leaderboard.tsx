@@ -14,20 +14,17 @@ export function Leaderboard({gameId, session, restoreSession, language}: {
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse>()
   const standings = leaderboard?.standings
   const ended = leaderboard?.phase === 'ended'
-  const etag = useRef<string | undefined>(undefined)
+  const cached = useRef<Awaited<ReturnType<typeof readLeaderboard>>>(null)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const requested = useRef(false)
   function requestRefresh() {
-    requested.current = true
     setFailed(false)
     setReload(value => value + 1)
   }
   const words = leaderboardCopy[language]
 
+  const sessionId = session.sessionId
   useEffect(() => {
-    if (document.visibilityState !== 'visible' || (ended && !requested.current)) return
-    requested.current = false
     const controller = new AbortController()
     let delay = pollInterval
     let timer: number | undefined
@@ -35,22 +32,25 @@ export function Leaderboard({gameId, session, restoreSession, language}: {
       window.clearTimeout(timer)
       controller.abort()
     }
-    // TeamAccess restores the session on foreground or reconnect, triggering one fresh read.
-    function suspend() {
+    // The session probe can fail offline. Revalidate this authorized view independently.
+    function resume() {
       if (document.visibilityState !== 'visible') stop()
+      else if (cached.current?.leaderboard.phase !== 'ended') setReload(value => value + 1)
     }
-    document.addEventListener('visibilitychange', suspend)
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+    window.addEventListener('pageshow', resume)
     async function refresh() {
       try {
-        const result = await readLeaderboard(gameId, session.sessionId, controller.signal, etag.current)
+        const result = await readLeaderboard(gameId, sessionId, controller.signal, cached.current?.etag)
         if (controller.signal.aborted) return
         if (result) {
-          etag.current = result.etag
+          cached.current = result
           setLeaderboard(result.leaderboard)
         }
         setFailed(false)
         delay = pollInterval
-        if (!ended && (!result || result.leaderboard.phase === 'playing')) timer = window.setTimeout(refresh, delay)
+        if (cached.current?.leaderboard.phase === 'playing') timer = window.setTimeout(refresh, delay)
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof TeamAccessError && ['session_required', 'session_expired', 'session_changed'].includes(error.message)) {
@@ -58,16 +58,18 @@ export function Leaderboard({gameId, session, restoreSession, language}: {
         } else {
           setFailed(true)
           delay = Math.min(2 * delay, maxBackoff)
-          if (!ended) timer = window.setTimeout(refresh, delay)
+          if (cached.current?.leaderboard.phase !== 'ended') timer = window.setTimeout(refresh, delay)
         }
       }
     }
-    void refresh()
+    if (document.visibilityState === 'visible') void refresh()
     return () => {
-      document.removeEventListener('visibilitychange', suspend)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+      window.removeEventListener('pageshow', resume)
       stop()
     }
-  }, [gameId, session, restoreSession, reload, ended])
+  }, [gameId, sessionId, restoreSession, reload])
 
   return <>
     {failed && <div role="alert">
