@@ -1,3 +1,4 @@
+import {GameReadiness} from './game-readiness/GameReadiness'
 import {HostControls, type HostState} from './host-access/HostControls'
 import {hostCopy} from './host-access/language'
 import type { ReactNode } from 'react'
@@ -41,13 +42,15 @@ export function NoBoardGame({host, gameId, session, language, changeLanguage, re
   const showHost = session.team.isHostTeam && navigation.route.host
   const waiting = session.game.phase === 'before_start'
   const standings = !waiting && navigation.route.leaderboard
-  const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings, restoreSession})
+  const reviewing = waiting && showHost && host.access
+  const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings && !reviewing, restoreSession})
   const footer = (!waiting || session.team.isHostTeam) && <GameFooter waiting={waiting} isHostTeam={session.team.isHostTeam}
     language={language} teamName={session.team.displayName}
     navigation={navigation} homeLabel={waiting ? hostCopy[language].lobby : words.statusLink} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
     title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
     {failed && <PhaseError language={language} retry={retry} />}
+    {reviewing && <GameReadiness key={'readiness-' + reviewing.expiresAt} session={session} language={language} host={host} restoreSession={restoreSession} />}
     {showHost ? <HostControls key={host.access?.expiresAt ?? 'sign-in'} host={host} session={session}
         restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />

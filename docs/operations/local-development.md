@@ -325,6 +325,14 @@ Join Birthday Crew with its team PIN, then open **Host controls** and enter the 
 
 Run `npm.cmd run test:local:host-access` to check the registered routes against a disposable project. The populated upgrade check in `npm.cmd run test:local:database` also sets up host credentials on a game with existing sessions and photos.
 
+### Review game readiness
+
+Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, invited teams and challenge counts together. The choice locks at Start.
+
+Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:setup` for the automatic fixture or prepare a fresh game for live play.
+
+Run `npm.cmd run test:local:readiness` for a disposable check of both host phones, participation changes, incomplete preparation, board issuance, upload denial and standings. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.
