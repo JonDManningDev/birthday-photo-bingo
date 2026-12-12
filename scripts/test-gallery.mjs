@@ -1,3 +1,4 @@
+import {checkPreparation} from './gallery-preparation.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
@@ -180,4 +181,5 @@ test('guests submit only the prepared JPEG from the board', async t => {
     await page.getByRole('progressbar', {name: new RegExp('^' + (index + 1) + ' (of|de) 16')}).waitFor()
   }
   await page.getByText('2 puntos', {exact: true}).waitFor()
+  await checkPreparation({page, files, attempts, payloads, inspectPhoto})
 })

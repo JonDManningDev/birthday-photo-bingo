@@ -1,8 +1,8 @@
 import decoderUrl from 'libheif-js/libheif-wasm/libheif-bundle.mjs?url'
 import type {MainModule} from 'libheif-js/libheif-wasm/libheif'
+import {nativeDecode} from './nativeDecode'
 
 let decoder: Promise<MainModule> | undefined
-
 let failures = 0
 
 async function loadDecoder(): Promise<MainModule> {
@@ -21,7 +21,7 @@ async function loadDecoder(): Promise<MainModule> {
 
 export async function decodePhoto(file: File) {
   try {
-    return await createImageBitmap(file, {imageOrientation: 'from-image'})
+    return await nativeDecode(file)
   } catch (error) {
     if (!/^image\/hei[cf](-sequence)?$/i.test(file.type) && !/\.hei[cf]$/i.test(file.name)) throw error
   }

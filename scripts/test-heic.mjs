@@ -1,3 +1,4 @@
+import {X509Certificate, createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
@@ -11,14 +12,19 @@ const portrait = {name: 'portrait.heic', mimeType: 'image/heic',
   buffer: await readFile('server/test/fixtures/portrait-rotation.heic')}
 
 test('guests prepare HEIC locally and upload only an upright gallery JPEG', async t => {
-  const browser = await chromium.launch({channel: 'chrome'})
-  t.after(() => browser.close())
-  console.log('Chrome ' + browser.version())
   const project = disposableProject()
   t.after(project.cleanup)
   project.run('local:setup', 'pipe')
   project.run('local:seed', 'pipe')
   const url = await startPhoneGateway(t, project)
+  // Allow just the disposable gateway's public key in Chrome. Ignoring TLS
+  // errors through Playwright alone can leave worker scripts uncached.
+  const cert = new X509Certificate(await readFile('.local/' + project.env.BINGO_LOCAL_PROJECT + '/phone-tls-127.0.0.1/server.pem'))
+  const key = cert.publicKey.export({type: 'spki', format: 'der'})
+  const browser = await chromium.launch({channel: 'chrome',
+    args: ['--ignore-certificate-errors-spki-list=' + createHash('sha256').update(key).digest('base64')]})
+  t.after(() => browser.close())
+  console.log('Chrome ' + browser.version())
   const page = await browser.newPage({
     locale: 'en-US', ignoreHTTPSErrors: true, hasTouch: true, viewport: {width: 320, height: 480},
   })
@@ -26,6 +32,7 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   const joined = await page.request.post(url + '/api/games/' + fixtureId(1) + '/teams/' + fixtureId(3) + '/join',
     {data: {pin: project.settings('team-pins.env').PARTY_GUESTS_PIN}})
   assert.equal(joined.status(), 200)
+  // Playwright omits Blob bodies. Read a copy at fetch and let the signed PUT continue.
   const payloads = []
   await page.exposeFunction('recordPhoto', data => payloads.push(Buffer.from(data.split(',')[1], 'base64')))
   await page.addInitScript(() => {
@@ -43,7 +50,7 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   })
   // Resource Timing distinguishes cached bytes from a 304. Avoid routing
   // here because Playwright turns off HTTP caching when routes are active.
-  const decoder = /\/assets\/libheif-bundle-[\w-]+\.mjs/
+  const decoder = /\/assets\/[\w-]+\.mjs/
   const responses = []
   page.on('response', response => {
     if (decoder.test(response.url())) responses.push(response)
@@ -65,6 +72,10 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   const input = page.getByLabel('Choose from library')
   const status = page.getByRole('status')
   const ready = status.getByText('Ready to upload')
+  await input.setInputFiles({name: 'native.jpg', mimeType: 'image/jpeg',
+    buffer: await sharp('prototype-assets/board-en-preview.png').jpeg().toBuffer()})
+  await ready.waitFor()
+  // Even a .heic name must try the browser's native path first.
   await input.setInputFiles({...portrait, buffer: await readFile('prototype-assets/board-en-preview.png')})
   await ready.waitFor()
   assert.deepEqual(await decoderTimings(), [])
@@ -118,12 +129,16 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   let downloads = 0
   await page.route(decoder, route => ++downloads === 1 ? route.abort('failed') : route.continue())
   await page.reload()
+  await page.evaluate(() => { globalThis.document.documentElement.style.fontSize = '125%' })
   const before = writes.length
   await input.setInputFiles(portrait)
   await status.getByText(/Check your connection/).waitFor()
   await page.getByRole('button', {name: 'Retry preparation', exact: true}).waitFor()
+  const fits = () => status.evaluate(node => node.ownerDocument.body.scrollWidth <= globalThis.innerWidth)
+  assert.ok(await fits())
   await page.getByRole('button', {name: 'Español', exact: true}).click()
   await status.getByText(/Comprueba tu conexión/).waitFor()
+  assert.ok(await fits())
   assert.ok((await status.innerText()).includes(portrait.name))
   await page.getByRole('button', {name: 'Reintentar preparación', exact: true}).click()
   await status.getByText('Lista para subir').waitFor()
@@ -142,4 +157,36 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   await submit.tap()
   assert.equal((await (await retry).json()).state, 'accepted')
   assert.deepEqual(payloads[1], jpeg)
+
+  // A larger, synthetic HEVC image has a red strip at the left,
+  // a green center and a blue strip at the right, with no rotation.
+  await page.getByRole('button', {name: 'Cerrar', exact: true}).click()
+  await page.getByRole('main').getByRole('link').nth(2).click()
+  await page.getByRole('link', {name: 'Subir', exact: true}).click()
+  await page.unroute(decoder)
+  const interrupted = Promise.withResolvers()
+  await page.route(decoder, async route => {
+    await interrupted.promise
+    await route.abort('failed')
+  }, {times: 1})
+  await page.reload()
+  const landscape = await readFile('server/test/fixtures/landscape-4032.heic')
+  await library.setInputFiles({...portrait, name: 'landscape.HEIC', buffer: landscape})
+  await submit.tap()
+  interrupted.resolve()
+  await page.getByRole('alert').filter({hasText: /Comprueba tu conexión/}).waitFor()
+  const queued = page.waitForResponse('**/accept')
+  await page.getByRole('button', {name: 'Reintentar subida', exact: true}).tap()
+  assert.equal((await (await queued).json()).state, 'accepted')
+  assert.equal(payloads.length, 3)
+  const scaled = sharp(payloads[2])
+  const meta = await scaled.metadata()
+  console.log('Landscape HEIC', landscape.length, '→', payloads[2].length, 'bytes', meta.width + '×' + meta.height)
+  assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 2048, 1536])
+  assert.ok(payloads[2].length <= 2097152)
+  const rgb = await scaled.removeAlpha().raw().toBuffer()
+  assert.ok(rgb[0] > 230 && rgb[1024 * 3 + 1] > 230 && rgb.at(-1) > 230)
+  await page.getByRole('button', {name: 'Cerrar', exact: true}).click()
+  await page.getByRole('progressbar', {name: /^3 de 16/}).waitFor()
+  await page.close()
 })
