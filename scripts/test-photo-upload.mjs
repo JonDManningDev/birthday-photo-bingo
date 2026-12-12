@@ -4,13 +4,14 @@ import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { uploadPhoto } from '../client/src/photo-uploads/api.ts'
 import { createApp } from '../server/src/app.ts'
 import { connectDatabase } from '../server/src/database/connect.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
 
-test('a joined phone stages a private photo and receives a durable acceptance', async t => {
+async function uploadGame(t) {
   const {run, settings, cleanup} = disposableProject()
   const closeClients = []
   t.after(async () => {
@@ -37,7 +38,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     return {...reply.json(), cookie: reply.headers['set-cookie'].split(';')[0]}
   }
   const guest = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
-  const read = () => app.inject({url: base + '/boards/' + guest.boardId, headers: {cookie: guest.cookie}})
+  const read = (phone = guest) => app.inject({url: base + '/boards/' + phone.boardId, headers: {cookie: phone.cookie}})
   const spaces = (await read()).json().spaces
   const attemptId = randomUUID()
   const begin = (cookie = guest.cookie, boardSpaceId = spaces[0].id, id = attemptId) =>
@@ -45,6 +46,30 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
   const status = (id = attemptId, cookie = guest.cookie) => app.inject({
     url: base + '/photo-upload-attempts/' + id, headers: {cookie},
   })
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
+  const accept = (id, cookie = guest.cookie) => app.inject({method: 'POST',
+    url: base + '/photo-upload-attempts/' + id + '/accept', headers: {cookie}})
+  async function stage(space, cookie = guest.cookie) {
+    const id = randomUUID()
+    const response = await begin(cookie, space.id, id)
+    assert.equal(response.json().state, 'upload_required')
+    const url = response.json().uploadUrl
+    assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
+    return {id, url, cookie}
+  }
+
+  const play = async (space, cookie = guest.cookie) => {
+    const {id} = await stage(space, cookie)
+    const response = await accept(id, cookie)
+    assert.equal(response.statusCode, 200)
+    return response.json()
+  }
+  return {app, db, queue, base, pins, env, storage, join, guest, spaces, read, attemptId, begin, status, accept, stage, bytes, play}
+}
+
+test('a joined phone stages a private photo and receives a durable acceptance', async t => {
+  const {app, db, queue, base, pins, env, storage, join, guest, spaces, read, attemptId,
+    begin, status, accept, stage, bytes, play} = await uploadGame(t)
   assert.equal((await status()).json().code, 'attempt_not_found')
   t.mock.timers.enable({apis: ['Date'], now: Date.now() - 360_000})
   const stale = await begin()
@@ -60,7 +85,6 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
   assert.equal(first.json().attemptId, attemptId)
   const url = new URL(first.json().uploadUrl)
   const key = url.pathname.slice(('/' + env.S3_BUCKET + '/').length)
-  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
   assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
   assert.deepEqual((await status()).json(), {state: 'staged', attemptId})
   assert.deepEqual(Buffer.from(await storage.readObject(key)), bytes)
@@ -87,6 +111,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal((await begin(guest.cookie, spaces[1].id, randomUUID())).json().code, 'free_space')
     await db.updateTable('games').set({started_at: null}).where('id', '=', fixtureId(1)).execute()
     assert.equal((await begin()).json().code, 'before_start')
+    assert.equal((await accept(attemptId)).json().code, 'before_start')
     await db.updateTable('games').set({started_at: new Date(), ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
     assert.equal((await begin()).statusCode, 200)
   })
@@ -138,8 +163,6 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal(response.statusCode, 404)
   })
 
-  const accept = (id, cookie = guest.cookie) => app.inject({method: 'POST',
-    url: base + '/photo-upload-attempts/' + id + '/accept', headers: {cookie}})
   await t.test('accepts verified bytes and returns their durable cutoff receipt on retry', async () => {
     await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
     const response = await accept(attemptId)
@@ -149,6 +172,9 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal(receipt.attemptId, attemptId)
     assert.equal(receipt.boardSpaceId, spaces[0].id)
     assert.equal(receipt.isScoringEligible, true)
+    assert.match(receipt.score.eventId, /^[a-f0-9-]{36}$/)
+    assert.deepEqual(receipt.score, {eventId: receipt.score.eventId, lineKeys: [], bingoCounts: [], milestones: [],
+      pointsEarned: 0, bingoCount: 0, bonusPoints: 0, totalPoints: 0})
     assert.ok(Number.isFinite(Date.parse(receipt.acceptedAt)))
     const acceptedSpace = (await read()).json().spaces[0]
     assert.equal(acceptedSpace.currentPhotoVersionId, receipt.photoVersionId)
@@ -162,15 +188,6 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
       .where('id', '=', receipt.photoVersionId).executeTakeFirstOrThrow()
     assert.deepEqual(Buffer.from(await storage.readObject(source.source_object_key)), bytes)
   })
-
-  async function stage(space, cookie = guest.cookie) {
-    const id = randomUUID()
-    const response = await begin(cookie, space.id, id)
-    assert.equal(response.json().state, 'upload_required')
-    const url = response.json().uploadUrl
-    assert.ok((await fetch(url, {method: 'PUT', body: bytes})).ok)
-    return {id, url, cookie}
-  }
 
   await t.test('rejects invalid or oversized bytes and preserves an empty space', async () => {
     const staged = await stage(spaces[3])
@@ -236,13 +253,16 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
 
   await t.test('an acceptance waiting on End records the committed cutoff', async () => {
     await db.updateTable('games').set({ended_at: null}).where('id', '=', fixtureId(1)).execute()
-    const staged = await stage(spaces[6])
+    const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+    const other = (await read(crew)).json().spaces
+    for (const space of other.slice(0, 3)) await play(space, crew.cookie)
+    const staged = await stage(other[3], crew.cookie)
     const end = new pg.Client({connectionString: env.DATABASE_URL})
     await end.connect()
     try {
       await end.query('begin')
       const ended = await end.query('update games set ended_at = clock_timestamp() where id = $1 returning ended_at', [fixtureId(1)])
-      const accepting = accept(staged.id).then(response => response.json())
+      const accepting = accept(staged.id, crew.cookie).then(response => response.json())
       let waiting = false
       for (let i = 0; i < 100 && !waiting; i++) {
         const blocked = await end.query('select exists(select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))) as waiting')
@@ -254,8 +274,12 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
       const receipt = await accepting
       assert.equal(receipt.state, 'accepted')
       assert.equal(receipt.isScoringEligible, false)
+      assert.equal(receipt.score, null)
+      const board = (await read(crew)).json()
+      assert.equal(board.spaces[3].currentPhotoVersionId, receipt.photoVersionId)
+      assert.deepEqual(board.score, {lineKeys: [], bingoCount: 0, bonusPoints: 0, totalPoints: 0})
       assert.ok(Date.parse(receipt.acceptedAt) >= ended.rows[0].ended_at.getTime())
-      assert.deepEqual((await accept(staged.id)).json(), receipt)
+      assert.deepEqual((await accept(staged.id, crew.cookie)).json(), receipt)
     } finally {
       await end.end()
     }
@@ -267,4 +291,97 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal(occupied.statusCode, 200)
     assert.deepEqual(occupied.json(), {state: 'occupied', photoVersionId: version.id})
   })
+})
+
+test('all ten lines count once and recovery preserves the original multi-line score after later plays', async t => {
+  const {spaces, play, read, status, accept, begin, guest, app, stage} = await uploadGame(t)
+  for (const space of spaces.slice(0, 12)) await play(space)
+  await play(spaces[13])
+  const staged = await stage(spaces[12])
+
+  // The server commits and sends the reply, but the phone loses it before reading the result.
+  const signedUpload = globalThis.fetch
+  let cookie = guest.cookie
+  let jump
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!url.startsWith('/api/')) return signedUpload(url, options)
+    const response = await app.inject({url, method: options.method, headers: {cookie}, payload: options.body})
+    if (url.endsWith('/accept') && !jump) {
+      jump = response.json()
+      throw new Error('Lost acceptance reply')
+    }
+    return new Response(response.body, {status: response.statusCode})
+  })
+  const recover = () => uploadPhoto(fixtureId(1), spaces[12].id, staged.id, undefined, true, new AbortController().signal)
+  await assert.rejects(recover(), /Lost acceptance reply/)
+  assert.deepEqual(jump.score, {eventId: jump.score.eventId, lineKeys: ['column_1', 'diagonal_up'],
+    bingoCounts: [5, 6], milestones: [5, 6], pointsEarned: 4, bingoCount: 6, bonusPoints: 6, totalPoints: 12})
+  await play(spaces[14])
+  const last = await play(spaces[15])
+  assert.deepEqual(last.score, {eventId: last.score.eventId, lineKeys: ['row_4', 'column_4', 'diagonal_down'],
+    bingoCounts: [8, 9, 10], milestones: [8, 9, 10], pointsEarned: 6, bingoCount: 10, bonusPoints: 10, totalPoints: 20})
+  assert.deepEqual((await read()).json().score, {lineKeys: ['row_1', 'row_2', 'row_3', 'row_4',
+    'column_1', 'column_2', 'column_3', 'column_4', 'diagonal_down', 'diagonal_up'],
+    bingoCount: 10, bonusPoints: 10, totalPoints: 20})
+  assert.deepEqual((await status(jump.attemptId)).json(), jump)
+  assert.deepEqual((await accept(jump.attemptId)).json(), jump)
+  assert.deepEqual((await begin(guest.cookie, jump.boardSpaceId, jump.attemptId)).json(), jump)
+
+  assert.deepEqual(await recover(), {state: 'processing', score: jump.score})
+  cookie = ''
+  await assert.rejects(recover(), /session_required/)
+})
+
+test('two teams and a teammate contest the first milestone before a partially claimed jump', async t => {
+  const {join, pins, stage, play, read, guest, spaces, accept, queue, status} = await uploadGame(t)
+  const crew = await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)
+  const teammate = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
+  const other = (await read(crew)).json().spaces
+  for (const space of spaces.slice(0, 3)) await play(space)
+  for (const space of other.slice(0, 3)) await play(space, crew.cookie)
+  const attempts = await Promise.all([stage(spaces[3]), stage(spaces[3], teammate.cookie), stage(other[3], crew.cookie)])
+  assert.equal((await read()).json().score.totalPoints, 0)
+  const replies = await Promise.all(attempts.map(async a => (await accept(a.id, a.cookie)).json()))
+  const guestPlay = replies.slice(0, 2).find(r => r.state === 'accepted')
+  const loser = replies.findIndex(r => r.state === 'occupied')
+  assert.deepEqual(replies[loser], {state: 'occupied', photoVersionId: guestPlay.photoVersionId})
+  assert.deepEqual((await status(attempts[loser].id, attempts[loser].cookie)).json(), replies[loser])
+  assert.equal((await status(guestPlay.attemptId, attempts[loser].cookie)).statusCode, 404)
+  const plays = [guestPlay, replies[2]].sort((a, b) => b.score.pointsEarned - a.score.pointsEarned)
+  assert.ok(Date.parse(plays[0].acceptedAt) <= Date.parse(plays[1].acceptedAt))
+  assert.deepEqual(plays[0].score, {eventId: plays[0].score.eventId, lineKeys: ['row_1'], bingoCounts: [1],
+    milestones: [1], pointsEarned: 2, bingoCount: 1, bonusPoints: 1, totalPoints: 2})
+  assert.deepEqual(plays[1].score, {eventId: plays[1].score.eventId, lineKeys: ['row_1'], bingoCounts: [1],
+    milestones: [], pointsEarned: 1, bingoCount: 1, bonusPoints: 0, totalPoints: 1})
+  assert.equal((await read(guest)).json().score.totalPoints, guestPlay.score.totalPoints)
+  assert.equal((await read(crew)).json().score.totalPoints, replies[2].score.totalPoints)
+  const jobs = await queue.query("select key from graphile_worker.jobs where task_identifier = 'process_photo'")
+  assert.equal(jobs.rowCount, 8)
+  for (const play of plays) assert.equal(jobs.rows.filter(job => job.key === 'process_photo:' + play.photoVersionId).length, 1)
+
+  // Party Guests crosses two through four first. Birthday Crew takes five while the guest photo is staged.
+  for (const space of spaces.slice(4, 12)) await play(space)
+  await play(spaces[13])
+  const staged = await stage(spaces[12])
+  for (const space of other.slice(4, 12)) await play(space, crew.cookie)
+  const fifth = await play(other[12], crew.cookie)
+  assert.deepEqual(fifth.score.milestones, [5])
+  const before = (await read()).json().score
+  assert.equal(before.bingoCount, 4)
+  await queue.query('revoke execute on function jobs_api.enqueue_photo_processing(uuid) from bingo_app')
+  try {
+    assert.equal((await accept(staged.id)).statusCode, 503)
+    assert.deepEqual((await read()).json().score, before)
+    assert.deepEqual((await status(staged.id)).json(), {state: 'staged', attemptId: staged.id})
+  } finally {
+    await queue.query('grant execute on function jobs_api.enqueue_photo_processing(uuid) to bingo_app')
+  }
+  const jump = (await accept(staged.id)).json()
+  const bonuses = guestPlay.score.bonusPoints + 4
+  assert.deepEqual(jump.score, {eventId: jump.score.eventId, lineKeys: ['column_1', 'diagonal_up'],
+    bingoCounts: [5, 6], milestones: [6], pointsEarned: 3, bingoCount: 6, bonusPoints: bonuses, totalPoints: 6 + bonuses})
+  assert.deepEqual((await accept(staged.id)).json(), jump)
+  assert.equal((await read()).json().score.totalPoints, jump.score.totalPoints)
+  const retried = await queue.query('select key from graphile_worker.jobs where key = $1', ['process_photo:' + jump.photoVersionId])
+  assert.equal(retried.rowCount, 1)
 })

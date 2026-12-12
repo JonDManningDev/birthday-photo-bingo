@@ -146,9 +146,13 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   })
 
   await t.test('a terminally failed PNG preview recovers from its original bytes with the operator command', async () => {
-    compose(['stop', 'worker'])
     const png = await sharp({create: {width: 700, height: 350, channels: 3, background: 'orange'}}).png().toBuffer()
+    await accepted(3, png)
+    await waitForStatus(3, 'ready')
+    compose(['stop', 'worker'])
     const id = await accepted(2, png)
+    const score = {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2}
+    assert.deepEqual((await board()).score, score)
     await queue.query(`select id from graphile_worker.reschedule_jobs(
       array(select id from graphile_worker.jobs where key = $1), max_attempts := 1::smallint)`, ['process_photo:' + id])
     const workerFile = join(root, '.local', env.BINGO_LOCAL_PROJECT, 'worker.env')
@@ -157,6 +161,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       writeFileSync(workerFile, original.replace('S3_ENDPOINT=http://garage:3900', 'S3_ENDPOINT=http://garage:3999'))
       compose(['up', '-d', '--force-recreate', 'worker'])
       await waitForStatus(2, 'failed')
+      assert.deepEqual((await board()).score, score)
       assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
       assert.deepEqual(Buffer.from(await storage.readObject('source/' + id)), png)
       assert.equal((await rendition(id, 'thumbnail')).status, 404)
@@ -166,6 +171,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     }
     execFileSync(process.execPath, ['scripts/local-retry-photo.mjs', id], {env, stdio: 'inherit'})
     await waitForStatus(2, 'ready')
+    assert.deepEqual((await board()).score, score)
     assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
     await checkJpeg(id, 'large', 700, 350)
     await checkJpeg(id, 'thumbnail', 320, 160)
@@ -185,6 +191,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     base = apiBase()
     const saved = await board()
     assert.equal(saved.sessionId, guest.sessionId)
+    assert.deepEqual(saved.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})
     assert.equal(saved.boardId, guest.boardId)
     assert.equal(saved.spaces[0].currentPhotoVersionId, firstVersion)
     assert.equal(saved.spaces[0].processingStatus, 'ready')
