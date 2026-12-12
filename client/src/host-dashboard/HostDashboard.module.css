@@ -1,0 +1,20 @@
+.overview {
+  background: var(--surface);
+  padding: .8rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 4px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dashboard { display: grid; gap: .75rem; margin-bottom: .8rem; }
+.dashboard h2 { margin: 0; font-size: 1.25rem; }
+.overview p { margin: .4rem 0; }
+.overview dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; margin: .6rem 0; }
+.overview dd { margin: 0; text-align: right; font-family: var(--font-heading); }
+.overview small { display: block; line-height: 1.45; }
+.teams { padding: 0; margin: .6rem 0 0; list-style: none; }
+.teams > li { border-top: 1px solid var(--border); padding: .5rem 0; }
+.teams > li:last-child { padding-bottom: 0; }
+.teams ul { padding-inline-start: 1.2rem; margin: .25rem 0; }
+.teams strong { color: var(--forest); }
+.status { background: var(--complete-surface); padding: .35rem .5rem; border-left: 4px solid var(--completion-mark); }

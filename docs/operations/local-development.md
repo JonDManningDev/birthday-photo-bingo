@@ -347,6 +347,16 @@ Choose **Start game** or **Iniciar juego** on the final review. If another phone
 
 Run `npm.cmd run test:local:readiness` to check both modes, conflicting edits, revocation, incomplete preparation, upload denial and standings. It also interrupts the second board in a disposable game and retries with two signed-in hosts, checking their shared Start time, boards and tied bonuses. Run `npm.cmd run test:local:database` to check the populated upgrade and generated query types.
 
+### Monitor the game
+
+During play, open **Host controls** to see the overview, standings and game log. A joined team has a current team session. The participation count includes competing teams with at least one accepted photo. The host team appears in the team list in either mode and competes only in **Host and play**.
+
+An outstanding attempt belongs to a space that still has no accepted photo. The transfer may have stopped. Once a photo is accepted for that space, even a competing attempt on another phone drops out of this count. The team list identifies affected challenges and distinguishes attempts from accepted photos waiting for previews or needing repair.
+
+The visible overview checks every five seconds during play. After End, use **Refresh** to see new late photos or changes to previews alongside the final standings. Switch back to your board to continue a draft or see awards earned while monitoring.
+
+Run `npm.cmd run test:local:readiness` for host access, conditional reads and competing attempts. Run `npm.cmd run test:local:photo-upload` for final standings and late photos, and `npm.cmd run test:local:photo-processing` for preview failure and recovery.
+
 ### Join a team from a local browser
 
 After `local:setup`, run `npm.cmd run dev` and open the [seeded party link](http://localhost:5173/?game=00000000-0000-4000-8000-000000000001). The root opens the same game. To look up the two generated four-digit PINs, open the ignored `.local/birthday-photo-bingo/team-pins.env` privately. Match `BIRTHDAY_CREW_PIN` or `PARTY_GUESTS_PIN` to the selected team. Keep that file with the database volumes. Repeated setup preserves the hashes and all active phone sessions.

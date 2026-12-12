@@ -80,7 +80,15 @@ export function Leaderboard({gameId, session, restoreSession, language, observeP
     </div>}
     {ended && !failed && <button onClick={requestRefresh}>{words.refresh}</button>}
     {!standings && !failed && <p role="status">{copy[language].loading}</p>}
-    {standings && <table className={styles.standings} aria-label={words.title}>
+    {standings && <Standings standings={standings} teamId={session.team.id} language={language} />}
+  </>
+}
+
+export function Standings({standings, teamId, language}: {
+  standings: LeaderboardResponse['standings'], teamId: string, language: Language,
+}) {
+  const words = leaderboardCopy[language]
+  return <table className={styles.standings} aria-label={words.title}>
       <thead><tr>
         <th scope="col">{words.rank}</th>
         <th scope="col">{words.team}</th>
@@ -90,7 +98,7 @@ export function Leaderboard({gameId, session, restoreSession, language, observeP
       </tr></thead>
       <tbody>{standings.map((team, index) => {
         const tied = team.rank === standings[index - 1]?.rank || team.rank === standings[index + 1]?.rank
-        const ours = team.id === session.team.id
+        const ours = team.id === teamId
         return <tr key={team.id} data-ours={ours}>
           <td>{words.ordinal(team.rank)}{tied && <small> ( {words.tied} )</small>}</td>
           <th scope="row">{team.displayName}{ours && <small>{words.yours}</small>}</th>
@@ -99,6 +107,5 @@ export function Leaderboard({gameId, session, restoreSession, language, observeP
           <td>{team.totalPoints}</td>
         </tr>
       })}</tbody>
-    </table>}
-  </>
+    </table>
 }

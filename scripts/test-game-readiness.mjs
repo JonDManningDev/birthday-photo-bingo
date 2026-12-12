@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {randomBytes, randomUUID} from 'node:crypto'
 import {test} from 'node:test'
+import sharp from 'sharp'
 import {sql} from 'kysely'
 import {waitForBlockedRequest} from './wait-for-blocked-request.mjs'
 import {issueBoard} from '../server/src/boards/service.ts'
@@ -89,6 +90,8 @@ test('host review and participation in a prepared game', async t => {
     assert.equal((await partial.start(partial.host, true)).json().code, 'not_ready')
   })
 
+  const dashboard = (cookie, tag) => app.inject({url: base + '/host/dashboard',
+    headers: {cookie, ...(tag && {'if-none-match': tag})}})
   await t.test('Host only keeps team access without boards, uploads or a rank, even after host sign-out', async () => {
     // Hold the game lock until the participation edit from the other phone is queued ahead of Start.
     let editing, launching
@@ -121,6 +124,19 @@ test('host review and participation in a prepared game', async t => {
     assert.equal(status.hostTeamCompetes, false)
     const board = await app.inject({url: base + '/boards/' + boardId, headers: {cookie: guest.cookie}})
     assert.equal(board.statusCode, 200)
+    const overview = await dashboard(host)
+    assert.equal(overview.statusCode, 200)
+    assert.match(overview.headers['cache-control'], /private, no-store/)
+    assert.equal(overview.json().phase, 'playing')
+    assert.deepEqual(overview.json().standings, [
+      {id: guests.id, displayName: 'Party Guests', bingoCount: 0, bonusPoints: 0, totalPoints: 0, rank: 1},
+    ])
+    assert.ok(overview.headers.etag)
+    assert.equal((await dashboard(host, overview.headers.etag)).statusCode, 304)
+    assert.equal((await dashboard(second, overview.headers.etag)).statusCode, 200)
+    for (const denied of [guest.cookie, first.cookie]) {
+      assert.equal((await dashboard(denied, overview.headers.etag)).statusCode, 403)
+    }
     const titles = board.json().spaces.map(space => space.challenge.title.en)
     assert.equal(new Set(titles).size, 16)
     assert.ok(titles.includes('Camera crew'))
@@ -129,6 +145,7 @@ test('host review and participation in a prepared game', async t => {
     assert.equal(signedOut.json().boardId, null)
     assert.equal(signedOut.json().team.isHostTeam, true)
     assert.equal((await review(host, '*')).statusCode, 403)
+    assert.equal((await dashboard(host, '*')).statusCode, 403)
     const {entries} = (await app.inject({url: base + '/host/log', headers: {cookie: second}})).json()
     assert.deepEqual(entries.map(e => [e.type, e.team, e.occurredAt, e.score?.pointsEarned]), [
       ['opening', 'Party Guests', startedAt, 0], ['start', undefined, startedAt, undefined],
@@ -143,6 +160,35 @@ test('host review and participation in a prepared game', async t => {
     assert.deepEqual(standings, [{id: guests.id, displayName: 'Party Guests', bingoCount: 0, bonusPoints: 0, totalPoints: 0, rank: 1}])
     await signIn(first)
     assert.equal((await join(guests, pins.PARTY_GUESTS_PIN)).session.boardId, boardId)
+  })
+
+  await t.test('dashboard distinguishes outstanding attempts, completed spaces and accepted photos awaiting previews', async () => {
+    const before = await dashboard(second)
+    const empty = {accepted: 0, outstanding: 0, processing: 0, failed: 0, late: 0}
+    assert.deepEqual(before.json().teams, [
+      {id: crew.id, displayName: 'Birthday Crew', joined: true, competes: false, counts: empty, attention: []},
+      {id: guests.id, displayName: 'Party Guests', joined: true, competes: true, counts: empty, attention: []},
+    ])
+    const headers = {cookie: guest.cookie}
+    const {boardId} = (await app.inject({url: base + '/session', headers})).json()
+    const [space] = (await app.inject({url: base + '/boards/' + boardId, headers})).json().spaces
+    const begin = async () => {
+      const url = base + '/photo-upload-attempts/' + randomUUID()
+      const result = await app.inject({method: 'PUT', url, headers, payload: {boardSpaceId: space.id}})
+      assert.equal(result.statusCode, 200)
+      return {url, uploadUrl: result.json().uploadUrl}
+    }
+    await begin()
+    const attempt = await begin()
+    const pending = await dashboard(second, before.headers.etag)
+    assert.deepEqual(pending.json().counts, {...empty, outstanding: 2})
+    const png = await sharp({create: {width: 12, height: 12, channels: 3, background: 'red'}}).png().toBuffer()
+    assert.ok((await fetch(attempt.uploadUrl, {method: 'PUT', body: png})).ok)
+    assert.equal((await app.inject({method: 'POST', url: attempt.url + '/accept', headers})).statusCode, 200)
+    const accepted = (await dashboard(second, pending.headers.etag)).json()
+    assert.deepEqual(accepted.counts, {...empty, accepted: 1, processing: 1})
+    assert.deepEqual(accepted.teams[1].counts, accepted.counts)
+    assert.deepEqual(accepted.teams[1].attention, [{challenge: space.challenge.title, status: 'processing'}])
   })
 
   await t.test('a failed second board rolls back Start, then both hosts confirm one set of tied openings', async () => {

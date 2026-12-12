@@ -445,6 +445,12 @@ test('host game log distinguishes the game transition from each opening evaluati
     assert.equal((await accept(double.attemptId)).statusCode, 200)
     await db.updateTable('games').set({ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
     const late = await play(spaces[5])
+    const dashboard = (await app.inject({url: base + '/host/dashboard', headers: {cookie: host}})).json()
+    assert.equal(dashboard.phase, 'ended')
+    assert.deepEqual(dashboard.counts, {accepted: 8, late: 1, processing: 8, failed: 0, outstanding: 0})
+    assert.deepEqual(dashboard.standings[0], {
+      id: guest.team.id, displayName: 'Party Guests', rank: 1, bingoCount: 2, bonusPoints: 2, totalPoints: 4,
+    })
     const response = await readLog(host, opening.headers.etag)
     assert.equal(response.statusCode, 200)
     const history = response.json().entries
@@ -498,10 +504,14 @@ test('host game log distinguishes the game transition from each opening evaluati
     assert.deepEqual((await app.inject({url: otherBase + '/host/log', headers: {cookie: otherHost}})).json().entries, [])
     assert.equal((await preview(otherHost)).statusCode, 401)
     assert.equal((await readLog(otherHost, '*')).statusCode, 401)
+    assert.equal((await app.inject({url: base + '/host/dashboard',
+      headers: {cookie: otherHost, 'if-none-match': '*'}})).statusCode, 401)
 
     await db.updateTable('host_sessions').set({expires_at: new Date(0)}).where('team_session_id', '=', crew.sessionId).execute()
     assert.equal((await preview(host)).statusCode, 403)
     assert.equal((await readLog(host, '*')).statusCode, 403)
+    assert.equal((await app.inject({url: base + '/host/dashboard',
+      headers: {cookie: host, 'if-none-match': '*'}})).statusCode, 403)
   })
 })
 
