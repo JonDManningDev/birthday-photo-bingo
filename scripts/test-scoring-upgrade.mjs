@@ -108,6 +108,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   }
   const partyBoard = await readBoard(game, reply)
   assert.deepEqual(partyBoard.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})
+  assert.equal(partyBoard.openingScore, undefined)
   assert.deepEqual(partyBoard.spaces[0].bingoLineKeys, ['row_1'])
   assert.deepEqual(partyBoard.spaces[7].bingoLineKeys, [])
   const host = await app.inject({method: 'POST', url: base + '/teams/' + crew + '/join',
@@ -120,6 +121,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
       lineKeys: ['row_1', 'row_2', 'row_3', 'row_4', 'column_1', 'column_2', 'column_3', 'column_4', 'diagonal_down', 'diagonal_up'],
       bingoCount: 10, bonusPoints: 10, totalPoints: 20,
     })
+    assert.deepEqual(fullBoard.openingScore, {bingoCount: 10, bonusPoints: 10})
     assert.deepEqual(fullBoard.spaces[6].bingoLineKeys, ['row_2', 'column_3', 'diagonal_up'])
     const bonuses = await db.selectFrom('scoring_events as e').innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id')
       .where('e.team_id', '=', team).select('bingo_count').orderBy('bingo_count').execute()

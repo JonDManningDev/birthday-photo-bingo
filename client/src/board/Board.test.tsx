@@ -53,15 +53,18 @@ test('saved bingos show intersecting lines and points in either language without
       ...([0, 5, 10, 15].includes(i) ? ['diagonal_down'] : []), ...([3, 6, 9, 12].includes(i) ? ['diagonal_up'] : [])],
   }))
   vi.stubGlobal('fetch', async (url: string) => url.endsWith('/session') ? Response.json(session)
-    : Response.json({...session, phase: 'playing', spaces, score: {bingoCount: 10, bonusPoints: 10, totalPoints: 20,
+    : Response.json({...session, phase: 'playing', spaces, openingScore: {bingoCount: 10, bonusPoints: 10},
+      score: {bingoCount: 10, bonusPoints: 10, totalPoints: 20,
       lineKeys: ['row_1', 'row_2', 'row_3', 'row_4', 'column_1', 'column_2', 'column_3', 'column_4', 'diagonal_down', 'diagonal_up']}}))
   render(<App />)
   await screen.findByText('10 bingos')
   expect(screen.getByText('20 points')).toBeTruthy()
+  expect(screen.getByText('Free spaces gave us 10 bingos and 10 bonus points at the start.')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   const tile = screen.getByRole('link', {name: /Free space.*row 2, column 3, rising diagonal/})
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))
   expect(screen.getByText('20 puntos')).toBeTruthy()
+  expect(screen.getByText('Las casillas libres nos dieron 10 bingos y 10 puntos extra al empezar.')).toBeTruthy()
   fireEvent.click(screen.getByRole('link', {name: /Casilla libre.*fila 2, columna 3, diagonal ascendente/}))
   await screen.findByText('Esta casilla empieza completa.')
   fireEvent.click(screen.getByRole('button', {name: 'Cerrar'}))

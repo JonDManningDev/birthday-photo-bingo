@@ -17,6 +17,7 @@ export interface BoardSpace {
   challenge: Challenge | null
 }
 export interface TeamBoard {
+  openingScore?: {bingoCount: number, bonusPoints: number}
   score: {lineKeys: string[], bingoCount: number, bonusPoints: number, totalPoints: number}
   sessionId: string
   boardId: string
