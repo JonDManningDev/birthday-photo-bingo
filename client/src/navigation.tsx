@@ -10,7 +10,7 @@ function currentRoute() {
   return {leaderboard: view === 'leaderboard', spaceId: view === 'leaderboard' ? null : hash.get('space'), picker: view === 'upload'}
 }
 
-export function useBoardNavigation() {
+export function useGameNavigation() {
   const [route, setRoute] = useState(currentRoute)
   const boardHref = window.location.pathname + window.location.search
 
@@ -48,7 +48,7 @@ export function useBoardNavigation() {
   return {route, boardHref, open, returnToBoard, returnToDetail: () => history.back()}
 }
 
-export function BoardRouteLink({href, navigate, ...props}: Omit<ComponentProps<'a'>, 'onClick' | 'href'> & {
+export function RouteLink({href, navigate, ...props}: Omit<ComponentProps<'a'>, 'onClick' | 'href'> & {
   href: string, navigate: (href: string) => void,
 }) {
   return <a {...props} href={href} onClick={event => {
@@ -57,3 +57,5 @@ export function BoardRouteLink({href, navigate, ...props}: Omit<ComponentProps<'
     navigate(href)
   }} />
 }
+
+export type GameNavigation = ReturnType<typeof useGameNavigation>

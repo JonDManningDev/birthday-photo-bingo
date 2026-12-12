@@ -3,10 +3,7 @@ import {emptyScore} from './score.fixture'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
-
-// jsdom exposes the element but doesn't implement native modal controls.
-HTMLDialogElement.prototype.showModal = function () { this.open = true }
-HTMLDialogElement.prototype.close = function () { this.open = false }
+import '../dialog.fixture'
 
 afterEach(() => {
   cleanup()
@@ -132,9 +129,13 @@ test('the acceptance receipt updates totals and line highlights while the board 
   expect(screen.getAllByRole('link', {name: /Bingo, row 1/, hidden: true})).toHaveLength(4)
 })
 
-test('an original receipt recovered after another play preserves the newer board total', async () => {
+test.each([
+  ['pre-upgrade', 'bingo.attempt.', false],
+  ['current', 'bingo.attempt.v2.', true],
+] as const)('a %s lost reply recovers without replacing a newer board total', async (_version, prefix, celebrate) => {
   const session = {sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
-  localStorage.setItem('bingo.attempt.party.team.device.one', 'original')
+  const attemptKey = prefix + 'party.team.device.one'
+  localStorage.setItem(attemptKey, 'original')
   history.replaceState(null, '', '/?game=party')
   const score = {bingoCount: 3, bonusPoints: 3, totalPoints: 6, lineKeys: ['row_1', 'row_2', 'column_4']}
   const spaces = [{id: 'one', position: 1, currentPhotoVersionId: 'v', bingoLineKeys: ['row_1'], processingStatus: 'ready',
@@ -154,4 +155,7 @@ test('an original receipt recovered after another play preserves the newer board
   await waitFor(() => expect(reads).toBe(2))
   expect(screen.getByText('6 points')).toBeTruthy()
   expect(screen.getByText('3 bingos')).toBeTruthy()
+  if (celebrate) expect(screen.getByRole('dialog', {name: '1st bingo!'})).toBeTruthy()
+  else expect(screen.queryByRole('dialog')).toBeNull()
+  expect(localStorage.getItem(attemptKey)).toBeNull()
 })

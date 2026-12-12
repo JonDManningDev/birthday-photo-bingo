@@ -15,13 +15,28 @@ export interface ListedTeam extends Team {
 
 export class TeamAccessError extends Error {}
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options })
+async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
     throw new TeamAccessError(error.code ?? 'unavailable')
   }
   return response.json()
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  return readJson<T>(await fetch(path, {credentials: 'same-origin', cache: 'no-store', ...options}))
+}
+
+export async function readConditional<T extends {sessionId: string}>(
+  path: string, sessionId: string, signal: AbortSignal, etag?: string,
+) {
+  const response = await fetch(path, {credentials: 'same-origin', cache: 'no-store', signal,
+    headers: etag ? {'If-None-Match': etag} : {},
+  })
+  if (response.status === 304 && etag) return null
+  const data = await readJson<T>(response)
+  if (data.sessionId !== sessionId) throw new TeamAccessError('session_changed')
+  return {data, etag: response.headers.get('ETag') ?? undefined}
 }
 
 const base = (gameId: string) => '/api/games/' + encodeURIComponent(gameId)

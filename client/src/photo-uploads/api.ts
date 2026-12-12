@@ -1,14 +1,12 @@
+import type { LineKey, ScoreTotals } from '../score'
 import {TeamAccessError} from '../team-access/api'
 
-export interface SubmissionScore {
+export interface SubmissionScore extends ScoreTotals {
   eventId: string
-  lineKeys: string[]
+  lineKeys: LineKey[]
   bingoCounts: number[]
   milestones: number[]
   pointsEarned: number
-  bingoCount: number
-  bonusPoints: number
-  totalPoints: number
 }
 
 interface AcceptedReceipt {

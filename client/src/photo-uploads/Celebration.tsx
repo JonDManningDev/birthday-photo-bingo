@@ -22,15 +22,24 @@ const copy = {
   },
 }
 
-export function Celebration({score, language, dismiss}: {
-  score: SubmissionScore, language: Language, dismiss: () => void,
+export function Celebration({score, language, presented, dismiss}: {
+  score: SubmissionScore, language: Language, presented: () => void, dismiss: () => void,
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const popup = dialog.current!
-    popup.showModal()
-    return () => popup.close()
-  }, [])
+    function present() {
+      if (document.visibilityState !== 'visible' || popup.open) return
+      popup.showModal()
+      presented()
+    }
+    present()
+    document.addEventListener('visibilitychange', present)
+    return () => {
+      document.removeEventListener('visibilitychange', present)
+      popup.close()
+    }
+  }, [presented])
   const words = copy[language]
   const list = new Intl.ListFormat(language)
   const bingos = list.format(score.bingoCounts.map(ordinal[language]))

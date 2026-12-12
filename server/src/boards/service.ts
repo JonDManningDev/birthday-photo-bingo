@@ -16,11 +16,11 @@ function shuffle<T>(values: T[], random: () => number) {
 
 function arrangeSpaces(challenges: string[], random: () => number): (string | null)[] {
   shuffle(challenges, random)
-  if (challenges.length >= 16) return challenges
+  if (challenges.length >= boardPositions.length) return challenges
 
   const candidates = shuffle([...boardPositions], random)
   const free = new Set<number>()
-  const freeCount = 16 - challenges.length
+  const freeCount = boardPositions.length - challenges.length
 
   // Try each subset at most once. For 13 or more Free spaces every layout has a bingo.
   function placeFreeSpaces(start: number): boolean {
@@ -101,9 +101,9 @@ export async function drawBoardSpaces(db: Kysely<DB>, gameId: string, random: ()
     .select(['id', 'is_required']).orderBy('id').execute()
   const required = pool.filter(c => c.is_required).map(c => c.id)
   const optional = shuffle(pool.filter(c => !c.is_required).map(c => c.id), random)
-  const challenges = [...required, ...optional.slice(0, 16 - required.length)]
+  const challenges = [...required, ...optional.slice(0, boardPositions.length - required.length)]
   return arrangeSpaces(challenges, random).map((challenge, index) => ({
-    position: index + 1, game_challenge_id: challenge,
+    position: boardPositions[index]!, game_challenge_id: challenge,
   }))
 }
 

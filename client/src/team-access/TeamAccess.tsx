@@ -1,6 +1,5 @@
 import {readStoredValue, storeValue} from '../storage'
-import { Board } from '../board/Board'
-import { GameShell, type LanguageControls } from '../GameShell'
+import { GameShell, JoinedGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
 import { copy, type Language } from './language'
@@ -65,7 +64,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
   }, [view.kind])
 
-  if (view.kind === 'joined') return <Board key={view.session.sessionId} gameId={gameId} session={view.session}
+  if (view.kind === 'joined') return <JoinedGame key={view.session.sessionId} gameId={gameId} session={view.session}
     language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
 
   return <GameShell language={language} changeLanguage={changeLanguage} title={words.title}>{accessPage()}</GameShell>

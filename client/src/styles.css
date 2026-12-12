@@ -11,11 +11,15 @@
 :root {
   --font-body: 'Minecraft Regular', system-ui, sans-serif;
   --font-heading: 'Minecraft Ten', var(--font-body);
-  --page: #fbf3dd; --surface: #fffaf0; --header: #124d3c; --trim: #a7c357;
-  --ink: #20382d; --light-ink: #fff3ce; --border: #b5a787;
-  --button: #f3e8c8; --primary: #157050; --badge: #d7efb5;
+  --forest: #157050; --lime: #a7c357; --cream: #fff3ce;
+  --gold-light: #ffedac; --gold-dark: #824a0d;
+  --page: #fbf3dd; --surface: #fffaf0; --header: #124d3c; --trim: var(--lime);
+  --ink: #20382d; --light-ink: var(--cream); --border: #b5a787;
+  --button: #f3e8c8; --primary: var(--forest); --badge: #d7efb5;
   --progress-fill: #609139; --complete-surface: #edf3cc; --completion-mark: #387741;
-  --bingo-surface: #ffedac; --bingo-mark: #824a0d;
+  --bingo-surface: var(--gold-light); --bingo-mark: var(--gold-dark);
+  --signed-in-team-surface: var(--gold-light); --signed-in-team-mark: var(--gold-dark);
+  --active-nav-surface: var(--forest); --active-nav-text: var(--cream); --active-nav-border: var(--lime);
   font-family: var(--font-body); color: var(--ink); background: #173d33;
 }
 * { box-sizing: border-box; }
