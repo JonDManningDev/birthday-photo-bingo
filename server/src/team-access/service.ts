@@ -4,7 +4,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 import {decryptPin, encryptPin, verifyPin} from './pin.js'
-import {createMembership, readTeamSession, validTeamName} from './membership.js'
+import {activeMembership, createMembership, readTeamSession, validTeamName} from './membership.js'
 export {readTeamSession} from './membership.js'
 
 export async function readCurrentGame(db: Kysely<DB>) {
@@ -19,6 +19,18 @@ export async function listTeams(db: Kysely<DB>, gameId: string) {
       .whereRef('team_id', '=', 'teams.id').where('revoked_at', 'is', null)
       .where('expires_at', '>', sql<Date>`current_timestamp`)).as('alreadyJoined'))
     .where('game_id', '=', gameId).orderBy('display_name').execute()
+}
+
+export async function revealGuestPin(db: Kysely<DB>, key: Buffer, gameId: string, teamId: string, sessionId: string, token?: string) {
+  if (!token) return 'session_required'
+  const member = await activeMembership(db, gameId, token)
+    .select(['s.id as sessionId', 't.id', 't.game_id', 't.is_host_team', 't.pin_ciphertext'])
+    .executeTakeFirst()
+  if (!member) return 'session_expired'
+  if (member.sessionId !== sessionId.toLowerCase()) return 'session_changed'
+  if (member.is_host_team || member.id !== teamId.toLowerCase()) return 'forbidden'
+  if (member.pin_ciphertext === null) return 'pin_unavailable'
+  return {pin: decryptPin(member.pin_ciphertext, key, member.game_id, member.id)}
 }
 
 export async function joinTeam(db: Kysely<DB>, access: Access, gameId: string, teamId: string,

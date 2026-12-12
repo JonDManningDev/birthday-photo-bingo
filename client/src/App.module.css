@@ -26,11 +26,14 @@
 .footer { padding: 4px 12px max(5px, env(safe-area-inset-bottom)); border-top: 4px solid var(--trim); }
 .footer a { padding-inline: .5em; font-family: var(--font-heading); overflow-wrap: anywhere; min-width: 0; }
 .footer a[aria-current] { background: var(--active-nav-surface); color: var(--active-nav-text); border-color: var(--active-nav-border); }
-.footer span { flex: 1; white-space: nowrap; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.footer > button {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--signed-in-team-surface); color: var(--signed-in-team-mark);
+}
 @container (max-width: 24rem) {
   .footer { display: grid; grid-template-columns: minmax(max-content, 2fr) 3fr; gap: 3px; }
   .footer a { padding-inline: .28em; font-size: .9rem; }
-  .footer span { grid-column: 1 / -1; text-align: center; font-size: .8rem; }
+  .footer > button { grid-column: 1 / -1; }
 }
 
 .footer:has(a:nth-of-type(3)) {
@@ -39,4 +42,4 @@
   gap: 4px;
 }
 .footer:has(a:nth-of-type(3)) a { padding-inline: .15em; font-size: clamp(.8rem, 5cqi, .9rem); }
-.footer:has(a:nth-of-type(3)) span { grid-column: 1 / -1; text-align: center; font-size: .8rem; }
+.footer:has(a:nth-of-type(3)) > button { grid-column: 1 / -1; }
