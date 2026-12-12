@@ -4,23 +4,18 @@ import type { DB } from './types.js'
 import { excludedGrandparents, fixtureCategories, fixtureChallenges, fixtureId, fixtureRandom, optionalBirthdayWish } from './fixture.js'
 import { hashPin } from '../team-access/pin.js'
 
-export async function prepareLocalGame(db: Kysely<DB>, pins: [string, string], gameId: string) {
+export async function prepareLocalGame(db: Kysely<DB>, guestPin: string, gameId: string) {
   const fixture = gameId === fixtureId(1)
-  const hashes = await Promise.all(pins.map(hashPin))
+  const hash = await hashPin(guestPin)
   await db.transaction().execute(async tx => {
     const game = await tx.insertInto('games').values({
       id: gameId, name: 'Birthday Photo Bingo',
     }).onConflict(c => c.column('id').doNothing()).returning('id').executeTakeFirst()
     if (!game && !fixture) return
     await tx.insertInto('teams').values([
-      { id: fixture ? fixtureId(2) : undefined, game_id: gameId, display_name: 'Birthday Crew', is_host_team: true, pin_hash: hashes[0] },
-      { id: fixture ? fixtureId(3) : undefined, game_id: gameId, display_name: 'Party Guests', is_host_team: false, pin_hash: hashes[1] },
+      { id: fixture ? fixtureId(2) : undefined, game_id: gameId, display_name: 'Birthday Crew', is_host_team: true },
+      { id: fixture ? fixtureId(3) : undefined, game_id: gameId, display_name: 'Party Guests', is_host_team: false, pin_hash: hash },
     ]).onConflict(c => c.doNothing()).execute()
-    // Upgraded teams start without a credential. A rerun must preserve a host's existing hash.
-    if (!game) for (const [index, hash] of hashes.entries()) {
-      await tx.updateTable('teams').set({ pin_hash: hash }).where('id', '=', fixtureId(index + 2))
-        .where('pin_hash', 'is', null).execute()
-    }
     await seedLibrary(tx)
     if (game) await copyPool(tx, gameId)
   })
@@ -82,9 +77,9 @@ async function copyPool(tx: Kysely<DB>, gameId: string) {
   return selections.length
 }
 
-export async function seedLocalGame(db: Kysely<DB>, pins: [string, string]) {
+export async function seedLocalGame(db: Kysely<DB>, guestPin: string) {
   const gameId = fixtureId(1)
-  await prepareLocalGame(db, pins, gameId)
+  await prepareLocalGame(db, guestPin, gameId)
   for (const teamKey of [2, 3]) {
     const teamId = fixtureId(teamKey)
     const boardId = await issueBoard(db, teamId, fixtureRandom(teamKey), 'setup')

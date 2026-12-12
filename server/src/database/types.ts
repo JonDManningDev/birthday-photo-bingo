@@ -106,16 +106,9 @@ export interface Games {
   started_by_host_session_id: string | null;
 }
 
-export interface HostCredentials {
-  created_at: Generated<Timestamp>;
-  game_id: string;
-  password_changed_at: Generated<Timestamp>;
-  password_hash: string;
-  recovery_code_hash: string;
-}
-
 export interface HostSessions {
   created_at: Generated<Timestamp>;
+  credential_tag: string | null;
   expires_at: Timestamp;
   id: Generated<string>;
   revoked_at: Timestamp | null;
@@ -199,7 +192,6 @@ export interface DB {
   game_challenge_exclusions: GameChallengeExclusions;
   game_challenges: GameChallenges;
   games: Games;
-  host_credentials: HostCredentials;
   host_sessions: HostSessions;
   milestone_bonuses: MilestoneBonuses;
   photo_processing_events: PhotoProcessingEvents;

@@ -41,13 +41,13 @@ if (operation === 'types' || operation === 'types:check') {
       }
       prepareTeamPins(file)
       const pins = parseEnv(readFileSync(file, 'utf8'))
-      await prepareLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN], gameId)
+      await prepareLocalGame(db, pins.PARTY_GUESTS_PIN, gameId)
       console.log(`Party link: /?game=${gameId}\nPrivate team PIN file: ${file}`)
     } else {
       const file = join('.local', project, 'team-pins.env')
       prepareTeamPins(file)
       const pins = parseEnv(readFileSync(file, 'utf8'))
-      await seedLocalGame(db, [pins.BIRTHDAY_CREW_PIN, pins.PARTY_GUESTS_PIN])
+      await seedLocalGame(db, pins.PARTY_GUESTS_PIN)
     }
   } finally {
     await db.destroy()

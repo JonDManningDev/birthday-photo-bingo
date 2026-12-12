@@ -35,7 +35,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
         const [board] = await query('insert into boards (team_id) values ($1) returning *', [team.id])
         const [space] = await query('insert into board_spaces (board_id, position) values ($1, 1) returning *', [board.id])
         run('local:migrate')
-        assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null }])
+        assert.deepEqual(await query('select * from teams'), [{ ...team, pin_hash: null, pin_ciphertext: null }])
         assert.deepEqual(await query('select * from games'), [{
           ...game, is_current: false, host_team_competes: true, started_by_host_session_id: null, ended_by_host_session_id: null,
         }])
@@ -57,7 +57,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
     assert.deepEqual(await query('select count(*)::int as games from games'), [{ games: 0 }])
     assert.deepEqual((await query("select table_name from information_schema.tables where table_schema = 'public' order by table_name")).map(row => row.table_name), [
       'bingo_lines', 'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
-      'game_challenge_exclusions', 'game_challenges', 'games', 'host_credentials', 'host_sessions', 'milestone_bonuses',
+      'game_challenge_exclusions', 'game_challenges', 'games', 'host_sessions', 'milestone_bonuses',
       'photo_processing_events', 'photo_upload_attempts', 'photo_versions',
       'scoring_events', 'team_sessions', 'teams',
     ])

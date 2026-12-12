@@ -1,3 +1,4 @@
+import {configureAccess} from './access.js'
 import {registerHostDashboard} from './host-dashboard/routes.js'
 import {registerGameReadiness} from './game-readiness/routes.js'
 import { registerGameLog } from './game-log/routes.js'
@@ -15,7 +16,7 @@ import { registerTeamAccess } from './team-access/routes.js'
 import { registerPhotoUploads } from './photo-uploads/routes.js'
 import type { createObjectStorage } from './storage/object-storage.js'
 
-export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>, limits = photoLimits(process.env)) {
+export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>, limits = photoLimits(process.env), env = process.env) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } })
   app.register(registerHealthRoutes)
   if (db) app.register(async party => {
@@ -29,8 +30,10 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
       }
       return reply.code(503).send({ code: 'unavailable', requestId: request.id })
     })
-    party.register(registerTeamAccess, { db })
-    party.register(registerHostAccess, { db })
+    const access = await configureAccess(db, env)
+    party.decorate('hostCredentialTag', access.host.tag)
+    party.register(registerTeamAccess, {db, access})
+    party.register(registerHostAccess, {db, access})
     party.register(registerGameReadiness, { db })
     party.register(registerHostDashboard, { db })
     party.register(registerGameLog, { db, storage })

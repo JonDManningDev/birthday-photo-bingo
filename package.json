@@ -31,8 +31,6 @@
     "local:types": "tsx scripts/local-database.mjs types",
     "local:types:check": "tsx scripts/local-database.mjs types:check",
     "local:seed": "tsx scripts/local-database.mjs seed",
-    "local:host-setup": "tsx scripts/local-host.mjs setup",
-    "local:host-regenerate": "tsx scripts/local-host.mjs regenerate",
     "local:prepare": "tsx scripts/local-database.mjs prepare",
     "verify:local": "tsx scripts/verify-local.mjs",
     "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup",

@@ -17,5 +17,5 @@ export function prepareSecret(destination, contents) {
 
 export function prepareTeamPins(destination) {
   const pin = () => String(randomInt(10000)).padStart(4, '0')
-  prepareSecret(destination, `BIRTHDAY_CREW_PIN=${pin()}\nPARTY_GUESTS_PIN=${pin()}\n`)
+  prepareSecret(destination, `PARTY_GUESTS_PIN=${pin()}\n`)
 }

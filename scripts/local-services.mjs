@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -35,7 +35,12 @@ function start() {
     throw new Error('Restore the original secrets/guest-pin-key before restarting local services.')
   }
   prepareSecret(keyPath, randomBytes(32).toString('base64'))
+  const hostFile = join(directory, 'secrets', 'host.env')
+  prepareSecret(hostFile, 'HOST_PIN=' + String(randomInt(10000)).padStart(4, '0'))
+  const hostPin = parseEnv(readFileSync(hostFile, 'utf8')).HOST_PIN
+  if (!hostPin || !/^[0-9]{4}$/.test(hostPin)) throw new Error('Set a four-digit HOST_PIN in secrets/host.env.')
   const settings = [
+    `HOST_PIN=${hostPin}`,
     `GUEST_PIN_KEY=${readFileSync(keyPath, 'utf8')}`,
     `MIGRATION_DATABASE_URL=postgresql://bingo_migrator:${migrationPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
     `WORKER_DATABASE_URL=postgresql://bingo_worker:${workerPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
