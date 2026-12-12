@@ -341,9 +341,11 @@ Run `npm.cmd run test:local:host-access` for simultaneous claims, device session
 
 ### Review game readiness
 
-Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, invited teams and challenge counts together. The choice locks at Start.
+Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, current teams and challenge counts together. The choice locks at Start. Teams arriving or leaving during review do not require another confirmation. Start uses the roster at that instant.
 
-Resolve any missing PINs, an empty pool, more than 16 required challenges or a lack of competitors before Start. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:seed` for the automatic fixture or prepare a fresh game for live play.
+With **Host only** you can start before guests arrive. The dashboard and leaderboard show that there are no competitors. The game log records Start with no opening scores, leaving all milestone bonuses available.
+
+Resolve any missing guest team PINs, an empty pool or more than 16 required challenges before Start. The host team needs only the configured host PIN. A short confirmed pool uses Free spaces. If setup already issued some boards, finish the interrupted seed with `npm.cmd run local:seed` for the automatic fixture or prepare a fresh game for live play.
 
 Choose **Start game** or **Iniciar juego** on the final review. If another phone changes the participation choice, return to setup and review the saved choice again. Start issues all competing boards and opening scores together. If the reply is lost, retry safely. The original Start time, boards and awards stay in place. The host log shows one Start with the initiating host session and a separate opening evaluation for each competing team. Automatically started games keep their original time and unknown host.
 

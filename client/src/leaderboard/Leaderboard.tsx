@@ -80,7 +80,9 @@ export function Leaderboard({gameId, session, restoreSession, language, observeP
     </div>}
     {ended && !failed && <button onClick={requestRefresh}>{words.refresh}</button>}
     {!standings && !failed && <p role="status">{copy[language].loading}</p>}
-    {standings && <Standings standings={standings} teamId={session.team.id} language={language} />}
+    {standings && (standings.length
+      ? <Standings standings={standings} teamId={session.team.id} language={language} />
+      : <p role="status">{ended ? words.emptyFinal : words.empty}</p>)}
   </>
 }
 

@@ -9,6 +9,40 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+test.each([
+  ['en', 'Review & start', 'Start game', 'You can start before any guests arrive.', /Couldn’t confirm Start/],
+  ['es', 'Revisar e iniciar', 'Iniciar juego', 'Puedes iniciar antes de que lleguen los invitados.', /No se pudo confirmar el inicio/],
+] as const)('Host only can confirm an empty roster and retry after a team arrives in %s',
+  async (language, review, start, guidance, error) => {
+    const scope = {gameId: 'game', sessionId: 'team', hostSessionId: 'host'}
+    const teams = [{id: 'crew', displayName: 'Family', isHostTeam: true, hasPin: false, competes: false}]
+    const attempts: unknown[] = []
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+      if (url.endsWith('/start')) {
+        attempts.push(JSON.parse(String(options.body)))
+        if (attempts.length === 1) throw new TypeError('offline')
+        return Response.json({...scope, startedAt: '2026-12-12T14:00:00Z'})
+      }
+      return Response.json({...scope, phase: 'before_start', teams, competitorCount: teams.length - 1,
+        challengeCount: 16, requiredCount: 1, targetSize: 16, blockers: [], hostTeamCompetes: false})
+    })
+    const restoreSession = vi.fn()
+    render(<GameReadiness scope={scope} phase="before_start" language={language}
+      closeHost={vi.fn()} restoreSession={restoreSession} observePhase={vi.fn()} />)
+    const button = await screen.findByRole('button', {name: review})
+    screen.getByRole('heading').scrollIntoView = vi.fn()
+    fireEvent.click(button)
+    screen.getByText(guidance, {exact: false})
+    fireEvent.click(screen.getByRole('button', {name: start}))
+    expect((await screen.findByRole('alert')).textContent).toMatch(error)
+    teams.push({id: 'guests', displayName: 'Cousins', isHostTeam: false, hasPin: true, competes: true})
+    fireEvent(window, new Event('online'))
+    await screen.findByText('Cousins')
+    fireEvent.click(screen.getByRole('button', {name: start}))
+    await waitFor(() => expect(restoreSession).toHaveBeenCalledOnce())
+    expect(attempts).toEqual([{hostTeamCompetes: false}, {hostTeamCompetes: false}])
+  })
+
 test('review shows only the confirmed participation choice after a failed save and retry', async () => {
   const scope = {gameId: 'game', sessionId: 'team', hostSessionId: 'host'}
   const saved = {...scope, phase: 'before_start', teams: [], competitorCount: 2, challengeCount: 16,

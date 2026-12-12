@@ -10,6 +10,93 @@ import {createApp} from '../server/src/app.ts'
 import {connectDatabase} from '../server/src/database/connect.ts'
 import {disposableProject} from './disposable-project.mts'
 
+async function openLobby(t) {
+  const {run, settings, cleanup} = disposableProject()
+  t.after(cleanup)
+  run('local:services')
+  run('local:migrate')
+  run('local:party')
+  const env = settings('services.env')
+  const db = connectDatabase(env.DATABASE_URL)
+  const app = createApp(db, undefined, undefined, env)
+  t.after(async () => { await app.close(); await db.destroy() })
+  const {id: gameId} = (await app.inject({url: '/api/games/current'})).json()
+  const base = '/api/games/' + gameId
+  const host = await app.inject({method: 'POST', url: base + '/host/claim', payload: {displayName: 'Family', pin: env.HOST_PIN}})
+  assert.equal(host.statusCode, 200)
+  const headers = {cookie: host.cookies.map(c => c.name + '=' + c.value).join('; ')}
+  const read = async (path, device = headers) => {
+    const response = await app.inject({url: base + path, headers: device})
+    assert.equal(response.statusCode, 200)
+    return response.json()
+  }
+  return {db, app, gameId, base, headers, read, hostSessionId: host.json().hostAccess.hostSessionId}
+}
+
+test('Host and play includes a guest team created after review just before Start', async t => {
+  const {db, app, gameId, base, headers, read, hostSessionId} = await openLobby(t)
+  const review = await read('/host/readiness')
+  assert.equal(review.hostTeamCompetes, true)
+  assert.deepEqual(review.teams.map(team => team.displayName), ['Family'])
+  assert.deepEqual(review.blockers, [])
+  let creating, starting
+  await db.transaction().execute(async tx => {
+    await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+    creating = app.inject({method: 'POST', url: base + '/teams',
+      payload: {displayName: 'Cousins', pin: '0456', confirmPin: '0456'}}).then(reply => reply)
+    await waitForBlockedRequest(tx)
+    starting = app.inject({method: 'POST', url: base + '/host/start', headers,
+      payload: {hostTeamCompetes: review.hostTeamCompetes}}).then(reply => reply)
+    await waitForBlockedRequest(tx, 2)
+  })
+  const guest = await creating
+  assert.equal(guest.statusCode, 200)
+  assert.equal(guest.json().game.phase, 'before_start')
+  const start = await starting
+  assert.equal(start.statusCode, 200)
+  const {entries} = await read('/host/log')
+  assert.deepEqual(entries.map(e => e.type), ['opening', 'opening', 'start'])
+  assert.equal(entries[2].hostSessionId, hostSessionId)
+  assert.ok(entries.every(e => e.occurredAt === start.json().startedAt))
+  assert.deepEqual(entries.slice(0, 2).map(e => e.team).sort(), ['Cousins', 'Family'])
+  for (const device of [headers, {cookie: guest.headers['set-cookie'].split(';')[0]}]) {
+    const {boardId} = await read('/session', device)
+    const board = await read('/boards/' + boardId, device)
+    assert.equal(board.spaces.length, 16)
+    assert.equal(board.score.totalPoints, 0)
+  }
+})
+
+test('Host only starts and ends the current game before any guest teams arrive', async t => {
+  const {app, base, headers, read, hostSessionId} = await openLobby(t)
+  const payload = {hostTeamCompetes: false}
+  const saved = await app.inject({method: 'PUT', url: base + '/host/participation', headers, payload})
+  assert.equal(saved.statusCode, 200)
+  assert.equal(saved.json().competitorCount, 0)
+  assert.deepEqual(saved.json().blockers, [])
+  const start = () => app.inject({method: 'POST', url: base + '/host/start', headers, payload})
+  await start() // Discard the first reply as if it never reached the host.
+  const {phase, startedAt} = await read('/phase')
+  assert.equal(phase, 'playing')
+  assert.ok(Date.parse(startedAt))
+  const retry = await start()
+  assert.equal(retry.statusCode, 200)
+  assert.equal(retry.json().startedAt, startedAt)
+  assert.equal((await read('/session')).boardId, null)
+  assert.deepEqual((await read('/host/log')).entries, [
+    {id: 'start', type: 'start', occurredAt: startedAt, hostSessionId},
+  ])
+  const dashboard = await read('/host/dashboard')
+  assert.deepEqual(dashboard.standings, [])
+  assert.deepEqual(dashboard.counts, {accepted: 0, outstanding: 0, processing: 0, failed: 0, late: 0})
+  assert.deepEqual(dashboard.teams.map(team => [team.displayName, team.competes]), [['Family', false]])
+  assert.deepEqual((await read('/leaderboard')).standings, [])
+  const end = await app.inject({method: 'POST', url: base + '/host/end', headers})
+  assert.equal(end.statusCode, 200)
+  assert.deepEqual((await read('/leaderboard')).standings, [])
+  assert.deepEqual((await read('/host/log')).entries.map(event => event.type), ['end', 'start'])
+})
+
 test('host review and participation in a prepared game', async t => {
   const {run, settings, cleanup} = disposableProject()
   t.after(cleanup)
