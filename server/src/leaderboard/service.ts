@@ -6,7 +6,9 @@ const teamNames = new Intl.Collator('es')
 
 export async function readLeaderboard(db: Kysely<DB>, gameId: string) {
   // Read one snapshot. Count the two award sets separately so a multi-line play cannot multiply its bonuses.
-  const teams = db.selectFrom('teams as t').where('t.game_id', '=', gameId)
+  const teams = db.selectFrom('teams as t').innerJoin('games as g', 'g.id', 't.game_id')
+    .where('t.game_id', '=', gameId)
+    .where(eb => eb.or([eb('t.is_host_team', '=', false), eb('g.host_team_competes', '=', true)]))
     .select(['t.id', 't.display_name as displayName'])
     .select(eb => [
       eb.selectFrom('scoring_events as e').innerJoin('bingo_lines as l', 'l.scoring_event_id', 'e.id')

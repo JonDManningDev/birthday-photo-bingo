@@ -82,6 +82,7 @@ try {
     'test:local:storage',
     'test:local:team-access',
     'test:local:host-access',
+    'test:local:readiness',
     'test:local:board',
     'test:local:photo-upload',
     'test:local:photo-processing',
