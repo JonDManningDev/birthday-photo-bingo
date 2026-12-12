@@ -13,6 +13,9 @@ export const joinParams = {
 export const joinBody = {
   type: 'object', required: ['pin'], properties: { pin: { type: 'string', pattern: '^[0-9]{4}$' } }, additionalProperties: false,
 } as const
+export const revealBody = {
+  type: 'object', required: ['sessionId'], properties: {sessionId: uuid}, additionalProperties: false,
+} as const
 export const createBody = {
   type: 'object', required: ['displayName', 'pin', 'confirmPin'], additionalProperties: false,
   properties: {displayName: {type: 'string'}, pin: joinBody.properties.pin, confirmPin: joinBody.properties.pin},

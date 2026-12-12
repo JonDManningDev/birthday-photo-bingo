@@ -68,6 +68,10 @@ export const createTeam = (gameId: string, displayName: string, pin: string, con
   request<SessionContext>(base(gameId) + '/teams', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({displayName, pin, confirmPin}),
   })
+export const revealGuestPin = ({game, team, sessionId}: TeamSession, signal: AbortSignal) =>
+  request<{pin: string}>(base(game.id) + '/teams/' + encodeURIComponent(team.id) + '/reveal-pin', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId}), signal,
+  })
 export const joinTeam = (gameId: string, teamId: string, pin: string) =>
   request<SessionContext>(base(gameId) + '/teams/' + encodeURIComponent(teamId) + '/join', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),

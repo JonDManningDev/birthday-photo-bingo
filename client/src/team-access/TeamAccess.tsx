@@ -10,7 +10,7 @@ import styles from './TeamAccess.module.css'
 type AccessForm = {kind: 'create' | 'host'} | {kind: 'confirm' | 'join', team: ListedTeam}
 
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', lobby: Lobby, expired: boolean }
-  | { kind: 'joined', session: TeamSession, hostAccess: HostAccess }
+  | { kind: 'joined', session: TeamSession, hostAccess: HostAccess, created?: boolean }
 
 function joinedView({hostAccess, ...session}: SessionContext) {
   return {kind: 'joined', session, hostAccess} as const
@@ -194,10 +194,14 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
   if (view.kind === 'joined') {
     const {session} = view
+    const notice = view.created && <div className={styles.notice}>
+      <p role="status">{words.created}</p>
+      <button className="tertiary" onClick={() => setView({...view, created: false})}>{words.dismiss}</button>
+    </div>
     if (session.boardId === null) return <NoBoardGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
-      language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
     return <JoinedGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
-      language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+      notice={notice} language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
   }
 
   return <GameShell language={language} changeLanguage={changeLanguage} title={words.title}>{accessPage()}</GameShell>
@@ -213,7 +217,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       rememberJoin()
       setForm(undefined)
       if (session.hostAccess) window.location.hash = 'view=host'
-      setView(joinedView(session))
+      setView({...joinedView(session), created: form?.kind === 'create'})
     }
     const back = () => setForm(undefined)
 

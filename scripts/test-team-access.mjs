@@ -62,6 +62,16 @@ test('the current lobby creates a guest team and its creator membership together
     const unchanged = await lobby(arrived.headers.etag)
     assert.equal(unchanged.statusCode, 304)
     assert.equal(unchanged.body, '')
+    for (const member of [first, another]) {
+      const reveal = await reopened.inject({
+        method: 'POST', url: base + '/teams/' + team.id + '/reveal-pin',
+        headers: {cookie: member.headers['set-cookie'].split(';')[0]}, payload: {sessionId: member.json().sessionId},
+      })
+      assert.equal(reveal.statusCode, 200)
+      assert.deepEqual(reveal.json(), {pin: '0123'})
+      assert.equal(reveal.headers['cache-control'], 'private, no-store')
+      assert.equal(reveal.headers.etag, undefined)
+    }
     const again = await join(payload.pin, headers)
     assert.deepEqual(again.json(), first.json())
     assert.equal(again.headers['set-cookie'], undefined)
@@ -91,6 +101,11 @@ test('the current lobby creates a guest team and its creator membership together
     assert.deepEqual(attempts.map(r => r.statusCode).sort(), [200, 409])
     assert.equal((await db.selectFrom('team_sessions').select('id').execute()).length, before.length + 1)
     const other = attempts.find(r => r.statusCode === 200).json().team
+    const crossTeam = await app.inject({
+      method: 'POST', url: base + '/teams/' + other.id + '/reveal-pin', headers, payload: {sessionId},
+    })
+    assert.equal(crossTeam.statusCode, 403)
+    assert.deepEqual(crossTeam.json(), {code: 'forbidden', requestId: crossTeam.json().requestId})
     const tryJoin = () => app.inject({method: 'POST', url: base + '/teams/' + other.id + '/join', headers, payload: {pin: payload.pin}})
     assert.equal((await tryJoin()).json().code, 'already_joined')
     await db.updateTable('teams').set({pin_ciphertext: rows[0].pin_ciphertext}).where('id', '=', other.id).execute()
@@ -190,6 +205,17 @@ test('preparing a lobby makes a separate game without issuing boards or starting
       const reply = await restarted.inject({url: base + '/session', headers})
       assert.deepEqual(reply.json(), context)
     }
+    await t.test('a guest reveals after restart but neither host authority nor a stale page grants access', async () => {
+      const reveal = (viewer, team = second.context.team, sessionId = viewer?.context.sessionId) => restarted.inject({
+        method: 'POST', url: base + '/teams/' + team.id + '/reveal-pin', headers: viewer?.headers, payload: {sessionId},
+      })
+      assert.ok((await reveal(second)).json().pin === pins.PARTY_GUESTS_PIN)
+      assert.equal((await reveal(host)).statusCode, 403)
+      assert.equal((await reveal(host, host.context.team)).statusCode, 403)
+      assert.equal((await reveal(undefined, second.context.team, second.context.sessionId)).statusCode, 401)
+      assert.equal((await reveal(second, second.context.team, first.context.sessionId)).json().code, 'session_changed')
+      assert.equal((await reveal(second, second.context.team, 'invalid')).statusCode, 400)
+    })
     await t.test('a lobby session cannot access a board, stage a photo or earn points', async () => {
       const {headers} = first
       const path = base + '/photo-upload-attempts/' + fixtureId(991)
@@ -274,6 +300,7 @@ test('guests join and return to the same team through the party link', async t =
   const guestPin = pins.PARTY_GUESTS_PIN
   const wrongPin = guestPin === '0000' ? '0001' : '0000'
   assert.equal((await join(guestId, wrongPin)).json().code, 'invalid_pin')
+  const legacy = await db.selectFrom('teams').select('pin_hash').where('id', '=', guestId).executeTakeFirstOrThrow()
   const first = await join(guestId, guestPin)
   assert.equal(first.statusCode, 200)
   const cookie = first.headers['set-cookie']
@@ -295,12 +322,24 @@ test('guests join and return to the same team through the party link', async t =
   const upgraded = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
   assert.equal(upgraded.pin_hash, null)
   assert.ok(upgraded.pin_ciphertext)
+  const reveal = (member, gameBase = base) => app.inject({
+    method: 'POST', url: gameBase + '/teams/' + guestId + '/reveal-pin',
+    headers: {cookie: member.headers['set-cookie'].split(';')[0]}, payload: {sessionId: member.json().sessionId},
+  })
+  // Simulate a member restored from before guest PIN encryption.
+  await db.updateTable('teams').set({pin_hash: legacy.pin_hash, pin_ciphertext: null}).where('id', '=', guestId).execute()
+  const unavailable = await reveal(first)
+  assert.equal(unavailable.statusCode, 409)
+  assert.equal(unavailable.json().code, 'pin_unavailable')
   const second = await join(guestId, guestPin)
+  assert.ok((await reveal(first)).json().pin === guestPin)
+  const encrypted = await db.selectFrom('teams').select('pin_ciphertext').where('id', '=', guestId).executeTakeFirstOrThrow()
   assert.equal(second.json().boardId, session.boardId)
   assert.notEqual(second.json().sessionId, session.sessionId)
   assert.deepEqual((await read(cookie)).json(), session)
   const otherBase = '/api/games/' + otherGame.id
   assert.equal((await read(cookie, otherBase)).statusCode, 401)
+  assert.equal((await reveal(first, otherBase)).statusCode, 401)
   assert.equal((await join(guestId, guestPin, otherBase)).statusCode, 401)
   assert.equal((await join(fixtureId(2), settings('services.env').HOST_PIN)).json().team.displayName, 'Birthday Crew')
 
@@ -308,9 +347,15 @@ test('guests join and return to the same team through the party link', async t =
   assert.equal((await read(cookie)).json().code, 'session_expired')
   await db.updateTable('team_sessions').set({revoked_at: new Date()}).where('id', '=', second.json().sessionId).execute()
   assert.equal((await read(second.headers['set-cookie'])).statusCode, 401)
+  for (const member of [first, second]) {
+    const denied = await reveal(member)
+    assert.equal(denied.statusCode, 401)
+    assert.equal(denied.json().code, 'session_expired')
+    assert.equal(denied.json().pin, undefined)
+  }
   run('local:seed')
   const preserved = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
-  assert.ok(preserved.pin_ciphertext === upgraded.pin_ciphertext && preserved.pin_hash === null)
+  assert.ok(preserved.pin_ciphertext === encrypted.pin_ciphertext && preserved.pin_hash === null)
   const rejoined = await join(guestId, guestPin)
   assert.equal(rejoined.json().boardId, session.boardId)
   run('local:seed')

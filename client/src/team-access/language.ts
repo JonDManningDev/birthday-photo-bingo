@@ -3,6 +3,8 @@ import {readStoredValue} from '../storage'
 export const copy = {
   en: {
     status: 'Game status', statusLink: 'Status', hostOnly: 'Your team is hosting without competing. You can follow the leaderboard.',
+    created: 'Team created! To share your PIN, tap your team name in the footer and choose Show PIN.',
+    dismiss: 'Got it',
     waiting: 'Waiting for the host',
     hostWaiting: 'Get ready to host!',
     hostJoined: 'Open Host controls to review your teams and photo challenges, choose whether to compete, and start the game when everyone is ready.',
@@ -25,6 +27,8 @@ export const copy = {
   },
   es: {
     status: 'Estado del juego', statusLink: 'Estado', hostOnly: 'Tu equipo organiza el juego sin competir. Puedes consultar las posiciones.',
+    created: '¡Equipo creado! Para compartir el PIN, toca el nombre de tu equipo al pie de la página y elige Mostrar PIN.',
+    dismiss: 'Entendido',
     waiting: 'Esperando al anfitrión',
     hostWaiting: '¡Prepara el juego!',
     hostJoined: 'Abre Anfitrión para revisar los equipos y los retos fotográficos, decidir si tu equipo va a competir e iniciar el juego cuando todos estén listos.',
