@@ -80,6 +80,11 @@ test('a guest joins and resumes the bilingual lobby without requesting a board',
   })
   const page = render(<App />)
   fireEvent.click(await screen.findByRole('button', {name: 'Party Guests'}))
+  screen.getByRole('heading', {name: 'Join Party Guests?'})
+  expect(screen.queryByLabelText('4-digit team PIN')).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name: 'Cancel'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Party Guests'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Continue'}))
   fireEvent.change(screen.getByLabelText('4-digit team PIN'), {target: {value: '0123'}})
   fireEvent.click(screen.getByRole('button', {name: 'Join team'}))
   await screen.findByRole('heading', {name: 'Waiting for the host'})
@@ -112,6 +117,8 @@ test('a guest can switch languages, correct their PIN and return in their chosen
   const page = render(<App />)
   fireEvent.click(await screen.findByRole('button', {name: /Party Guests.*Ya se unieron/i}))
   fireEvent.click(screen.getByRole('button', {name: 'English'}))
+  screen.getByRole('heading', {name: 'Join Party Guests?'})
+  fireEvent.click(screen.getByRole('button', {name: 'Continue'}))
   const pin = screen.getByLabelText('4-digit team PIN')
   fireEvent.change(pin, {target: {value: '9999'}})
   fireEvent.click(screen.getByRole('button', {name: 'Join team'}))
@@ -123,4 +130,43 @@ test('a guest can switch languages, correct their PIN and return in their chosen
   render(<App />)
   await screen.findByText('Party Guests')
   expect(document.documentElement.lang).toBe('en')
+})
+
+test('families correct a mismatched PIN and taken team name in either language', async () => {
+  localStorage.setItem('bingo.language', 'es')
+  const attempts: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/session')) return Response.json({code: 'session_required'}, {status: 401})
+    if (url.endsWith('/teams') && options?.method === 'POST') {
+      const input = JSON.parse(String(options.body))
+      attempts.push(input)
+      if (input.displayName === 'Familia') return Response.json({code: 'name_taken'}, {status: 409})
+      return Response.json({
+        game: {id: 'party', phase: 'before_start'}, sessionId: 'guest-session', boardId: null, hostAccess: null,
+        team: {id: 'guest', displayName: input.displayName, isHostTeam: false},
+      })
+    }
+    if (url.endsWith('/teams')) return Response.json({teams: []})
+    throw new Error('Unexpected request')
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', {name: 'Crear un equipo'}))
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), {target: {value}})
+  type('Nombre del equipo', 'Familia')
+  type('PIN de 4 dígitos del equipo', '0123')
+  type('Confirma el PIN', '0124')
+  fireEvent.click(screen.getByRole('button', {name: 'Crear equipo'}))
+  expect((await screen.findByRole('alert')).textContent).toContain('no coinciden')
+  expect(attempts).toHaveLength(0)
+  type('Confirma el PIN', '0123')
+  fireEvent.click(screen.getByRole('button', {name: 'Crear equipo'}))
+  expect((await screen.findByRole('alert')).textContent).toContain('otro equipo')
+  fireEvent.click(screen.getByRole('button', {name: 'English'}))
+  expect(screen.getByRole('alert').textContent).toContain('already taken')
+  type('Team name', 'Cousins')
+  fireEvent.click(screen.getByRole('button', {name: 'Create team'}))
+  await screen.findByRole('heading', {name: 'Waiting for the host'})
+  expect(attempts).toEqual([
+    {displayName: 'Familia', pin: '0123', confirmPin: '0123'}, {displayName: 'Cousins', pin: '0123', confirmPin: '0123'},
+  ])
 })

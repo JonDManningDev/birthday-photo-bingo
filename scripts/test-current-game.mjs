@@ -44,7 +44,7 @@ test('party setup creates a single waiting game with bilingual challenges and no
       game_id: gameId, display_name: 'Cousins', pin_hash: await hashPin('0425'),
     }).returning('id').executeTakeFirstOrThrow()
     const base = '/api/games/' + gameId
-    const app = createApp(db)
+    const app = createApp(db, undefined, undefined, settings('services.env'))
     t.after(() => app.close())
     const joined = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin: '0425'}})
     assert.equal(joined.statusCode, 200)
@@ -76,7 +76,7 @@ test('a historical fixture never supplies the current game while party setup is 
   run('local:migrate')
   run('local:seed')
   const db = connectDatabase(settings('services.env').DATABASE_URL)
-  const app = createApp(db)
+  const app = createApp(db, undefined, undefined, settings('services.env'))
   t.after(async () => { await app.close(); await db.destroy() })
   const read = () => app.inject({url: '/api/games/current'})
   const missing = await read()

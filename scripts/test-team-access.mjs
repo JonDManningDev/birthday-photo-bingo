@@ -115,7 +115,7 @@ test('preparing a lobby makes a separate game without issuing boards or starting
     .where('c.game_id', '=', gameId).where('k.game_id', '=', gameId).select('c.challenge_id').distinct().execute()
   assert.equal(pool.length, 16)
   const pins = settings('team-pins-' + gameId + '.env')
-  assert.ok(/^\d{4}$/.test(pins.BIRTHDAY_CREW_PIN) && /^\d{4}$/.test(pins.PARTY_GUESTS_PIN))
+  assert.ok(/^\d{4}$/.test(pins.PARTY_GUESTS_PIN))
 
   await t.test('preparing the same game again preserves its edited pool and leaves the started fixture alone', async () => {
     await db.updateTable('game_challenges').set({title_es: 'La familia'}).where('game_id', '=', gameId).execute()
@@ -126,11 +126,11 @@ test('preparing a lobby makes a separate game without issuing boards or starting
     run('local:prepare', 'pipe', gameId)
     assert.deepEqual(await snapshot(), saved)
     const currentPins = settings('team-pins-' + gameId + '.env')
-    assert.ok(currentPins.BIRTHDAY_CREW_PIN === pins.BIRTHDAY_CREW_PIN && currentPins.PARTY_GUESTS_PIN === pins.PARTY_GUESTS_PIN)
+    assert.ok(currentPins.PARTY_GUESTS_PIN === pins.PARTY_GUESTS_PIN)
   })
 
   await t.test('two guests and the host team join before Start and resume after restart', async t => {
-    const app = createApp(db)
+    const app = createApp(db, undefined, undefined, settings('services.env'))
     t.after(() => app.close())
     const base = '/api/games/' + gameId
     const {teams} = (await app.inject({url: base + '/teams'})).json()
@@ -142,14 +142,16 @@ test('preparing a lobby makes a separate game without issuing boards or starting
       assert.ok(context.sessionId)
       assert.deepEqual(context, {
         sessionId: context.sessionId, game: {id: gameId, phase: 'before_start'},
-        team: {id: team.id, displayName: team.displayName, isHostTeam}, boardId: null, hostAccess: null,
+        team: {id: team.id, displayName: team.displayName, isHostTeam}, boardId: null, hostAccess: isHostTeam ? context.hostAccess : null,
       })
-      assert.ok(reply.headers['set-cookie'].includes('Max-Age=2592000'))
-      return {context, headers: {cookie: reply.headers['set-cookie'].split(';')[0]}}
+      const cookies = [reply.headers['set-cookie']].flat()
+      assert.ok(cookies.some(cookie => cookie.includes('Max-Age=2592000')))
+      assert.equal(!!context.hostAccess, isHostTeam)
+      return {context, headers: {cookie: cookies.map(c => c.split(';')[0]).join('; ')}}
     }
     const first = await join(teams[1], pins.PARTY_GUESTS_PIN, false)
     const second = await join(teams[1], pins.PARTY_GUESTS_PIN, false)
-    const host = await join(teams[0], pins.BIRTHDAY_CREW_PIN, true)
+    const host = await join(teams[0], settings('services.env').HOST_PIN, true)
     assert.notEqual(first.context.sessionId, second.context.sessionId)
     assert.equal((await app.inject({url: '/api/games/' + fixtureId(1) + '/session', headers: first.headers})).statusCode, 401)
     await db.destroy()
@@ -159,7 +161,7 @@ test('preparing a lobby makes a separate game without issuing boards or starting
     const env = {...settings('services.env'), ...settings('storage.env')}
     const resumed = connectDatabase(env.DATABASE_URL)
     const storage = createObjectStorage(env)
-    const restarted = createApp(resumed, storage)
+    const restarted = createApp(resumed, storage, undefined, env)
     t.after(async () => { await restarted.close(); storage.close(); await resumed.destroy() })
     for (const {context, headers} of [first, second, host]) {
       const reply = await restarted.inject({url: base + '/session', headers})
@@ -205,6 +207,9 @@ test('preparing a lobby makes a separate game without issuing boards or starting
       assert.deepEqual(playing.json(), {phase: 'playing', startedAt, endedAt: null})
       await resumed.updateTable('games').set({ended_at: new Date(endedAt)}).where('id', '=', gameId).execute()
       const ended = await read(first, playing.headers.etag)
+      const later = await restarted.inject({method: 'POST', url: base + '/teams/' + teams[1].id + '/join', payload: {pin: pins.PARTY_GUESTS_PIN}})
+      assert.equal(later.json().game.phase, 'ended')
+      assert.equal(later.json().boardId, null)
       assert.deepEqual(ended.json(), {phase: 'ended', startedAt, endedAt})
       assert.deepEqual((await read(second, teammate.headers.etag)).json(), ended.json())
       await resumed.updateTable('team_sessions').set({expires_at: new Date(0)})
@@ -223,7 +228,7 @@ test('guests join and return to the same team through the party link', async t =
   run('local:migrate')
   run('local:seed')
   const db = connectDatabase(settings('services.env').DATABASE_URL)
-  const app = createApp(db)
+  const app = createApp(db, undefined, undefined, settings('services.env'))
   t.after(async () => { await app.close(); await db.destroy() })
   const base = '/api/games/' + fixtureId(1)
   const list = () => app.inject({ method: 'GET', url: base + '/teams' })
@@ -264,6 +269,9 @@ test('guests join and return to the same team through the party link', async t =
   })
   assert.deepEqual((await read(cookie)).json(), session)
   assert.equal((await list()).json().teams[1].alreadyJoined, true)
+  const upgraded = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
+  assert.equal(upgraded.pin_hash, null)
+  assert.ok(upgraded.pin_ciphertext)
   const second = await join(guestId, guestPin)
   assert.equal(second.json().boardId, session.boardId)
   assert.notEqual(second.json().sessionId, session.sessionId)
@@ -271,13 +279,15 @@ test('guests join and return to the same team through the party link', async t =
   const otherBase = '/api/games/' + otherGame.id
   assert.equal((await read(cookie, otherBase)).statusCode, 401)
   assert.equal((await join(guestId, guestPin, otherBase)).statusCode, 401)
-  assert.equal((await join(fixtureId(2), pins.BIRTHDAY_CREW_PIN)).json().team.displayName, 'Birthday Crew')
+  assert.equal((await join(fixtureId(2), settings('services.env').HOST_PIN)).json().team.displayName, 'Birthday Crew')
 
   await db.updateTable('team_sessions').set({expires_at: new Date(0)}).where('id', '=', session.sessionId).execute()
   assert.equal((await read(cookie)).json().code, 'session_expired')
   await db.updateTable('team_sessions').set({revoked_at: new Date()}).where('id', '=', second.json().sessionId).execute()
   assert.equal((await read(second.headers['set-cookie'])).statusCode, 401)
   run('local:seed')
+  const preserved = await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', guestId).executeTakeFirstOrThrow()
+  assert.ok(preserved.pin_ciphertext === upgraded.pin_ciphertext && preserved.pin_hash === null)
   const rejoined = await join(guestId, guestPin)
   assert.equal(rejoined.json().boardId, session.boardId)
   run('local:seed')

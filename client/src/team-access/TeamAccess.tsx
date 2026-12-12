@@ -1,9 +1,11 @@
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { joinTeam, listTeams, readCurrentGame, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
+import { createTeam, joinTeam, listTeams, readCurrentGame, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
 import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
+
+type AccessForm = {kind: 'create'} | {kind: 'confirm' | 'join', team: ListedTeam}
 
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
   | { kind: 'joined', session: TeamSession, hostAccess: HostAccess }
@@ -48,7 +50,7 @@ export function CurrentGame(controls: LanguageControls) {
 export function TeamAccess({ gameId, language, changeLanguage }: { gameId: string } & LanguageControls) {
   const words = copy[language]
   const [view, setView] = useState<View>({ kind: 'loading' })
-  const [selected, setSelected] = useState<ListedTeam>()
+  const [form, setForm] = useState<AccessForm>()
   const [reload, setReload] = useState(0)
   const restoreSession = useCallback((session?: SessionContext) => {
     if (session) {
@@ -111,7 +113,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           if (!signal.aborted) {
             rememberJoin()
             setView(joinedView(session))
-            setSelected(undefined)
+            setForm(undefined)
           }
           return
         } catch (error) {
@@ -164,57 +166,99 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     </section>
     if (view.kind !== 'picker') return <OpeningGame language={language} />
 
-    if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
-      joined={session => {
-        rememberJoin()
-        setSelected(undefined)
-        setView(joinedView(session))
-      }} />
+    function joined(session: SessionContext) {
+      rememberJoin()
+      setForm(undefined)
+      if (session.hostAccess) window.location.hash = 'view=host'
+      setView(joinedView(session))
+    }
+    const back = () => setForm(undefined)
+
+    if (form?.kind === 'confirm') return <section className={styles.panel}>
+      <h2>{words.joinQuestion(form.team.displayName)}</h2>
+      <div className={styles.actions}>
+        <button autoFocus className={styles.primary} onClick={() => setForm({kind: 'join', team: form.team})}>{words.continue}</button>
+        <button className={styles.back} onClick={back}>{words.cancel}</button>
+      </div>
+    </section>
+    if (form) return <PinForm gameId={gameId} team={form.kind === 'join' ? form.team : undefined}
+      language={language} back={back} joined={joined} />
 
     return <section className={styles.panel}>
       <h2>{words.choose}</h2>
       {view.expired && <p role="alert">{words.session_expired}</p>}
       {view.teams.length === 0 && <p>{words.empty}</p>}
       <div className={styles.teams}>{view.teams.map(team =>
-        <button key={team.id} className={styles.team} onClick={() => setSelected(team)}>
+        <button key={team.id} className={styles.team} onClick={() => setForm({kind: 'confirm', team})}>
           {team.displayName}{team.alreadyJoined && <small>{words.already}</small>}
         </button>,
       )}</div>
+      <div className={styles.actions}>
+        <button className={styles.primary} onClick={() => setForm({kind: 'create'})}>{words.create}</button>
+      </div>
     </section>
   }
 }
 
-function PinForm({ gameId, team, language, joined, back }: {
-  gameId: string, team: ListedTeam, language: Language, joined: (session: SessionContext) => void, back: () => void,
+type PinError = 'invalid_pin' | 'invalid_name' | 'name_taken' | 'pin_mismatch' | 'invalid_format' |
+  'creation_closed' | 'already_joined' | 'team_unavailable' | 'too_many_guesses' | 'unavailable'
+
+function PinForm({gameId, team, language, joined, back}: {
+  gameId: string, team: ListedTeam | undefined, language: Language, joined: (session: SessionContext) => void, back: () => void,
 }) {
+  const [displayName, setDisplayName] = useState('')
   const [pin, setPin] = useState('')
+  const [confirmPin, setConfirmPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<'invalid_pin' | 'too_many_guesses' | 'unavailable'>()
+  const [error, setError] = useState<PinError>()
   const words = copy[language]
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || !/^[0-9]{4}$/.test(pin)) return
+    if (busy) return
+    const name = displayName.trim()
+    if (!team && ([...name].length < 2 || [...name].length > 30)) return setError('invalid_name')
+    if (!/^[0-9]{4}$/.test(pin)) return setError('invalid_format')
+    if (!team && pin !== confirmPin) return setError('pin_mismatch')
     setBusy(true)
     setError(undefined)
     try {
-      joined(await joinTeam(gameId, team.id, pin))
+      joined(team ? await joinTeam(gameId, team.id, pin) : await createTeam(gameId, name, pin, confirmPin))
     } catch (failure) {
       const code = failure instanceof TeamAccessError ? failure.message : ''
-      setError(code === 'invalid_pin' || code === 'too_many_guesses' ? code : 'unavailable')
+      switch (code) {
+        case 'invalid_pin': case 'too_many_guesses': case 'invalid_name': case 'name_taken':
+        case 'pin_mismatch': case 'creation_closed': case 'team_unavailable': case 'already_joined':
+          setError(code)
+          break
+        default: setError('unavailable')
+      }
       setBusy(false)
     }
   }
-  return <form className={styles.panel} onSubmit={submit}>
-    <h2>{team.displayName}</h2>
+  return <form className={styles.panel} onSubmit={submit} noValidate onChange={() => setError(undefined)}>
+    <h2>{team ? team.displayName : words.create}</h2>
+    {!team && <>
+      <label className={styles.label} htmlFor="team-name">{words.teamName}</label>
+      <input id="team-name" className={styles.name} autoFocus required value={displayName} disabled={busy}
+        onChange={event => setDisplayName(event.target.value)} />
+    </>}
     <label className={styles.label} htmlFor="team-pin">{words.pin}</label>
     <input id="team-pin" className={styles.pin} type="password" inputMode="numeric" pattern="[0-9]{4}"
-      autoComplete="off" maxLength={4} autoFocus required value={pin} disabled={busy}
-      onChange={event => { setPin(event.target.value); setError(undefined) }} />
+      autoComplete="off" maxLength={4} autoFocus={!!team} required value={pin} disabled={busy}
+      onChange={event => setPin(event.target.value)} />
+    {!team && <>
+      <label className={styles.label} htmlFor="confirm-pin">{words.confirmPin}</label>
+      <input id="confirm-pin" className={styles.pin} type="password" inputMode="numeric" pattern="[0-9]{4}"
+        autoComplete="off" maxLength={4} required value={confirmPin} disabled={busy}
+        onChange={event => setConfirmPin(event.target.value)} />
+    </>}
     {error && <p role="alert">{words[error]}</p>}
     <div className={styles.actions}>
-      <button className={styles.primary} disabled={busy || !/^[0-9]{4}$/.test(pin)}>{busy ? words.joining : words.join}</button>
-      <button type="button" disabled={busy} onClick={back}>{words.back}</button>
+      <button className={styles.primary} disabled={busy}>
+        {team ? busy ? words.joining : words.join : busy ? words.creating : words.submit}
+      </button>
+      <button className={styles.back} type="button" disabled={busy} onClick={back}>{team ? words.back : words.cancel}</button>
     </div>
   </form>
 }
