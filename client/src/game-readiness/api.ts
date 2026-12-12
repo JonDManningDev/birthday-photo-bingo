@@ -14,6 +14,11 @@ export interface Readiness {
 
 export const readReadiness = hostRead<Readiness>('readiness')
 
+export const removeGuestTeam = (scope: HostScope, teamId: string, signal: AbortSignal) =>
+  hostWrite(scope, 'teams/' + encodeURIComponent(teamId), {
+    method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({hostSessionId: scope.hostSessionId}), signal,
+  })
+
 export const confirmStart = (scope: HostScope, hostTeamCompetes: boolean, signal: AbortSignal) =>
   hostWrite(scope, 'start', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({hostTeamCompetes}), signal,

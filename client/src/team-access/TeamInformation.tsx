@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react'
+import {whenTransfersIdle} from '../photo-uploads/transfer'
 import {leaveTeam, previewDeparture, revealGuestPin, TeamAccessError, type TeamSession} from './api'
 import {copy as accessCopy, type Language} from './language'
 import styles from './TeamInformation.module.css'
@@ -11,6 +12,7 @@ const copy = {
     host: 'Sign in as host will be available again. Your game settings and challenges will stay the same.',
     checking: 'Checking your team…', leaving: 'Leaving…',
     changed: 'The game or team changed. Review your choice again.',
+    uploading: 'Wait until your photo finishes uploading before leaving.',
     legacy: 'This PIN isn’t available. Ask the host to reset your team PIN.'},
   es: {title: 'Equipo', close: 'Cerrar', show: 'Mostrar PIN', hide: 'Ocultar PIN', loading: 'Buscando el PIN…',
     leave: 'Salir del equipo', confirm: 'Salir en este dispositivo', remove: 'Salir y eliminar el equipo',
@@ -19,10 +21,11 @@ const copy = {
     host: 'La opción Iniciar sesión como anfitrión volverá a estar disponible. Se conservarán los ajustes y los retos.',
     checking: 'Consultando tu equipo…', leaving: 'Saliendo…',
     changed: 'El juego o el equipo cambió. Revisa tu decisión de nuevo.',
+    uploading: 'Espera a que termine de subir la foto antes de salir.',
     legacy: 'El PIN no está disponible. Pide al anfitrión que restablezca el PIN del equipo.'},
 }
 
-type TeamProps = {session: TeamSession, language: Language, restoreSession: () => void, leftTeam: () => void}
+type TeamProps = {session: TeamSession, language: Language, restoreSession: () => void, leftTeam: () => void, uploading: boolean}
 
 export function TeamInformation(props: TeamProps) {
   const [open, setOpen] = useState(false)
@@ -52,22 +55,24 @@ function TeamDialog({close, ...props}: TeamProps & {close: () => void}) {
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby="team-title"
     onCancel={event => submitting ? event.preventDefault() : close()}>
     <h2 id="team-title">{words.title}</h2>
+    {props.uploading && <p role="status">{words.uploading}</p>}
     {leaving ? <ConfirmLeave {...props} submitting={submitting} setSubmitting={setSubmitting} cancel={() => setLeaving(false)} /> : <>
       <p>{session.team.displayName}</p>
       {!session.team.isHostTeam && <GuestPin {...props} />}
-      <button onClick={() => setLeaving(true)}>{words.leave}</button>
+      <button disabled={props.uploading} onClick={() => setLeaving(true)}>{words.leave}</button>
       <button className="tertiary" onClick={() => { dialog.current?.close(); close() }}>{words.close}</button>
     </>}
   </dialog>
 }
 
-function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, submitting, setSubmitting}: TeamProps & {
+function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, submitting, setSubmitting, uploading}: TeamProps & {
   cancel: () => void, submitting: boolean, setSubmitting: (value: boolean) => void,
 }) {
   const words = copy[language]
   const [deleteTeam, setDeleteTeam] = useState<boolean>()
   const [failed, setFailed] = useState(false)
   const [review, setReview] = useState(0)
+  const [otherTransfer, setOtherTransfer] = useState(false)
   const pending = useRef<AbortController>(undefined)
   const initial = useRef(session)
   useLayoutEffect(() => {
@@ -84,12 +89,16 @@ function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, subm
   }, [review, restoreSession])
 
   async function confirm() {
-    if (deleteTeam === undefined || submitting) return
+    if (deleteTeam === undefined || submitting || uploading) return
     const {signal} = pending.current!
     setSubmitting(true)
+    setOtherTransfer(false)
     try {
-      await leaveTeam(session, deleteTeam, signal)
-      if (!signal.aborted) leftTeam()
+      const result = await whenTransfersIdle(session.sessionId, () => leaveTeam(session, deleteTeam, signal))
+      if (signal.aborted) return
+      if (result) return leftTeam()
+      setSubmitting(false)
+      setOtherTransfer(true)
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof TeamAccessError && error.message === 'confirmation_changed') {
@@ -100,13 +109,14 @@ function ConfirmLeave({session, language, restoreSession, leftTeam, cancel, subm
     }
   }
   return <>
+    {otherTransfer && !uploading && <p role="alert">{words.uploading}</p>}
     {review > 0 && !failed && <p role="alert">{words.changed}</p>}
     {failed ? <p role="alert">{accessCopy[language].unavailable}</p>
       : deleteTeam === undefined ? <p className={styles.loading} role="status">{words.checking}</p>
         : <>
           <p>{deleteTeam ? words.last(session.team.displayName) : words.device(session.team.displayName)}</p>
           {deleteTeam && session.team.isHostTeam && <p>{words.host}</p>}
-          <button disabled={submitting} onClick={confirm}>{submitting ? words.leaving : deleteTeam ? words.remove : words.confirm}</button>
+          <button disabled={submitting || uploading} onClick={confirm}>{submitting ? words.leaving : deleteTeam ? words.remove : words.confirm}</button>
         </>}
     <button className="tertiary" autoFocus disabled={submitting} onClick={cancel}>{accessCopy[language].cancel}</button>
   </>

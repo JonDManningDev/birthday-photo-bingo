@@ -29,3 +29,10 @@
 .ready[data-saving=true] { border-color: var(--border); background: var(--skeleton); }
 .primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }
 .panel button { overflow-wrap: anywhere; }
+.remove { margin: .25rem; max-width: 100%; }
+.confirm {
+  width: min(22rem, calc(100% - 2rem)); background: var(--surface); color: var(--ink);
+  border: 4px solid var(--border); text-align: center; overflow-wrap: anywhere;
+}
+.confirm::backdrop { background: #102c26b0; }
+.confirm button { width: 100%; margin-top: .75rem; }

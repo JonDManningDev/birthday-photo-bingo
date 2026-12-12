@@ -3,6 +3,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import type {TeamBoard} from '../board/api'
 import {TeamAccessError, type TeamSession} from '../team-access/api'
 import {uploadPhoto, type SubmissionScore} from './api'
+import {duringTransfer} from './transfer'
 
 export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
 interface Attempt {
@@ -45,7 +46,8 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
         storeValue(prefix + spaceId, attempt.id)
         storeValue(legacyPrefix + spaceId, null)
       }
-      const {state, score} = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal)
+      const {state, score} = await duringTransfer(session.sessionId, controller.signal, () =>
+        uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal))
       if (controller.signal.aborted) return
       show(state)
       if (state !== 'reselect') {
@@ -80,7 +82,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     } finally {
       if (attempt.request === controller) delete attempt.request
     }
-  }, [gameId, prefix, legacyPrefix, scope, restoreSession, refreshBoard])
+  }, [gameId, session.sessionId, prefix, legacyPrefix, scope, restoreSession, refreshBoard])
 
   const recoverBoard = useCallback((board: TeamBoard, resumed: boolean) => {
     for (const space of board.spaces) {

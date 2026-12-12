@@ -175,7 +175,8 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</RouteLink>}
     </section>}
   </>
-  return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration}
+  return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration,
+    uploading: Object.values(uploads).includes('uploading')}
 }
 
 function photoStatus(space: BoardSpace, upload?: UploadState): UploadState | undefined {

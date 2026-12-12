@@ -93,7 +93,8 @@ export function JoinedGame({host, gameId, session, language, changeLanguage, res
     useGameView(session, host, language, restoreSession)
   // Keep transfers, queued awards and selections alive as the host moves between views.
   const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings && !hostPage, phase, observePhase})
-  const footer = <GameFooter leftTeam={leftTeam} restoreSession={restoreSession} session={session} language={language} navigation={navigation} />
+  const footer = <GameFooter leftTeam={leftTeam} uploading={board.uploading} restoreSession={restoreSession}
+    session={session} language={language} navigation={navigation} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
     title={hostPage ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
     {notice}
@@ -112,8 +113,8 @@ function PhaseError({language, retry}: {language: Language, retry: () => void}) 
   </div>
 }
 
-function GameFooter({session, waiting, language, navigation, homeLabel, restoreSession, leftTeam}: {
-  leftTeam: () => void,
+function GameFooter({session, waiting, language, navigation, homeLabel, restoreSession, leftTeam, uploading = false}: {
+  leftTeam: () => void, uploading?: boolean,
   homeLabel?: string, restoreSession: () => void,
   session: TeamSession, waiting?: boolean, language: Language, navigation: GameNavigation,
 }) {
@@ -127,6 +128,6 @@ function GameFooter({session, waiting, language, navigation, homeLabel, restoreS
       aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</RouteLink>}
     {isHostTeam && <RouteLink href="#view=host" navigate={href => { if (!route.host) open(href) }}
       aria-current={route.host ? 'page' : undefined}>{hostCopy[language].title}</RouteLink>}
-    <TeamInformation session={session} language={language} restoreSession={restoreSession} leftTeam={leftTeam} />
+    <TeamInformation session={session} language={language} restoreSession={restoreSession} leftTeam={leftTeam} uploading={uploading} />
   </>
 }

@@ -5,6 +5,7 @@ import {copy} from '../team-access/language'
 import {confirmStart, readReadiness, saveParticipation} from './api'
 import {readinessCopy} from './language'
 import styles from './GameReadiness.module.css'
+import {RemoveTeam} from './RemoveTeam'
 
 export function GameReadiness(view: HostView) {
   const {language, scope, restoreSession, observePhase} = view
@@ -96,6 +97,9 @@ export function GameReadiness(view: HostView) {
         <ul>{data.teams.map(team => <li key={team.id}>
           {team.displayName}{team.isHostTeam && ' · ' + words.participation}
           {!team.isHostTeam && !team.hasPin && ' · ' + words.missing}
+          {!review && !team.isHostTeam && data.phase === 'before_start' &&
+            <RemoveTeam team={team} scope={scope} language={language} disabled={saving}
+              refresh={retry} handleAccessError={handleAccessError} />}
         </li>)}</ul>
         <p>{words.competing} · <span className={styles.count} aria-busy={saving}>{data.competitorCount}</span></p>
       </div>

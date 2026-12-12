@@ -98,13 +98,22 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     storeValue(joinedKey, 'yes')
   }, [joinedKey])
 
-  function leftTeam() {
+  const leftTeam = useCallback(() => {
     pendingRead.current?.abort()
     joinedHere.current = false
     storeValue(joinedKey, null)
     history.replaceState(null, '', window.location.pathname + window.location.search)
     restoreSession()
-  }
+  }, [joinedKey, restoreSession])
+
+  useEffect(() => {
+    // Tabs share the team cookie. Drop private views immediately, even after phase polling ends.
+    function changed(event: StorageEvent) {
+      if (event.key === joinedKey && !event.newValue && !readStoredValue(joinedKey)) leftTeam()
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [joinedKey, leftTeam])
 
   useEffect(() => {
     const controller = new AbortController()
