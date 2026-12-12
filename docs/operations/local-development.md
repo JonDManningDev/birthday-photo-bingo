@@ -524,7 +524,80 @@ In both modes the open log showed End without leaving the page. A manual refresh
 
 A two-tab **Host and play** check on `832bb0d` selected a JPEG before opening the dashboard. Changing the password in the other tab closed the earlier tab’s private view. The original JPEG was still selected on returning to its challenge.
 
-### Pending home Wi-Fi walkthrough · Prueba pendiente por wifi en casa
+### Home Wi-Fi walkthrough · Prueba por wifi en casa
+
+Both participation modes passed the December 12, 2026 rehearsal for [#54](https://github.com/JonDManningDev/birthday-photo-bingo/issues/54) on build `832bb0d`. The host used Safari on a physical iPhone 14 with iOS 27.2.1. The guest used Chrome on BlueStacks with Android Pie 64-bit. The Chrome version was left unrecorded at the host's request. The host and guest swapped languages between games. Physical Android, a second physical iPhone and cellular testing remain in [#13](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13).
+
+#### Host and play
+
+On December 12, 2026, the host reported that both upload checks and the first game's lobby checks passed on build `832bb0d`. Birthday Crew used iPhone Safari in English and Party Guests used BlueStacks Chrome in Spanish. The guest saw no host controls. Neither lobby offered a board or uploads. Across the first ten phase requests per device, the two anonymous sources averaged 5.01 s and 5.03 s between requests. Each received an initial 200 followed by nine 304 responses. Neither fetched a board.
+
+The host found the iPhone setup layout and navigation reasonable. Before the final review, the server showed one active team session per team, one authenticated host session on Birthday Crew, and **Host and play** saved. The game was still waiting with zero boards and zero scoring events.
+
+The host reported that the review and Start checks passed and estimated that BlueStacks left the lobby automatically in about two seconds. The gateway received the guest's first board request 2.09 s after the server recorded Start. This measures request arrival, not when the board finished rendering. Start was attributed to a host session. Each team had one 16-space board, one opening evaluation and zero points.
+
+On the iPhone, the selected photo survived a trip to **Host controls** and back to the top-left challenge. The host reported that the upload continued and the dashboard updated as expected. The database showed one ready photo on Birthday Crew's first space, with both rendition links, one scoring event and one processing completion.
+
+The host reported that the filtered game log, expanded photo entries and Spanish bingo celebration worked as expected. All five photos were ready. The database confirmed that Party Guests earned the first row and milestone 1 together on space 4, taking a 2–0 lead over Birthday Crew.
+
+The host reported two successful sign-out, recovery and sign-in cycles using the same recovery code. Both original team sessions remained active. The database showed one active host session for Birthday Crew and none for Party Guests. All five photos were still ready, no attempts were outstanding and Party Guests still led 2–0.
+
+During the home-screen test, the gateway recorded gaps of 44.49 s for the iPhone dashboard and 46.67 s for the BlueStacks leaderboard. On return, each device checked its session, board and open view once. Both boards and open views returned 304. Five-second polling resumed for the open views without any parallel phase checks or repeated board reads. These gaps measure request arrivals, not exact time in the background.
+
+The host confirmed the End warning and chose **Keep playing**. The database still showed an active game, a 2–0 score, five ready photos and no outstanding attempts.
+
+The host then confirmed End and reported that the final standings, game log and late submission behaved as expected. Start and End each had one recorded timestamp and distinct host sessions after recovery. The BlueStacks leaderboard requested the final state 2.42 s after End. The guest's photo on space 5 was accepted after End and became ready without a scoring event. All six photos were ready, the seven scoring events remained unchanged (two opening evaluations and five eligible photos), and Party Guests won 2–0.
+
+The gateway recorded no further periodic phase checks after End. Once the late preview, dashboard refresh and log check settled, neither device requested any of the monitored resources for at least 90 seconds.
+
+#### Host only
+
+For the second game, the host used Spanish in iPhone Safari and the guest used English in BlueStacks Chrome. The host confirmed that **Solo organizar** persisted after a refresh and the review showed one competitor. The server confirmed that host competition was disabled. Each team had one active team session and only Birthday Crew had administrative access. The game was waiting with no boards or scoring events.
+
+BlueStacks requested its board 2.38 s after Start. Party Guests received one 16-space board and one zero-point opening evaluation. Birthday Crew received no board or scoring events. The host confirmed that both leaderboards showed only Party Guests and that signing out returned the iPhone to **Estado** with standings still available. Both original team sessions remained active and no administrative session remained active.
+
+While the host was signed out, Party Guests submitted four photos. The database recorded positions 1–4 across the top row. Position 4 earned row 1 and milestone 1 for two points. All four photos became ready. The iPhone requested the updated leaderboard 4.83 s after acceptance, before host sign-in. The host reported that the standings updated and the Spanish dashboard and log showed the expected results after sign-in. Birthday Crew still had no board or scoring events.
+
+Party Guests filled spaces 5 and 9 before End. The guest board checked the phase 4.10 s after the host ended scoring. The photo at position 13 was accepted 14.79 s after End, filling the first column without triggering a celebration. All seven photos became ready. The database confirmed one opening evaluation, six scoring submissions and no scoring event for the late photo. Party Guests finished alone in the standings with one bingo, one bonus and two points. Birthday Crew had no board or score. Start and End were attributed to distinct host sessions.
+
+The gateway observed no further phase checks after the guest received the ended state. After the late photo and final dashboard and log refreshes, no monitored requests arrived for at least 20 seconds.
+
+After End, a second Birthday Crew session joined with only the team PIN. The host confirmed that the teammate could see status and final standings but needed a password for administrative access. Returning to the original session preserved host controls. The database showed three active team sessions across both teams. Only the original Birthday Crew session had active host access.
+
+#### Follow-ups after rehearsal
+
+- [#55](https://github.com/JonDManningDev/birthday-photo-bingo/issues/55) tracks the unexpected session warning on the BlueStacks team picker before joining.
+- Give the host team its own bilingual lobby message. Keep the guest waiting message and permissions unchanged.
+  - Approved English heading and text: **Get ready to host!** Open Host controls to review your teams and photo challenges, choose whether to compete, and start the game when everyone is ready.
+  - Proposed Spanish heading and text: **¡Prepara el juego!** Abre Anfitrión para revisar los equipos y los retos fotográficos, decidir si tu equipo va a competir e iniciar el juego cuando todos estén listos.
+- On iPhone Safari, tapping back into a populated host password field placed the cursor at the beginning. Put it at the end on refocus and allow normal cursor movement and selection while focused. Verify by correcting a mistyped last character after a failed sign-in.
+- Changing **Host team** made the setup layout jump. Apply the [app-wide loading skeleton rule](../architecture/frontend-and-design.md#css-and-bilingual-presentation) to the participation description and readiness message while saving. Keep the selected option and review button in place.
+- In **Review & start**, highlight the saved participation choice with a visible selection mark and a text label. Show only the selected mode and its explanation. Make clear that **Start game** locks the choice.
+- Remove the embedded leaderboard and final standings from **Host controls**. Keep **Leaderboard / Posiciones** in the footer for both participation modes during play and after End. Preserve the dashboard's team and upload monitoring, End controls, refresh and game log.
+- When a board space has a selected, unsubmitted photo and is still eligible for upload, tapping it opens the upload view with the file selected. Wait for explicit submission. Use challenge detail for other spaces, including a space since completed by a teammate.
+- In the game log, replace **Find a team** with a **Team / Equipo** select populated from the current game's full team roster, including teams with no matching events. Default to **All teams / Todos los equipos** so game-wide events remain accessible. Combine the selection with the event-type filter.
+- Highlight only the summary row of an expanded submission. Leave its details on their normal background. Clear the highlight on collapse and move it when a different entry opens.
+
+#### Approved photo upload layout
+
+Place an icon-only close button with an accessible **Close / Cerrar** label at the top right. It returns directly to the board. Use the shared gray `--tertiary` background for both close and **Go back**. Preserve the selected file on either return path. Separate these three sections visually, in order.
+
+1. **Take a photo** and **Choose from library**.
+2. Always show image status above **Upload**. Use **No image selected** until a file is chosen, then **Selected image: {filename}**. Proposed Spanish equivalents are **Ninguna imagen seleccionada** and **Imagen seleccionada: {filename}**. Allow long names to wrap. Keep **Upload** disabled until a file is selected.
+3. **Go back** returns to this challenge's details, including when the upload view opened directly from a board space with a draft.
+
+#### Back navigation audit
+
+Only challenge detail and photo upload use the exact **Go back / Volver** label in the current client. Review the other return actions individually. Leave them unchanged until decided.
+
+| View | Current action | Decision or recommendation |
+| --- | --- | --- |
+| Challenge detail | Go back / Volver | Approved for removal. Keep the top-right close button with its accessible label, Escape, browser Back and focus restoration to the board space. |
+| Photo upload | Go back / Volver | Keep this label and return to challenge details. The top-right close button goes to the board. |
+| PIN entry | Choose another team / Elegir otro equipo | Open decision. Recommend keeping this way to correct a team selection. |
+| Start review | Back to setup / Volver a la configuración | Open decision. Recommend keeping the route to adjust participation before Start. |
+
+#### Walkthrough steps
 
 Use Safari on a physical iPhone and Chrome on emulated Android in BlueStacks. Swap English and Spanish for the second game. Record the build, device and OS versions, browser versions, screen size, language, network, timings and any failed step for each game. Keep credentials, identifiers, addresses, photos and signed URLs out of the evidence.
 
