@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '../dialog.fixture'
+import '../photo-uploads/canvas.fixture'
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {emptyScore} from '../board/score.fixture'
 import {afterEach, expect, test, vi} from 'vitest'

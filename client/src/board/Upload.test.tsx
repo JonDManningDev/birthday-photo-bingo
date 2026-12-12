@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import '../dialog.fixture'
+import '../photo-uploads/canvas.fixture'
 
 beforeEach(() => { history.replaceState(null, '', '/?game=party') })
 
@@ -40,7 +41,7 @@ test('a guest can continue a slow upload beyond five minutes while using another
     }
     if (url === 'https://garage.test/staged') {
       transfers++
-      expect(options.body).toBe(file)
+      expect(options.body).not.toBe(file)
       await new Promise<void>((resolve, reject) => {
         releasePut = resolve
         options.signal?.addEventListener('abort', () => reject(options.signal?.reason), {once: true})
@@ -80,7 +81,7 @@ test('a guest can continue a slow upload beyond five minutes while using another
   })
   await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Upload'})) })
   expect(releasePut).toBeTypeOf('function')
-  // Transferring a 30 MiB photo at 96 KiB/s takes 320 seconds.
+  // A slow transfer can outlast the initial signed grant.
   await act(async () => { await vi.advanceTimersByTimeAsync(320_000) })
   vi.useRealTimers()
   expect(screen.getByRole('status').textContent).toBe('Uploading')

@@ -4,6 +4,7 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 import {App} from '../App'
 import '../dialog.fixture'
+import '../photo-uploads/canvas.fixture'
 
 const game = 'party'
 const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
@@ -194,7 +195,7 @@ test.each(['begin', 'accept', 'database rollback', 'expired URL', 'already stage
       if (url.endsWith('/boards/board')) return Response.json({...session, score: emptyScore, phase: 'playing', spaces: [space]})
       if (url === 'https://storage.test/upload') {
         operations.push('bytes')
-        expect(options.body).toBe(file)
+        expect(options.body).not.toBe(file)
         if (!interrupted && fault === 'expired URL') {
           interrupted = true
           return new Response(null, {status: 400})
@@ -293,7 +294,7 @@ test('a new selection after image rejection survives a lost begin reply', async 
     }
     const accepting = url.endsWith('/accept')
     const id = url.split('/').at(accepting ? -2 : -1)!
-    if (accepting) return files.at(-1) === invalid
+    if (accepting) return files.length === 1
       ? Response.json({code: 'invalid_image'}, {status: 422}) : Response.json({...receipt, attemptId: id})
     if (options.method === 'PUT') {
       ids.push(id)
@@ -310,7 +311,9 @@ test('a new selection after image rejection survives a lost begin reply', async 
   await selectPhoto(replacement)
   fireEvent.click(await screen.findByRole('button', {name: 'Retry upload'}))
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Complete · Processing'))
-  expect(files).toEqual([invalid, replacement])
+  expect(files).toHaveLength(2)
+  expect(files[0]).not.toBe(invalid)
+  expect(files[1]).not.toBe(replacement)
   expect(ids[1]).not.toBe(ids[0])
   expect(ids[2]).toBe(ids[1])
 })

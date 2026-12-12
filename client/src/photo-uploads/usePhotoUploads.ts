@@ -3,19 +3,27 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import type {TeamBoard} from '../board/api'
 import {TeamAccessError, type TeamSession} from '../team-access/api'
 import {uploadPhoto, type SubmissionScore} from './api'
+import {prepareGalleryPhoto} from './prepare'
 import {duringTransfer} from './transfer'
 
-export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
+export type Draft = {name: string, state: 'preparing' | 'invalid' | 'ready'}
+interface Selection {
+  requested: boolean
+  jpeg?: Blob
+}
+export type UploadState = 'preparing' | 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
 interface Attempt {
   id: string
   historical?: boolean
-  file?: File
+  file?: Blob
   request?: AbortController
   state: UploadState
 }
 
 export function usePhotoUploads(gameId: string, session: TeamSession, restoreSession: () => void,
   refreshBoard: (score: SubmissionScore | null) => void) {
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({})
+  const selections = useRef(new Map<string, Selection>())
   const [uploads, setUploads] = useState<Record<string, UploadState>>({})
   const [awards, setAwards] = useState<{score: SubmissionScore, presented: () => void}[]>([])
   const award = awards[0]
@@ -25,10 +33,12 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
   const legacyPrefix = 'bingo.attempt.' + scope
 
   useEffect(() => {
+    const jobs = selections.current
     const active = attempts.current
     return () => {
       for (const attempt of active.values()) attempt.request?.abort()
       active.clear()
+      jobs.clear()
     }
   }, [])
 
@@ -86,6 +96,9 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
 
   const recoverBoard = useCallback((board: TeamBoard, resumed: boolean) => {
     for (const space of board.spaces) {
+      if (space.currentPhotoVersionId && selections.current.delete(space.id)) {
+        setDrafts(current => ({...current, [space.id]: undefined}))
+      }
       let attempt = attempts.current.get(space.id)
       if (!attempt) {
         const current = readStoredValue(prefix + space.id)
@@ -103,7 +116,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     }
   }, [prefix, legacyPrefix, transfer])
 
-  function submit(spaceId: string, file?: File) {
+  function submit(spaceId: string, file?: Blob) {
     let attempt = attempts.current.get(spaceId)
     if (attempt?.request) return
     if (!attempt || attempt.state === 'invalid' || attempt.state === 'too_large') {
@@ -116,5 +129,45 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     if (file) attempt.file = file
     void transfer(spaceId, attempt, true)
   }
-  return {uploads, submit, recoverBoard, award, dismissAward: () => setAwards(current => current.slice(1))}
+
+  async function select(spaceId: string, file: File) {
+    const job: Selection = {requested: false}
+    selections.current.set(spaceId, job)
+    const name = file.name
+    setDrafts(current => ({...current, [spaceId]: {name, state: 'preparing'}}))
+    let jpeg: Blob
+    try {
+      jpeg = await prepareGalleryPhoto(file)
+    } catch {
+      if (selections.current.get(spaceId) !== job) return
+      selections.current.delete(spaceId)
+      if (job.requested) setUploads(current => ({...current, [spaceId]: 'invalid'}))
+      else setDrafts(current => ({...current, [spaceId]: {name, state: 'invalid'}}))
+      return
+    }
+    if (selections.current.get(spaceId) !== job) return
+    if (job.requested) {
+      selections.current.delete(spaceId)
+      submit(spaceId, jpeg)
+    } else {
+      job.jpeg = jpeg
+      setDrafts(current => ({...current, [spaceId]: {name, state: 'ready'}}))
+    }
+  }
+
+  function uploadDraft(spaceId: string) {
+    const job = selections.current.get(spaceId)
+    if (!job || job.requested) return false
+    job.requested = true
+    setDrafts(current => ({...current, [spaceId]: undefined}))
+    if (job.jpeg) {
+      selections.current.delete(spaceId)
+      submit(spaceId, job.jpeg)
+    } else {
+      setUploads(current => ({...current, [spaceId]: 'preparing'}))
+    }
+    return true
+  }
+
+  return {drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward: () => setAwards(current => current.slice(1))}
 }

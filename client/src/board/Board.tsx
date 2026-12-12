@@ -20,7 +20,6 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
   const [board, setBoard] = useState<TeamBoard>()
-  const [drafts, setDrafts] = useState<Record<string, File | undefined>>({})
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
@@ -46,7 +45,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     })
     if (document.visibilityState === 'visible') setReload(value => value + 1)
   }, [])
-  const {uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
+  const {drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
   const cachedBoard = useRef<TeamBoard | undefined>(undefined)
   const lastSession = useRef<BoardSession | undefined>(undefined)
   const lastTile = useRef<string | null>(null)
@@ -152,11 +151,9 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
       )}</div>
     </section>}
     {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
-      file={drafts[selected.id]} setFile={file => setDrafts(current => ({...current, [selected.id]: file}))}
-      detailHref={detailHref(selected.id)} back={returnToDetail} close={returnToBoard} submit={file => {
-        setDrafts(current => ({...current, [selected.id]: undefined}))
-        returnToDetail()
-        void submit(selected.id, file)
+      draft={drafts[selected.id]} setFile={file => void select(selected.id, file)}
+      detailHref={detailHref(selected.id)} back={returnToDetail} close={returnToBoard} submit={() => {
+        if (uploadDraft(selected.id)) returnToDetail()
       }} />}
     {selected && !showPicker && <section className={styles.detail} aria-labelledby="challenge-title" onKeyDown={event => {
       if (event.key === 'Escape') returnToBoard()

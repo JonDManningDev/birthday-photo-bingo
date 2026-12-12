@@ -25,7 +25,7 @@ type Staged = {state: 'staged', attemptId: string}
 type Status = Receipt | {state: 'upload_required' | 'staged', attemptId: string}
 
 export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptId: string,
-  file: File | undefined, reconcile: boolean, signal: AbortSignal) {
+  file: Blob | undefined, reconcile: boolean, signal: AbortSignal) {
   const path = '/api/games/' + encodeURIComponent(gameId) + '/photo-upload-attempts/' + encodeURIComponent(attemptId)
   async function request<T>(suffix: string, options?: RequestInit): Promise<T> {
     const reply = await fetch(path + suffix, {credentials: 'same-origin', cache: 'no-store', signal, ...options})
