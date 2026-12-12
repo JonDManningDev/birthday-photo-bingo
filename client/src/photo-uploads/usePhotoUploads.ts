@@ -47,7 +47,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
   const selections = useRef(new Map<string, Selection>())
   const [memoryOnly, setMemoryOnly] = useState<Record<string, boolean>>({})
   const [uploads, setUploads] = useState<Record<string, UploadState | undefined>>({})
-  const [awards, setAwards] = useState<{score: SubmissionScore, presented: () => void}[]>([])
+  const [awards, setAwards] = useState<{score: SubmissionScore, eventKey: string, presented: () => void}[]>([])
   const award = awards[0]
   const attempts = useRef(new Map<string, Attempt>())
   const scope = [gameId, session.team.id, session.sessionId, ''].join('.')
@@ -108,7 +108,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
             storeValue(eventKey, 'yes')
             storeValue(prefix + spaceId, null)
           }
-          setAwards(current => [...current, {score, presented}])
+          setAwards(current => [...current, {score, eventKey, presented}])
         } else {
           storeValue((attempt.historical ? legacyPrefix : prefix) + spaceId, null)
         }
@@ -249,5 +249,6 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
   }
 
   const warn = Object.entries(uploads).some(([id, state]) => memoryOnly[id] && (state === 'uploading' || state === 'failed'))
-  return {warn, drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward: () => setAwards(current => current.slice(1))}
+  const dismissAward = useCallback(() => setAwards(current => current.slice(1)), [])
+  return {warn, drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward}
 }

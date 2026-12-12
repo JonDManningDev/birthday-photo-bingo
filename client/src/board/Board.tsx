@@ -136,7 +136,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   }, [selectedId, showPicker, active])
 
   const celebration = award && <Celebration key={award.score.eventId} score={award.score} language={language}
-    presented={award.presented} dismiss={dismissAward} />
+    eventKey={award.eventKey} presented={award.presented} dismiss={dismissAward} />
   const title = selected?.challenge?.title[language] ?? words.free
   const content = <>
     {warn && <p aria-live="polite">{uploadWords.memoryOnly}</p>}

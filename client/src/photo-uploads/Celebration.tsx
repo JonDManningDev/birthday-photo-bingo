@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef} from 'react'
+import {readStoredValue} from '../storage'
 import {ordinal} from '../ordinal'
 import {ChallengeArt} from '../board/ChallengeArt'
 import type {Language} from '../team-access/language'
@@ -22,24 +23,37 @@ const copy = {
   },
 }
 
-export function Celebration({score, language, presented, dismiss}: {
-  score: SubmissionScore, language: Language, presented: () => void, dismiss: () => void,
+export function Celebration({score, language, eventKey, presented, dismiss}: {
+  score: SubmissionScore, language: Language, eventKey: string, presented: () => void, dismiss: () => void,
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const popup = dialog.current!
-    function present() {
-      if (document.visibilityState !== 'visible' || popup.open) return
+    let active = true
+    function showOnce() {
+      if (!active || document.visibilityState !== 'visible' || popup.open) return
+      if (readStoredValue(eventKey)) {
+        active = false
+        dismiss()
+        return
+      }
       popup.showModal()
       presented()
+    }
+    function present() {
+      // A second tab may have shown this award while it waited in our queue.
+      if (document.visibilityState !== 'visible' || popup.open) return
+      if (navigator.locks) void navigator.locks.request(eventKey, showOnce)
+      else showOnce()
     }
     present()
     document.addEventListener('visibilitychange', present)
     return () => {
+      active = false
       document.removeEventListener('visibilitychange', present)
       popup.close()
     }
-  }, [presented])
+  }, [eventKey, presented, dismiss])
   const words = copy[language]
   const list = new Intl.ListFormat(language)
   const bingos = list.format(score.bingoCounts.map(ordinal[language]))

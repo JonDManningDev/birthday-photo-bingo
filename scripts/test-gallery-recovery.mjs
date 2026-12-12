@@ -239,7 +239,17 @@ test('guests can recover interrupted gallery submissions from their own device s
     assert.equal(claim.status(), 200)
     assert.equal((await host.request.post(base + '/host/end')).status(), 200)
     const start = operations.length
-    const restored = page.waitForResponse(base + '/photo-upload-attempts/' + original.attemptId)
+    const recovery = base + '/photo-upload-attempts/' + original.attemptId
+    const restored = page.waitForResponse(recovery)
+    // Headless tabs stay visible. Background the page as its receipt arrives.
+    await page.route(recovery, async route => {
+      const response = await route.fetch()
+      await page.evaluate(() => {
+        Object.defineProperty(globalThis.document, 'visibilityState', {value: 'hidden', configurable: true})
+        globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange'))
+      })
+      await route.fulfill({response})
+    }, {times: 1})
     const late = page.waitForResponse('**/accept')
     await page.reload()
     assert.deepEqual(await (await restored).json(), original)
@@ -247,8 +257,19 @@ test('guests can recover interrupted gallery submissions from their own device s
     assert.equal(receipt.isScoringEligible, false)
     assert.equal(receipt.score, null)
     assert.equal(operations.slice(start).filter(op => op === 'bytes').length, 1)
-    await page.getByRole('dialog').getByText(/punto extra/).waitFor()
-    await button('Seguir jugando').click()
+    await page.getByRole('status').filter({hasText: /Foto agregada/}).waitFor()
+    const tab = await context.newPage()
+    await tab.goto(home)
+    await tab.getByRole('dialog').getByText(/punto extra/).waitFor({timeout: 5000})
+    await button('Seguir jugando', tab).click()
+    await tab.close()
+    const foreground = page.waitForResponse('**/boards/*')
+    await page.evaluate(() => {
+      delete globalThis.document.visibilityState
+      globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange'))
+    })
+    await foreground
+    assert.equal(await page.getByRole('dialog').count(), 0)
     assert.deepEqual(await storedPhotos(), [])
     await page.reload()
     await page.getByRole('status').filter({hasText: /Foto agregada/}).waitFor()
