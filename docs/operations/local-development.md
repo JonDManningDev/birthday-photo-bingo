@@ -322,7 +322,7 @@ Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify che
 
 Only the submitting session celebrates. A recovered scoring receipt can show a missed popup. The client remembers each displayed event by game, team and session, and keeps any waiting receipt recoverable until its turn. Choose **Keep playing** or **Seguir jugando** to return to the current activity. A zero-point upload, a teammate's board refresh and historical scores stay silent.
 
-In two isolated desktop Chrome 158.0.8127.109 sessions at 320 × 480, a disposable Party Guests game recovered a lost first-row acceptance reply in English. Escape closed the popup and reload kept it dismissed. With spaces 1–7, 12, 15 and 16 complete, the browser held the **Party hats** reply while the player selected a different file. In Spanish at 125% text size, one popup showed the second and third bingos, two line points and both bonuses. Closing it restored the picker, its selected file and keyboard focus. The other session refreshed to six points without a popup. Both Minecraft fonts loaded. The harness forwarded signed PNG transfers to Garage with a test CORS response header and left previews pending. Physical phone verification remains pending.
+In two isolated desktop Chrome 158.0.8127.109 sessions at 320 × 480, a disposable Party Guests game recovered a lost first-row acceptance reply in English. Escape closed the popup and reload kept it dismissed. With spaces 1–7, 12, 15 and 16 complete, the browser held the **Party hats** reply while the player selected a different file. In Spanish at 125% text size, one popup showed the second and third bingos, two line points and both bonuses. Closing it restored the picker, its selected file and keyboard focus. The other session refreshed to six points without a popup. Both Minecraft fonts loaded. The harness forwarded signed PNG transfers to Garage with a test CORS response header and left previews pending. See the [iPhone and BlueStacks results](#scoring-rehearsal-on-iphone-and-bluestacks) below.
 
 ### Compare team scores
 
@@ -332,7 +332,7 @@ During play, visible standings check for changes every five seconds. On failure 
 
 The client tests exercise these timers and recovery after an offline return. In isolated desktop Chrome 158.0.8127.109 at 320 × 500 with simulated API replies, a failed poll exposed retry in both languages. At 125% text size the Spanish controls remained reachable through retry, manual refresh after End and return to the board. The disposable `test:local:photo-processing` suite checks that accepting a scoring photo invalidates both the board and standings ETags before preview processing.
 
-The `test:local:board` suite also checks leaderboard totals, ties, zero scores, session expiry and game isolation. In an isolated desktop Chrome 158.0.8127.109 session, a disposable game showed totals of 7, 6, 6 and 5 at ranks 1, 2, 2 and 3. Both languages fit at 320 × 430 with normal and 150% text. The walkthrough covered direct entry, Back and Forward, an interrupted read and retry, and session expiry. Returning to the picker restored the selected HEIC file. A delayed PNG transfer completed once while standings were open. The browser harness forwarded the signed PUT to disposable Garage with a test CORS response header. The two-phone Safari run remains pending.
+The `test:local:board` suite also checks leaderboard totals, ties, zero scores, session expiry and game isolation. In an isolated desktop Chrome 158.0.8127.109 session, a disposable game showed totals of 7, 6, 6 and 5 at ranks 1, 2, 2 and 3. Both languages fit at 320 × 430 with normal and 150% text. The walkthrough covered direct entry, Back and Forward, an interrupted read and retry, and session expiry. Returning to the picker restored the selected HEIC file. A delayed PNG transfer completed once while standings were open. The browser harness forwarded the signed PUT to disposable Garage with a test CORS response header. The [party rehearsal](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13) covers the two-iPhone Safari run.
 
 ### Scoring verification, December 11, 2026
 
@@ -354,23 +354,63 @@ On `e76eb90`, the gateway, API and worker stopped while the game was idle. Postg
 
 Hashes taken before and after the upgrade matched for the game, teams, boards, all 32 space assignments, challenges, sessions, attempts, photo versions and 24 media objects. Eight photos remained ready, one session stayed active and no jobs were running. The compiled API showed row 1 complete for Party Guests. The leaderboard ranked them first with two points. Birthday Crew had zero. Checks through the trusted HTTPS gateway verified the app assets and a signed thumbnail.
 
-### Two-iPhone scoring rehearsal
+### Scoring rehearsal on iPhone and BlueStacks
 
-**Physical Safari checks pending.** Record the tested commit, Wi-Fi network, each iPhone model, iOS and Safari versions, language, starting positions, actual scores and timings here. The following are expected outcomes for [#42](https://github.com/JonDManningDev/birthday-photo-bingo/issues/42).
+The host tested the saved game on build `e76eb90` with the guide at `7f1c88c`. One session used Safari on the original physical iPhone 14. A second physical iPhone was unavailable, so the other session used BlueStacks with an emulated Samsung Galaxy S20 Ultra profile running Android Pie 64-bit.
 
-1. Resume Party Guests in Safari on one phone and join it on the other. Use English on one and Spanish on the other. Confirm positions 1, 2, 3, 4, 7, 12, 15 and 16 count, row 1 is highlighted, Party Guests has one bingo and one bonus for two points, and Birthday Crew has zero. Expect no old popup. If the board has advanced, reproduce those eight positions with test photos in a fresh game.
-2. Upload **Party colors / Colores** (5), **Best slice / El pastel** (6), then **Party hats / Sombreros** (8). Time each final Upload tap to another usable challenge, including navigation. Keep the next challenge open during the last transfer. With milestones 2 and 3 open, expect one popup on the sender for two lines and two bonuses. Dismiss it and check that the open challenge retains focus and any selected file.
-3. Return to the board. Check row 2 and column 4 together. Reopen Safari on the sender and refresh the teammate’s board. Both phones should show three bingos, three bonuses and six points across the board and standings without a second popup.
+The host reported matching leaderboards while the sessions were on opposite teams. Once both joined Party Guests, both showed the same board with eight completed spaces including row 1, one bingo and two points. Neither session showed a celebration on joining.
+
+The host timed the iPhone upload at normal speed. BlueStacks caught up after navigating from the leaderboard back to the board. A read-only check confirmed nine eligible spaces including position 5, one bingo, one bonus and two points.
+
+| Challenge | Next challenge usable | Accepted | Ready |
+| --- | ---: | ---: | ---: |
+| Party colors (5) | 1.8 s | 1.57 s | 4.7 s |
+| Best slice (6) | 1.58 s | 0.52 s | 3.65 s |
+
+After **Best slice** at normal speed, the host went to Home in BlueStacks and returned to Chrome. The board caught up. A read-only database check confirmed ten eligible Party Guests spaces (1–7, 12, 15 and 16), one bingo, one bonus and two points.
+
+**Party hats (8) with an artificial delay.** The opt-in timing page held the first acceptance request for 25 seconds before sending it. From Upload, the next challenge was usable at 2.32 s, acceptance appeared at 25.73 s and the images were ready at 28.97 s. This sample is excluded from the normal-speed comparison.
+
+The host saw row 2 and column 4 highlighted together and one iPhone popup for the second and third bingos, awarding two line points and two bonuses. Dismissing it preserved the draft on space 9. The host estimated that the BlueStacks standings caught up about two seconds after the popup. The teammate saw no celebration.
+
+A read-only database check confirmed that one play earned both lines and bonuses 2 and 3. Party Guests had 11 eligible spaces (1–8, 12, 15 and 16), three bingos, three bonuses and six points. Space 9 had no scoring event.
+
+The host closed the Safari tab, reopened the normal app and refreshed Chrome Incognito in BlueStacks. Both sessions retained 11 completed spaces, rows 1 and 2 and column 4, three bingos, three bonuses and six points. Neither replayed the celebration.
 
 #### Race in a separate game
 
 On December 11, `birthday-photo-bingo-test-race35` received 12 test uploads covering positions 1, 2, 3, 5, 6 and 7 on both boards. All 24 JPEG previews decoded and the teams tied at zero. The project was stopped with its volumes retained.
 
-Open a separate shell in the checkout holding the race credentials. Set `BINGO_LOCAL_PROJECT` to `birthday-photo-bingo-test-race35` and use the [phone settings](#start-the-windows-rehearsal) for the current LAN address. If the saved gateway is running, choose free certificate, app, storage and API ports such as 24542–24545. Run `npm.cmd run local:setup` and then `npm.cmd run local:phone`. Never reset the saved game. Verify the new root fingerprint. Use fresh private Safari sessions to protect the regular sessions because cookies on the same host span ports.
+For the race, a separate gateway reused the host’s trusted certificate with isolated settings and different ports. The host confirmed matching 0–0 standings with Party Guests on BlueStacks and Birthday Crew on the iPhone. After both teams submitted position 4, each session showed the correct celebration and both leaderboards showed Party Guests ahead 2–1.
 
-1. Join opposite teams. Confirm the six positions on each board and the alphabetical tie at zero. Tap Upload together on position 4. Both teams finish row 1. Exactly one wins the bonus for a 2–1 lead on both phones.
-2. Have the trailing team submit 8 while the leader watches the standings. Expect the lead to change to 3–2. The original leader then submits 8 for a tie at first with two bingos, one bonus and three points each.
-3. Use Safari network inspection or temporary gateway counts to measure visible standings checks about five seconds apart, no checks while hidden, one refresh on return and no idle board polling once previews settle. Record only timings, route names and statuses per phone. Stop the disposable gateway and run `npm.cmd run local:down` in its shell.
+A read-only database check confirmed that both teams completed row 1. Party Guests earned milestone bonus 1 at sequence 15. Birthday Crew followed about 0.51 s later at sequence 16 and earned only the line point. Temporary anonymous gateway counters showed repeated HTTP 304 responses about five seconds apart for both visible leaderboards.
+
+The host confirmed that Birthday Crew submitted position 8 on the iPhone, saw the correct celebration and took a 3–2 lead. The host estimated that BlueStacks showed the change within about one second of the iPhone popup.
+
+A read-only database check confirmed that sequence 17 earned row 2 and milestone bonus 2 at 02:50:30.320 UTC. The temporary gateway timestamped requests on arrival and recorded HTTP status on completion. BlueStacks leaderboard requests arrived at 02:50:27.915 (304), 02:50:32.924 (200) and 02:50:37.933 (304) UTC. The next request that returned 200 arrived 2.604 s after database acceptance. The host’s estimate covered the separate interval from popup to display.
+
+The host confirmed that Party Guests completed its second bingo on position 8 without another bonus. The iPhone updated automatically. In English and Spanish, both teams shared first place in alphabetical order and each session highlighted its own team. The database recorded row 2 and no bonus for Party Guests at sequence 18. Each team finished with two bingos, one bonus and three points.
+
+The database recorded acceptance at 02:55:04.675 UTC. The next iPhone leaderboard request arrived at 02:55:04.738 UTC and returned 200. Requests about five seconds before and after returned 304. The 63 ms interval reflects favorable poll timing. Response and device rendering times were unmeasured.
+
+#### Home screen and idle board, December 11
+
+During the host’s home-screen check, the gateway saw no board or standings requests between the leaderboard polls shown below. On return, each session sent one board GET and one leaderboard GET. The next standings poll returned 304 in both sessions.
+
+| Session | Gap between leaderboard requests | Board / leaderboard status on return | Time to next poll | Idle board gap |
+| --- | ---: | --- | ---: | ---: |
+| iPhone | 65.968 s | 304 / 304 | 5.026 s | 34.539 s |
+| BlueStacks | 70.782 s | 200 / 200 | 5.008 s | 36.057 s |
+
+The idle board gap began with the board GET on re-entry (304 for both sessions). Neither session sent another board or leaderboard request until the host reopened standings. Polling then resumed. These intervals measure gaps between request arrivals. The rehearsal did not instrument page visibility or battery use.
+
+The temporary race gateway and services were stopped with their volumes retained. The original game remained available.
+
+#### Device coverage for the party rehearsal
+
+The host accepted the iPhone and BlueStacks results for [the scoring rehearsal](https://github.com/JonDManningDev/birthday-photo-bingo/issues/42). [The party rehearsal](https://github.com/JonDManningDev/birthday-photo-bingo/issues/13) carries the remaining hardware checks. Repeat shared-team play and the milestone race with two physical iPhones in Safari on cellular. On a physical Android phone, check Chrome camera and library uploads, suspension, carrier interruption and recovery, scoring and standings. Record device, OS, browser, network and timings separately from emulation and scripted load.
+
+To repeat the double bingo, use an isolated game with positions 1–4, 7, 12, 15 and 16 eligible and milestones 2 and 3 open. Fill 5 and 6, then 8. Verify one celebration on the sender, the preserved draft on another space, six points on both phones and no replay after reopening. Use a fresh race fixture for the head-to-head test because both teams in the retained game have already claimed their bonuses.
 
 ## Planned device and hosted testing
 
