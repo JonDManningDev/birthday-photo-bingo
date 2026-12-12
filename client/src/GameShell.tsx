@@ -36,7 +36,7 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
 }
 
 function useGameView(session: TeamSession, host: HostState, language: Language, restoreSession: (session?: SessionContext) => void) {
-  const {access, setAccess, renewing} = host
+  const {access, setAccess} = host
   const closeHost = useCallback(() => setAccess(null), [setAccess])
   const navigation = useGameNavigation(!!access)
   const waiting = session.game.phase === 'before_start'
@@ -45,14 +45,14 @@ function useGameView(session: TeamSession, host: HostState, language: Language, 
   const {phase, observePhase, failed, retry} = useGamePhase({
     gameId: session.game.id, session, active: !standings && !(showHost && access), restoreSession,
   })
-  const scope = showHost && access && !renewing
+  const scope = showHost && access
     ? {gameId: session.game.id, sessionId: session.sessionId, hostSessionId: access.hostSessionId}
     : null
   const view = scope && {scope, language, closeHost, restoreSession, phase, observePhase}
   const hostPage = showHost && <div className={styles.host}>
     {view && waiting && <GameReadiness key={view.scope.hostSessionId} {...view} />}
     {view && !waiting && <HostDashboard key={view.scope.hostSessionId} {...view} />}
-    <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />
+    <HostControls key={access?.hostSessionId ?? 'sign-in'} host={host} session={session} restoreSession={restoreSession} language={language} />
   </div>
   return {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry}
 }

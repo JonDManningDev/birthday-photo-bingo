@@ -14,6 +14,7 @@ export type SessionContext = TeamSession & {hostAccess: HostAccess}
 export type BoardSession = TeamSession & {boardId: string}
 
 export interface ListedTeam extends Team {
+  isHostTeam: boolean
   alreadyJoined: boolean
 }
 

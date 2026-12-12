@@ -95,7 +95,7 @@ export function GameReadiness(view: HostView) {
         <strong>{words.teams} ({data.teams.length})</strong>
         <ul>{data.teams.map(team => <li key={team.id}>
           {team.displayName}{team.isHostTeam && ' · ' + words.participation}
-          {!team.hasPin && ' · ' + words.missing}
+          {!team.isHostTeam && !team.hasPin && ' · ' + words.missing}
         </li>)}</ul>
         <p>{words.competing} · <span className={styles.count} aria-busy={saving}>{data.competitorCount}</span></p>
       </div>

@@ -1,5 +1,4 @@
-import {randomBytes} from 'node:crypto'
-import {setupHostCredentials} from '../server/src/host-access/service.ts'
+import {createHash, randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Migrator} from 'kysely/migration'
@@ -21,15 +20,15 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   const owner = connectDatabase(env.MIGRATION_DATABASE_URL)
   const db = connectDatabase(env.DATABASE_URL)
   const storage = createObjectStorage({...env, ...settings('storage.env')})
-  const app = createApp(db)
-  t.after(async () => { await app.close(); storage.close(); await db.destroy(); await owner.destroy() })
+  t.after(async () => { storage.close(); await db.destroy(); await owner.destroy() })
   const migrations = {}
   for (const name of ['001_game_pool', '002_boards', '003_team_sessions', '004_photo_uploads',
-    '005_worker_photo_grants', '006_pending_attempts']) {
+    '005_worker_photo_grants', '006_pending_attempts', '007_scoring_history', '008_replay_scores',
+    '009_host_access', '010_host_participation', '011_photo_processing_events', '012_start_actor', '013_end_actor']) {
     migrations[name] = await import('../server/src/database/migrations/' + name + '.ts')
   }
   const old = new Migrator({db: owner, migrationTableSchema: 'bingo_migrations', provider: {getMigrations: async () => migrations}})
-  const {error} = await old.migrateToLatest()
+  const {error} = await old.migrateTo('006_pending_attempts')
   if (error) throw error
 
   const game = fixtureId(1)
@@ -59,9 +58,13 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     await db.insertInto('board_spaces').values(spaces.map(space => ({...space, board_id: board.id}))).execute()
   }
   const base = '/api/games/' + game
-  const reply = await app.inject({method: 'POST', url: base + '/teams/' + guests + '/join', payload: {pin}})
-  assert.equal(reply.statusCode, 200)
-  const {boardId, sessionId} = reply.json()
+  const {id: boardId} = await db.selectFrom('boards').select('id').where('team_id', '=', guests).executeTakeFirstOrThrow()
+  const hash = token => createHash('sha256').update(token).digest('hex')
+  const guestToken = randomBytes(32).toString('base64url')
+  const {id: sessionId} = await db.insertInto('team_sessions').values({
+    team_id: guests, token_hash: hash(guestToken), expires_at: sql`now() + interval '1 day'`,
+  }).returning('id').executeTakeFirstOrThrow()
+  const guestCookie = '__Host-bingo_session=' + guestToken
   const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWXg4ArpMP8bh5W0YAAAAASUVORK5CYII=', 'base64')
   const plays = [7, 1, 2, 3, 16, 4, 12, 15, 7, 8]
   for (const [index, position] of plays.entries()) {
@@ -86,10 +89,45 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     ['boards', 'board_spaces', 'team_sessions', 'photo_upload_attempts', 'photo_versions']
       .map(async table => [table, await db.selectFrom(table).selectAll().orderBy('id').execute()]),
   ))
+  const upgrade = await old.migrateToLatest()
+  if (upgrade.error) throw upgrade.error
+  const actorGame = fixtureId(20)
+  await db.insertInto('games').values({id: actorGame, name: 'Past party', started_at: sql`now() - interval '1 hour'`, ended_at: sql`now()`}).execute()
+  const legacyHost = await db.insertInto('teams').values({
+    game_id: actorGame, display_name: 'Past host', is_host_team: true, pin_hash: await hashPin('0123'),
+  }).returning('id').executeTakeFirstOrThrow()
+  const memberToken = randomBytes(32).toString('base64url')
+  const hostToken = randomBytes(32).toString('base64url')
+  const legacyMember = await db.insertInto('team_sessions').values({
+    team_id: legacyHost.id, token_hash: hash(memberToken), expires_at: sql`now() + interval '1 day'`,
+  }).returning('id').executeTakeFirstOrThrow()
+  const actor = await db.insertInto('host_sessions').values({
+    team_session_id: legacyMember.id, token_hash: hash(hostToken), expires_at: sql`now() + interval '8 hours'`,
+  }).returning('id').executeTakeFirstOrThrow()
+  await db.insertInto('host_credentials').values({
+    game_id: actorGame, password_hash: 'obsolete', recovery_code_hash: 'obsolete',
+  }).execute()
+  await db.updateTable('games').set({started_by_host_session_id: actor.id, ended_by_host_session_id: actor.id})
+    .where('id', '=', actorGame).execute()
   const before = await snapshot()
   run('local:migrate')
-  const password = randomBytes(24).toString('base64url')
-  assert.ok(await setupHostCredentials(db, game, password))
+  const app = createApp(db, undefined, undefined, env)
+  t.after(() => app.close())
+  assert.ok((await db.selectFrom('host_sessions').select('revoked_at').where('id', '=', actor.id).executeTakeFirstOrThrow()).revoked_at)
+  const oldCookie = '__Host-bingo_session=' + memberToken + '; __Host-bingo_host_session=' + hostToken
+  const past = '/api/games/' + actorGame
+  const restored = await app.inject({url: past + '/session', headers: {cookie: oldCookie}})
+  assert.equal(restored.json().sessionId, legacyMember.id)
+  assert.equal(restored.json().hostAccess, null)
+  assert.equal((await app.inject({url: past + '/host/log', headers: {cookie: oldCookie}})).statusCode, 403)
+  assert.deepEqual(await db.selectFrom('teams').select(['pin_hash', 'pin_ciphertext']).where('id', '=', legacyHost.id)
+    .executeTakeFirstOrThrow(), {pin_hash: null, pin_ciphertext: null})
+  const renewed = await app.inject({method: 'POST', url: past + '/host/session', headers: {cookie: oldCookie},
+    payload: {pin: env.HOST_PIN}})
+  assert.equal(renewed.statusCode, 200)
+  const fresh = '__Host-bingo_session=' + memberToken + '; ' + renewed.headers['set-cookie'].split(';')[0]
+  const pastLog = await app.inject({url: past + '/host/log', headers: {cookie: fresh}})
+  assert.deepEqual(pastLog.json().entries.map(e => [e.type, e.hostSessionId]), [['end', actor.id], ['start', actor.id]])
   const history = async () => (await sql`select e.id, team_id, sequence_number, event_type, photo_version_id,
     occurred_at = coalesce(v.accepted_at, g.started_at) as original_time
     from scoring_events e join games g on g.id = e.game_id left join photo_versions v on v.id = e.photo_version_id
@@ -117,26 +155,25 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     .innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'e.id').where('e.game_id', '=', game)
     .select(['e.photo_version_id', 'b.line_key', 'm.bingo_count']).execute()
   assert.deepEqual(awards, [{photo_version_id: fixtureId(905), line_key: 'row_1', bingo_count: 1}])
-  const readBoard = async (gameId, session) => {
+  const readBoard = async (gameId, cookie) => {
+    const session = await app.inject({url: '/api/games/' + gameId + '/session', headers: {cookie}})
     assert.equal(session.statusCode, 200)
-    const board = await app.inject({url: '/api/games/' + gameId + '/boards/' + session.json().boardId,
-      headers: {cookie: session.headers['set-cookie'].split(';')[0]}})
+    const board = await app.inject({url: '/api/games/' + gameId + '/boards/' + session.json().boardId, headers: {cookie}})
     assert.equal(board.statusCode, 200)
     return board.json()
   }
-  const partyBoard = await readBoard(game, reply)
+  const partyBoard = await readBoard(game, guestCookie)
+  assert.equal(partyBoard.sessionId, sessionId)
   assert.deepEqual(partyBoard.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})
   assert.equal(partyBoard.openingScore, undefined)
   assert.deepEqual(partyBoard.spaces[0].bingoLineKeys, ['row_1'])
   assert.deepEqual(partyBoard.spaces[7].bingoLineKeys, [])
   const host = await app.inject({method: 'POST', url: base + '/teams/' + crew + '/join',
-    payload: {pin: settings('team-pins.env').BIRTHDAY_CREW_PIN}})
-  assert.deepEqual((await readBoard(game, host)).score, {lineKeys: [], bingoCount: 0, bonusPoints: 0, totalPoints: 0})
-  const authenticated = await app.inject({method: 'POST', url: base + '/host/session',
-    payload: {password}, headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
-  assert.equal(authenticated.statusCode, 200)
-  assert.ok(authenticated.json().hostAccess.expiresAt)
-  const cookie = [host, authenticated].map(r => r.headers['set-cookie'].split(';')[0]).join('; ')
+    payload: {pin: env.HOST_PIN}})
+  assert.equal(host.statusCode, 200)
+  assert.ok(host.json().hostAccess.expiresAt)
+  const cookie = host.cookies.map(c => c.name + '=' + c.value).join('; ')
+  assert.deepEqual((await readBoard(game, cookie)).score, {lineKeys: [], bingoCount: 0, bonusPoints: 0, totalPoints: 0})
   const original = await app.inject({method: 'POST', url: base + '/host/start', headers: {cookie}, payload: {hostTeamCompetes: true}})
   assert.equal(original.statusCode, 200)
   assert.equal(original.json().startedAt, '2026-12-01T18:00:00.123Z')
@@ -149,11 +186,11 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   assert.deepEqual(log.json().entries.filter(entry => entry.type === 'start'), [
     {id: 'start', type: 'start', occurredAt: '2026-12-01T18:00:00.123Z', hostSessionId: null},
   ])
-  const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
+  const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie}})
   assert.deepEqual(leaderboard.json().standings.map(team => [team.id, team.totalPoints]), [[guests, 2], [crew, 0]])
   for (const team of [fixtureId(5), fixtureId(6)]) {
     const session = await app.inject({method: 'POST', url: '/api/games/' + otherGame + '/teams/' + team + '/join', payload: {pin: '5136'}})
-    const fullBoard = await readBoard(otherGame, session)
+    const fullBoard = await readBoard(otherGame, session.headers['set-cookie'].split(';')[0])
     assert.deepEqual(fullBoard.score, {
       lineKeys: ['row_1', 'row_2', 'row_3', 'row_4', 'column_1', 'column_2', 'column_3', 'column_4', 'diagonal_down', 'diagonal_up'],
       bingoCount: 10, bonusPoints: 10, totalPoints: 20,
