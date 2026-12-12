@@ -1,26 +1,38 @@
-// Inspect a bounded prefix before asking the browser to allocate pixels.
-// JPEG frame headers precede the scan data. PNG dimensions are in IHDR.
+// Inspect dimensions before allocating pixels. JPEG metadata can span
+// many segments, so continue at the next marker with a bounded read.
 async function dimensions(file: File) {
   if (file.size < 24) return
-  const bytes = new DataView(await file.slice(0, 256 * 1024).arrayBuffer())
+  const read = async (start: number) => new DataView(await file.slice(start, start + 256 * 1024).arrayBuffer())
+  let start = 0
+  let bytes = await read(start)
   if (bytes.getUint32(0) === 0x89504e47) {
     return {width: bytes.getUint32(16), height: bytes.getUint32(20), type: 'image/png'}
   }
   if (bytes.getUint16(0) !== 0xffd8) return
   let offset = 2
-  while (offset + 9 <= bytes.byteLength && bytes.getUint8(offset) === 0xff) {
+  while (start + offset + 9 <= file.size) {
+    if (offset + 9 > bytes.byteLength) {
+      start += offset
+      bytes = await read(start)
+      offset = 0
+    }
+    if (bytes.getUint8(offset) !== 0xff) break
     const marker = bytes.getUint8(offset + 1)
     if (marker === 0xff) {
       offset++
       continue
     }
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-      return {width: bytes.getUint16(offset + 7), height: bytes.getUint16(offset + 5), type: 'image/jpeg'}
+      const width = bytes.getUint16(offset + 7)
+      const height = bytes.getUint16(offset + 5)
+      if (!width || !height) break
+      return {width, height, type: 'image/jpeg'}
     }
     const length = bytes.getUint16(offset + 2)
     if (length < 2 || marker === 0xda) break
     offset += length + 2
   }
+  throw new Error('Missing JPEG dimensions')
 }
 
 export async function nativeDecode(file: File) {

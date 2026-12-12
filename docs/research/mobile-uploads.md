@@ -8,7 +8,7 @@ Reopen a space from the board to return to its draft, even after queuing Upload.
 
 A reusable worker and OffscreenCanvas handle conversion where available. Browsers without them use the same conversion steps on the page. Web Locks serialize conversions across tabs of the same origin and browser profile. Without Web Locks, each page queues its own conversions. The next photo can prepare while a previous one transfers.
 
-For JPEG and PNG files, the app checks dimensions in the first 256 KiB. At 32 MiB or 64 megapixels, it requests a smaller decode. WebCodecs can subsample JPEGs during decoding. Other native bitmap decoders may allocate full-size pixels before resizing, so the app skips that path above 100 megapixels when dimensions are known. Browser memory limits can still prevent decoding. Guests can choose another image or retake the photo.
+The app checks PNG dimensions in the header and follows JPEG markers in 256 KiB windows until it finds the frame dimensions. A JPEG without readable dimensions stays local. At 32 MiB or 64 megapixels, it requests a smaller decode. WebCodecs can subsample JPEGs during decoding. Other native bitmap decoders may allocate full-size pixels before resizing, so the app skips that path above 100 megapixels when dimensions are known. Browser memory limits can still prevent decoding. Guests can choose another image or retake the photo.
 
 The browser applies orientation, scales the entire frame without enlarging, paints transparency white and encodes fresh pixels without the source metadata or GPS. At a maximum edge of 2,048 px it tries JPEG quality 85%, 80% and 75%. It then tries 1,800 px and 1,600 px at 75% and continues reducing the edge by 10% as needed. The client removes encoder-added metadata, including color profiles, before measuring the JPEG. The first result at or below 2,097,152 bytes wins. The typical 500 KB–1 MB range is advisory. A small or highly compressible PNG can increase in size.
 
@@ -26,9 +26,10 @@ Desktop Chrome 158.0.8127.109 with a 320 × 480 touch viewport and 125% text pro
 | Small transparent PNG | 322 | 618 | 128 × 64 |
 | Detailed board screenshot | 81,330 | 51,915 | 390 × 740 |
 | 72-megapixel EXIF-rotated JPEG | 422,833 | 12,576 | 1,024 × 2,048 |
+| EXIF-rotated JPEG with 32 MiB of comments | 33,586,351 | 14,037 | 1,024 × 2,048 |
 | Uncompressed solid-color PNG | 37,812,325 | 18,720 | 2,048 × 1,536 |
 
-With the worker script delayed, a guest returned to a queued draft, replaced it and sent only the replacement after tapping Upload again. A second tab reloaded before preparation finished and required reselection. Another team member completed a queued space first and the delayed page sent no attempt for it. During a held transfer the next portrait finished preparing while **Leave team** stayed disabled. Sharp found no EXIF, XMP, IPTC or ICC data in the nine inspected transfers.
+With the worker script delayed, a guest returned to a queued draft, replaced it and sent only the replacement after tapping Upload again. A second tab reloaded before preparation finished and required reselection. Another team member completed a queued space first and the delayed page sent no attempt for it. During a held transfer the next portrait finished preparing while **Leave team** stayed disabled. In a browser configured without workers and with simulated failure of full-size bitmap allocation for large inputs, the JPEG with extended comments retained its orientation and framing. Sharp found no EXIF, XMP, IPTC or ICC data in the ten inspected transfers.
 
 The stress tile produced 2,100,785 bytes at 1,600 px and 75% in a separate Chrome encode before removing the 474-byte profile segment. Its accepted 1,440 px result demonstrates continued reduction. Encoders vary by browser. These synthetic fixtures and the screenshot measure behavior on desktop Chrome only.
 

@@ -166,4 +166,29 @@ export async function checkPreparation({page, browser, join, files, attempts, pa
   assert.equal((await (await final).json()).boardSpaceId, last)
   await inspectPhoto(big, payloads[initial + 3])
   assert.equal(attempts.length, initial + 4)
+
+  // A constrained browser without workers cannot allocate a full bitmap
+  // for a large camera file. Leave all bounded decoding paths available.
+  await page.addInitScript(() => {
+    globalThis.Worker = undefined
+    const decode = globalThis.createImageBitmap
+    globalThis.createImageBitmap = (source, options, ...args) => {
+      if (source instanceof Blob && source.size >= 32 * 1024 * 1024 && !options?.resizeWidth && !options?.resizeHeight) {
+        throw new globalThis.DOMException('Out of memory', 'InvalidStateError')
+      }
+      return decode(source, options, ...args)
+    }
+  })
+  await page.goto(boardUrl)
+  await open(12)
+  const portrait = files[0]
+  const comment = Buffer.alloc(65537)
+  comment.set([0xff, 0xfe, 0xff, 0xff])
+  const withComments = Buffer.concat([portrait.buffer.subarray(0, 2), ...Array(512).fill(comment), portrait.buffer.subarray(2)])
+  await select({...portrait, buffer: withComments})
+  await status.getByText('Ready to upload').waitFor()
+  const uploaded = page.waitForResponse('**/accept')
+  await button('Upload').click()
+  assert.equal((await (await uploaded).json()).state, 'accepted')
+  await inspectPhoto({...portrait, buffer: withComments}, payloads[initial + 4])
 }
