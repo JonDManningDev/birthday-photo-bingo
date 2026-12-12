@@ -7,6 +7,7 @@ export async function readPhotoRendition(db: Kysely<DB>, boardId: string, photoV
     .innerJoin('board_spaces as s', 's.current_photo_version_id', 'v.id')
     .select(eb => eb.ref(column).as('key'))
     .where('s.board_id', '=', boardId).where('v.id', '=', photoVersionId)
-    .where('v.processing_status', '=', 'ready').executeTakeFirst()
+    .$if(rendition === 'thumbnail', query => query.where('v.processing_status', '=', 'ready'))
+    .executeTakeFirst()
   return version?.key
 }

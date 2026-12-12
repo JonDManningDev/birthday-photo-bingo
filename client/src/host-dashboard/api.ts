@@ -9,7 +9,7 @@ export interface Dashboard extends LeaderboardResponse {
   counts: Counts
   teams: (Team & {
     joined: boolean, competes: boolean, counts: Counts,
-    attention: {challenge: Record<Language, string>, status: 'outstanding' | 'processing' | 'failed'}[],
+    attention: {challenge: Record<Language, string>, status: 'outstanding' | 'processing' | 'failed' | 'thumbnail_failed'}[],
   })[]
 }
 

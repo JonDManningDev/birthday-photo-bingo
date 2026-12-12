@@ -4,6 +4,9 @@ export const logCopy = {
     refresh: 'Refresh log', loading: 'Loading game log…', unknown: 'Host unknown', host: 'Host session',
     serverTime: 'Server time', lines: 'Bingo lines', bonuses: 'Milestone bonuses', none: 'None',
     current: 'Current preview', status: {pending: 'Preparing…', failed: 'Unavailable', ready: 'Ready'},
+    thumbnails: {
+      processing_failed: 'Thumbnail failed', processing_retried: 'Thumbnail retry queued', processing_completed: 'Thumbnail ready',
+    },
     events: {
       start: 'Game started', end: 'Scoring ended', opening: 'Opening score', walk_in: 'Walk-in score',
       upload: 'Upload initiated', submission: 'Photo accepted', late: 'Late photo · no points',
@@ -16,6 +19,9 @@ export const logCopy = {
     unknown: 'Anfitrión desconocido', host: 'Sesión del anfitrión',
     serverTime: 'Hora del servidor', lines: 'Líneas de bingo', bonuses: 'Bonos por hito', none: 'Ninguno',
     current: 'Vista previa actual', status: {pending: 'En preparación…', failed: 'No disponible', ready: 'Lista'},
+    thumbnails: {
+      processing_failed: 'Falló la miniatura', processing_retried: 'Reintento de miniatura en cola', processing_completed: 'Miniatura lista',
+    },
     events: {
       start: 'Inicio del juego', end: 'Fin de la puntuación', opening: 'Puntuación inicial', walk_in: 'Puntuación al incorporarse',
       upload: 'Carga iniciada', submission: 'Foto aceptada', late: 'Foto tardía · sin puntos',

@@ -15,7 +15,7 @@ const counts = {
 const attention = {
   type: 'array', items: {
     type: 'object', required: ['challenge', 'status'], properties: {
-      status: {type: 'string', enum: ['outstanding', 'processing', 'failed']},
+      status: {type: 'string', enum: ['outstanding', 'processing', 'failed', 'thumbnail_failed']},
       challenge: {type: 'object', required: ['en', 'es'], properties: {en: {type: 'string'}, es: {type: 'string'}}},
     },
   },

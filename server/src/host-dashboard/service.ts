@@ -43,6 +43,7 @@ export async function readDashboard(db: Kysely<DB>, gameId: string) {
             eb('s.current_photo_version_id', 'is', null), eb('a.status', '=', 'pending'),
           ])]))
           .select(['c.title_en', 'c.title_es', 'v.processing_status', 'v.is_scoring_eligible'])
+          .select(eb => eb('v.large_object_key', 'is not', null).as('galleryAvailable'))
           .orderBy('s.position').orderBy('a.id')).as('uploads'),
       ]).orderBy('t.display_name').orderBy('t.id').execute()
     const counts = emptyCounts()
@@ -62,7 +63,7 @@ export async function readDashboard(db: Kysely<DB>, gameId: string) {
         if (upload.processing_status === 'ready') continue
         const status = upload.processing_status === 'failed' ? 'failed' : 'processing'
         teamCounts[status]++
-        attention.push({challenge, status})
+        attention.push({challenge, status: status === 'failed' && upload.galleryAvailable ? 'thumbnail_failed' : status})
       }
       counts.accepted += teamCounts.accepted
       counts.outstanding += teamCounts.outstanding

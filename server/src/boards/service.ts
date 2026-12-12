@@ -127,6 +127,7 @@ export async function readBoard(db: Kysely<DB>, boardId: string, sessionId: stri
   const spaces = db.selectFrom('board_spaces as s')
     .leftJoin('photo_versions as v', 'v.id', 's.current_photo_version_id')
     .select(['v.is_scoring_eligible as isScoringEligible', 'v.processing_status as processingStatus', 's.id', 's.position', 's.current_photo_version_id as currentPhotoVersionId'])
+    .select(eb => eb('v.large_object_key', 'is not', null).as('galleryAvailable'))
     .select(eb => eb.selectFrom('photo_upload_attempts as a')
       .select('a.id').whereRef('a.board_space_id', '=', 's.id')
       .where('a.team_session_id', '=', sessionId).where('a.status', '=', 'pending')
