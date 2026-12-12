@@ -1,5 +1,16 @@
 import {TeamAccessError} from '../team-access/api'
 
+export interface SubmissionScore {
+  eventId: string
+  lineKeys: string[]
+  bingoCounts: number[]
+  milestones: number[]
+  pointsEarned: number
+  bingoCount: number
+  bonusPoints: number
+  totalPoints: number
+}
+
 interface AcceptedReceipt {
   state: 'accepted'
   attemptId: string
@@ -7,6 +18,7 @@ interface AcceptedReceipt {
   photoVersionId: string
   acceptedAt: string
   isScoringEligible: boolean
+  score: SubmissionScore | null
 }
 
 type Receipt = AcceptedReceipt | {state: 'occupied', photoVersionId: string}
@@ -23,9 +35,9 @@ export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptI
     return reply.json()
   }
   function completed(receipt: Receipt) {
-    if (receipt.state === 'occupied') return 'occupied' as const
+    if (receipt.state === 'occupied') return {state: 'occupied', score: null} as const
     if (receipt.attemptId !== attemptId || receipt.boardSpaceId !== boardSpaceId) throw new Error('Receipt mismatch')
-    return receipt.isScoringEligible ? 'processing' as const : 'after_end' as const
+    return {state: receipt.isScoringEligible ? 'processing' : 'after_end', score: receipt.score} as const
   }
   async function recover() {
     let status: Status
@@ -43,7 +55,7 @@ export async function uploadPhoto(gameId: string, boardSpaceId: string, attemptI
     const result = await recover()
     if (result) return result
   }
-  if (!file) return 'reselect' as const
+  if (!file) return {state: 'reselect', score: null} as const
   // Garage and S3 can reject an expired signature with either 400 or 403.
   // Check whether bytes already arrived before renewing the first rejected grant.
   for (let grant = 0; grant < 2; grant++) {
