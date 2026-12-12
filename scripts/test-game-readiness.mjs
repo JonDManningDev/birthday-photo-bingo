@@ -383,8 +383,8 @@ test('host review and participation in a prepared game', async t => {
     const attempt = await begin()
     const pending = await dashboard(second, before.headers.etag)
     assert.deepEqual(pending.json().counts, {...empty, outstanding: 2})
-    const png = await sharp({create: {width: 12, height: 12, channels: 3, background: 'red'}}).png().toBuffer()
-    assert.ok((await fetch(attempt.uploadUrl, {method: 'PUT', body: png})).ok)
+    const jpeg = await sharp({create: {width: 12, height: 12, channels: 3, background: 'red'}}).jpeg().toBuffer()
+    assert.ok((await fetch(attempt.uploadUrl, {method: 'PUT', body: jpeg, headers: {'content-type': 'image/jpeg'}})).ok)
     assert.equal((await app.inject({method: 'POST', url: attempt.url + '/accept', headers})).statusCode, 200)
     const accepted = (await dashboard(second, pending.headers.etag)).json()
     assert.deepEqual(accepted.counts, {...empty, accepted: 1, processing: 1})
@@ -417,12 +417,12 @@ test('host review and participation in a prepared game', async t => {
       }
       const boardPath = '/boards/' + (await read('/session')).boardId
       const {spaces} = await read(boardPath)
-      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: 'blue'}}).png().toBuffer()
+      const jpeg = await sharp({create: {width: 12, height: 12, channels: 3, background: 'blue'}}).jpeg().toBuffer()
       async function stage(space) {
         const url = game.base + '/photo-upload-attempts/' + randomUUID()
         const headers = {cookie: game.guest.cookie}
         const attempt = await app.inject({method: 'PUT', url, headers, payload: {boardSpaceId: space.id}})
-        assert.ok((await fetch(attempt.json().uploadUrl, {method: 'PUT', body: png})).ok)
+        assert.ok((await fetch(attempt.json().uploadUrl, {method: 'PUT', body: jpeg, headers: {'content-type': 'image/jpeg'}})).ok)
         return async () => {
           const result = await app.inject({method: 'POST', url: url + '/accept', headers})
           assert.equal(result.statusCode, 200)

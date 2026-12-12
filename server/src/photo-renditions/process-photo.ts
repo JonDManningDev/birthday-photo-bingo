@@ -10,19 +10,20 @@ export function processPhoto(db: Kysely<DB>, storage: ReturnType<typeof createOb
       typeof payload.photoVersionId !== 'string') throw new Error('Missing photo version.')
     const id = payload.photoVersionId
     const version = await db.selectFrom('photo_versions').where('id', '=', id)
-      .select(['source_object_key', 'processing_status']).executeTakeFirstOrThrow()
+      .select(['source_object_key', 'large_object_key', 'processing_status']).executeTakeFirstOrThrow()
     if (version.processing_status === 'ready') return
 
     try {
       const bytes = await storage.readObject(version.source_object_key)
-      const large = 'renditions/' + id + '/large.jpg'
+      // Only legacy versions need a gallery rendition made from a private original.
+      const large = version.large_object_key ?? 'renditions/' + id + '/large.jpg'
       const thumbnail = 'renditions/' + id + '/thumbnail.jpg'
       async function writeJpeg(key: string, edge: number, quality: number) {
         const jpeg = await sharp(bytes, {failOn: 'warning'}).autoOrient().flatten({background: 'white'})
           .resize({width: edge, height: edge, fit: 'inside', withoutEnlargement: true}).jpeg({quality}).toBuffer()
         await storage.writeObject(key, jpeg, 'image/jpeg')
       }
-      await writeJpeg(large, 2048, 85)
+      if (large !== version.source_object_key) await writeJpeg(large, 2048, 85)
       await writeJpeg(thumbnail, 320, 80)
       await db.transaction().execute(async trx => {
         const completed = await trx.updateTable('photo_versions').where('id', '=', id)

@@ -100,18 +100,19 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
     return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: attempt.current_photo_version_id} as const
   }
 
-  let bytes: Uint8Array
+  let staged
   try {
-    bytes = await storage.readObject(attempt.staging_object_key, limits.maxBytes)
+    staged = await storage.readStagedPhoto(attempt.staging_object_key, limits.maxBytes)
   } catch (error) {
     if (error instanceof PhotoTooLarge) return {error: 'image_too_large'} as const
     if (error instanceof Error && error.name === 'NoSuchKey') return {error: 'upload_missing'} as const
     throw error
   }
-  const verified = await verifyPhoto(bytes, limits.maxPixels)
+  const {bytes, contentType} = staged
+  const verified = await verifyPhoto(bytes, contentType, limits.maxEdge)
   if ('error' in verified) return verified
   const versionId = randomUUID()
-  const sourceKey = 'source/' + versionId
+  const sourceKey = 'gallery/' + versionId + '.jpg'
   await storage.writeObject(sourceKey, bytes, verified.mediaType)
 
   try {
@@ -129,7 +130,7 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
       if (!space.game_challenge_id) return {error: 'free_space'} as const
       await tx.insertInto('photo_versions').values({
         id: versionId, upload_attempt_id: attemptId, board_space_id: space.id, source_object_key: sourceKey,
-        source_size_bytes: bytes.byteLength, source_media_type: verified.mediaType,
+        large_object_key: sourceKey, source_size_bytes: bytes.byteLength, source_media_type: verified.mediaType,
         accepted_at: sql<Date>`clock_timestamp()`, is_scoring_eligible: !game.ended_at,
       }).execute()
       await tx.updateTable('board_spaces').set({current_photo_version_id: versionId}).where('id', '=', space.id).execute()

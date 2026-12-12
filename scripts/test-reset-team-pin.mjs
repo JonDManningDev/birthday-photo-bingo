@@ -111,13 +111,13 @@ test('host replaces a forgotten team PIN without reading it or interrupting memb
     const {boardId} = await read('/session', guest)
     const board = () => read('/boards/' + boardId, guest)
     const {spaces} = await board()
-    const png = await sharp({create: {width: 10, height: 10, channels: 3, background: 'green'}}).png().toBuffer()
+    const jpeg = await sharp({create: {width: 10, height: 10, channels: 3, background: 'green'}}).jpeg().toBuffer()
     for (const space of spaces.slice(0, 5)) {
       const url = base + '/photo-upload-attempts/' + randomUUID()
       const result = await app.inject({method: 'PUT', url, headers: guest, payload: {boardSpaceId: space.id}})
       assert.equal(result.statusCode, 200)
       if (space.position === 5) break
-      assert.ok((await fetch(result.json().uploadUrl, {method: 'PUT', body: png})).ok)
+      assert.ok((await fetch(result.json().uploadUrl, {method: 'PUT', body: jpeg, headers: {'content-type': 'image/jpeg'}})).ok)
       assert.equal((await app.inject({method: 'POST', url: url + '/accept', headers: guest})).statusCode, 200)
     }
     const playing = await board()
