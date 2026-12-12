@@ -56,6 +56,11 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   const signIn = await request('/host/session', 'POST', crew.cookie, {password})
   assert.equal(signIn.status, 200)
   const host = crew.cookie + '; ' + signIn.headers.get('set-cookie').split(';')[0]
+  async function dashboard() {
+    const overview = await request('/host/dashboard', 'GET', host)
+    assert.equal(overview.status, 200)
+    return overview.json()
+  }
   async function photoLog(id) {
     const log = await request('/host/log', 'GET', host)
     assert.equal(log.status, 200)
@@ -211,6 +216,10 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
         ['process_photo:' + id])).rowCount, 'first automatic retry')
       assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]), [['submission', 'pending']])
       await waitForStatus(2, 'failed')
+      const failedPreview = await dashboard()
+      assert.deepEqual(failedPreview.counts, {accepted: 4, outstanding: 0, late: 0, failed: 1, processing: 0})
+      assert.deepEqual(failedPreview.teams.find(team => team.id === guest.team.id).attention,
+        [{challenge: spaces[2].challenge.title, status: 'failed'}])
       assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]),
         [['processing_failed', 'failed'], ['submission', 'failed']])
       assert.deepEqual((await board()).score, score)
@@ -237,12 +246,16 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     }
     run('local:retry-photo', 'pipe', id)
     const queued = await photoLog(id)
+    assert.deepEqual((await dashboard()).counts, {accepted: 4, outstanding: 0, late: 0, failed: 0, processing: 1})
     assert.deepEqual(queued.map(e => e.type), ['processing_retried', 'processing_failed', 'submission'])
     assert.equal((await board()).spaces[2].processingStatus, 'pending')
     assert.throws(() => run('local:retry-photo', 'pipe', id))
     assert.deepEqual(await photoLog(id), queued)
     compose(['start', 'worker'])
     await waitForStatus(2, 'ready')
+    const restored = await dashboard()
+    assert.deepEqual(restored.counts, {accepted: 4, outstanding: 0, late: 0, failed: 0, processing: 0})
+    assert.deepEqual(restored.teams.find(team => team.id === guest.team.id).attention, [])
     repaired = await photoLog(id)
     assert.deepEqual(repaired.map(e => e.type),
       ['processing_completed', 'processing_retried', 'processing_failed', 'submission'])
