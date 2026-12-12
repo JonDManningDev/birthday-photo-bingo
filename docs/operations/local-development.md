@@ -329,7 +329,11 @@ In a private, interactive PowerShell window at the project root, run `npm.cmd ru
 
 Join Birthday Crew with its team PIN, then open **Host controls** and enter the host password on each phone. The PIN alone grants ordinary team access. Five failed password attempts in one minute temporarily block attempts from that IP address for this game. Host access lasts up to eight hours and ends with the parent team session. **Sign out of host controls** ends only this phone's host access. Other phones and ordinary team play continue.
 
-Run `npm.cmd run test:local:host-access` to check the registered routes against a disposable project. The populated upgrade check in `npm.cmd run test:local:database` also sets up host credentials on a game with existing sessions and photos.
+Use **Change password** while signed in. Enter the current password and the new password twice. Only this phone keeps host access. If you forget the password, join Birthday Crew and choose **Recover password** from the host sign-in screen. Enter the printed code and the new password twice. Every phone must sign in to host controls again. The same printed code works for repeated recoveries. Recovery has a separate limit of five guesses per minute per game and IP address. Neither operation ends team play or discards uploads.
+
+To replace a lost or exposed code, run `npm.cmd run local:host-regenerate -- <uuid>` in a private interactive terminal. Save the replacement immediately. The previous code stops working. Regeneration leaves the host password and signed-in phones unchanged.
+
+Run `npm.cmd run test:local:host-access` to check credential setup and regeneration in a simulated terminal and exercise the registered routes against disposable projects. The populated upgrade check in `npm.cmd run test:local:database` also sets up host credentials on a game with existing sessions and photos.
 
 ### Review game readiness
 

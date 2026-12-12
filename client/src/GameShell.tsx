@@ -53,7 +53,7 @@ export function NoBoardGame({host, gameId, session, language, changeLanguage, re
     {failed && <PhaseError language={language} retry={retry} />}
     {reviewing && <GameReadiness key={'readiness-' + reviewing.expiresAt} session={session} language={language} host={host} restoreSession={restoreSession} />}
     {showHost && host.access && <GameLog session={session} host={host} restoreSession={restoreSession} language={language} />}
-    {showHost ? <HostControls key={host.access?.expiresAt ?? 'sign-in'} host={host} session={session}
+    {showHost ? <HostControls host={host} session={session}
         restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : <section className={accessStyles.panel}>
@@ -78,7 +78,7 @@ export function JoinedGame({host, gameId, session, language, changeLanguage, res
     title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
     {failed && <PhaseError language={language} retry={retry} />}
     {showHost && host.access && <GameLog session={session} host={host} restoreSession={restoreSession} language={language} />}
-    {showHost ? <HostControls key={host.access?.expiresAt ?? 'sign-in'} host={host} session={session}
+    {showHost ? <HostControls host={host} session={session}
         restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : board.content}
