@@ -318,6 +318,12 @@ Open **Balloon pals** on Party Guests' board, switch to Español, and read **Con
 
 Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify checks covering both teams, access denial, conditional reads, game phase and edited wording. The Windows Chrome walkthrough verified a centered four-row board with both fonts loaded at 390 × 740, unchanged challenge detail after revalidation, browser Back and Forward, and the last row at 320 × 430 with text enlarged to 150%.
 
+### Check celebrations
+
+Only the submitting session celebrates. A recovered scoring receipt can show a missed popup. The client remembers each displayed event by game, team and session, and keeps any waiting receipt recoverable until its turn. Choose **Keep playing** or **Seguir jugando** to return to the current activity. A zero-point upload, a teammate's board refresh and historical scores stay silent.
+
+In two isolated desktop Chrome 158.0.8127.109 sessions at 320 × 480, a disposable Party Guests game recovered a lost first-row acceptance reply in English. Escape closed the popup and reload kept it dismissed. With spaces 1–7, 12, 15 and 16 complete, the browser held the **Party hats** reply while the player selected a different file. In Spanish at 125% text size, one popup showed the second and third bingos, two line points and both bonuses. Closing it restored the picker, its selected file and keyboard focus. The other session refreshed to six points without a popup. Both Minecraft fonts loaded. The harness forwarded signed PNG transfers to Garage with a test CORS response header and left previews pending. Physical phone verification remains pending.
+
 ### Compare team scores
 
 Open **Leaderboard** or **Posiciones** in the footer. Find the highlighted **Your team** or **Tu equipo** row. Each bingo and each bonus adds one point. Teams with equal totals share a rank, with their names in alphabetical order. Use **Board** or **Tablero** to return to the grid, or browser Back to resume the previous challenge or picker. A selected file stays in memory for its space during navigation within the session.

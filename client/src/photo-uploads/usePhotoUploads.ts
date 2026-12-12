@@ -1,8 +1,8 @@
 import {readStoredValue, storeValue} from '../storage'
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {TeamBoard} from '../board/api'
 import {TeamAccessError, type SessionContext} from '../team-access/api'
-import {uploadPhoto} from './api'
+import {uploadPhoto, type SubmissionScore} from './api'
 
 export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
 interface Attempt {
@@ -12,10 +12,21 @@ interface Attempt {
   state: UploadState
 }
 
-export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void, refreshBoard: () => void) {
+export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void,
+  refreshBoard: (score: SubmissionScore | null) => void) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({})
+  const [awards, setAwards] = useState<{score: SubmissionScore, attemptKey: string, eventKey: string}[]>([])
+  const award = awards[0]
   const attempts = useRef(new Map<string, Attempt>())
-  const prefix = ['bingo.attempt', gameId, session.team.id, session.sessionId, ''].join('.')
+  const scope = [gameId, session.team.id, session.sessionId, ''].join('.')
+  const prefix = 'bingo.attempt.' + scope
+
+  // A second receipt can arrive before the first popup closes. Keep its attempt recoverable until shown.
+  useLayoutEffect(() => {
+    if (!award) return
+    storeValue(award.eventKey, 'yes')
+    storeValue(award.attemptKey, null)
+  }, [award])
 
   useEffect(() => {
     const active = attempts.current
@@ -36,13 +47,18 @@ export function usePhotoUploads(gameId: string, session: SessionContext, restore
     show('uploading')
     try {
       storeValue(prefix + spaceId, attempt.id)
-      const {state} = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal)
+      const {state, score} = await uploadPhoto(gameId, spaceId, attempt.id, attempt.file, reconcile, controller.signal)
       if (controller.signal.aborted) return
       show(state)
       if (state !== 'reselect') {
         delete attempt.file
-        storeValue(prefix + spaceId, null)
-        refreshBoard()
+        const eventKey = score && 'bingo.celebrated.' + scope + score.eventId
+        if (score && score.pointsEarned > 0 && eventKey && !readStoredValue(eventKey)) {
+          setAwards(current => [...current, {score, attemptKey: prefix + spaceId, eventKey}])
+        } else {
+          storeValue(prefix + spaceId, null)
+        }
+        refreshBoard(score)
       }
     } catch (error) {
       if (controller.signal.aborted) return
@@ -61,7 +77,7 @@ export function usePhotoUploads(gameId: string, session: SessionContext, restore
     } finally {
       if (attempt.request === controller) delete attempt.request
     }
-  }, [gameId, prefix, restoreSession, refreshBoard])
+  }, [gameId, prefix, scope, restoreSession, refreshBoard])
 
   const recoverBoard = useCallback((board: TeamBoard, resumed: boolean) => {
     for (const space of board.spaces) {
@@ -91,5 +107,5 @@ export function usePhotoUploads(gameId: string, session: SessionContext, restore
     if (file) attempt.file = file
     void transfer(spaceId, attempt, true)
   }
-  return {uploads, submit, recoverBoard}
+  return {uploads, submit, recoverBoard, award: award?.score, dismissAward: () => setAwards(current => current.slice(1))}
 }

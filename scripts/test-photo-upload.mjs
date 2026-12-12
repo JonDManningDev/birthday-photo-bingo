@@ -347,6 +347,14 @@ test('two teams and a teammate contest the first milestone before a partially cl
   assert.deepEqual(replies[loser], {state: 'occupied', photoVersionId: guestPlay.photoVersionId})
   assert.deepEqual((await status(attempts[loser].id, attempts[loser].cookie)).json(), replies[loser])
   assert.equal((await status(guestPlay.attemptId, attempts[loser].cookie)).statusCode, 404)
+  assert.equal((await accept(guestPlay.attemptId, attempts[loser].cookie)).statusCode, 404)
+  const submitter = attempts.find(attempt => attempt.id === guestPlay.attemptId)
+  assert.deepEqual((await status(guestPlay.attemptId, submitter.cookie)).json(), guestPlay)
+  assert.deepEqual((await accept(guestPlay.attemptId, submitter.cookie)).json(), guestPlay)
+  const teammateBoard = (await read(attempts[loser].cookie === guest.cookie ? guest : teammate)).json()
+  assert.equal(teammateBoard.spaces[3].pendingAttemptId, null)
+  assert.deepEqual(teammateBoard.score, {lineKeys: ['row_1'], bingoCount: 1,
+    bonusPoints: guestPlay.score.bonusPoints, totalPoints: guestPlay.score.totalPoints})
   const plays = [guestPlay, replies[2]].sort((a, b) => b.score.pointsEarned - a.score.pointsEarned)
   assert.ok(Date.parse(plays[0].acceptedAt) <= Date.parse(plays[1].acceptedAt))
   assert.deepEqual(plays[0].score, {eventId: plays[0].score.eventId, lineKeys: ['row_1'], bingoCounts: [1],

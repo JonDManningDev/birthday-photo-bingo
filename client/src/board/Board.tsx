@@ -11,6 +11,7 @@ import { ChallengeArt } from './ChallengeArt'
 import { boardLines } from '../../../server/src/boards/geometry'
 import type { SubmissionScore } from '../photo-uploads/api'
 import { PhotoPicker } from '../photo-uploads/PhotoPicker'
+import { Celebration } from '../photo-uploads/Celebration'
 import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
 import { uploadCopy } from '../photo-uploads/language'
 import {BoardRouteLink, detailHref, useBoardNavigation} from './navigation'
@@ -47,7 +48,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
     })
     if (document.visibilityState === 'visible') setReload(value => value + 1)
   }, [])
-  const {uploads, submit, recoverBoard} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
+  const {uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
   const cachedBoard = useRef<TeamBoard | undefined>(undefined)
   const lastSession = useRef<SessionContext | undefined>(undefined)
   const lastTile = useRef<string | null>(null)
@@ -128,9 +129,11 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   }, [selectedId, showPicker, route.leaderboard])
 
   const footer = <GameFooter language={language} teamName={session.team.displayName} navigation={navigation} />
+  const celebration = award && <Celebration key={award.eventId} score={award} language={language} dismiss={dismissAward} />
   if (route.leaderboard) return <GameShell language={language} changeLanguage={changeLanguage}
     title={leaderboardCopy[language].title} footer={footer}>
     <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} />
+    {celebration}
   </GameShell>
 
   const title = selected?.challenge?.title[language] ?? words.free
@@ -178,6 +181,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       {canPick && <BoardRouteLink href={detailHref(selected.id) + '&view=upload'} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</BoardRouteLink>}
       <BoardRouteLink href={boardHref} navigate={returnToBoard}>{words.back}</BoardRouteLink>
     </section>}
+    {celebration}
   </GameShell>
 }
 
