@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TeamAccessError, readPhase, readSession, type Phase, type SessionContext } from './api'
+import { TeamAccessError, readPhase, readSession, type Phase, type TeamSession, type SessionContext } from './api'
 
 export function useGamePhase({gameId, session, active, restoreSession}: {
-  gameId: string, session: SessionContext, active: boolean, restoreSession: (session?: SessionContext) => void,
+  gameId: string, session: TeamSession, active: boolean, restoreSession: (session?: SessionContext) => void,
 }) {
   const [failed, setFailed] = useState(false)
   const refresh = useRef<() => void>(undefined)

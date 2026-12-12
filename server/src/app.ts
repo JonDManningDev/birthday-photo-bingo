@@ -1,3 +1,4 @@
+import {registerHostAccess} from './host-access/routes.js'
 import { photoLimits } from './photo-uploads/verify-photo.js'
 import { registerPhotoRenditions } from './photo-renditions/routes.js'
 import { registerLeaderboard } from './leaderboard/routes.js'
@@ -26,6 +27,7 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
       return reply.code(503).send({ code: 'unavailable', requestId: request.id })
     })
     party.register(registerTeamAccess, { db })
+    party.register(registerHostAccess, { db })
     party.register(registerBoards, { db })
     party.register(registerLeaderboard, { db })
     if (storage) {

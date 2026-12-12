@@ -1,7 +1,7 @@
 import {readStoredValue, storeValue} from '../storage'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import type {TeamBoard} from '../board/api'
-import {TeamAccessError, type SessionContext} from '../team-access/api'
+import {TeamAccessError, type TeamSession} from '../team-access/api'
 import {uploadPhoto, type SubmissionScore} from './api'
 
 export type UploadState = 'uploading' | 'processing' | 'after_end' | 'failed' | 'occupied' | 'invalid' | 'too_large' | 'reselect'
@@ -13,7 +13,7 @@ interface Attempt {
   state: UploadState
 }
 
-export function usePhotoUploads(gameId: string, session: SessionContext, restoreSession: () => void,
+export function usePhotoUploads(gameId: string, session: TeamSession, restoreSession: () => void,
   refreshBoard: (score: SubmissionScore | null) => void) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({})
   const [awards, setAwards] = useState<{score: SubmissionScore, presented: () => void}[]>([])

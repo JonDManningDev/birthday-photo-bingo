@@ -1,12 +1,16 @@
 import {readStoredValue, storeValue} from '../storage'
 import { GameShell, JoinedGame, NoBoardGame, type LanguageControls } from '../GameShell'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext } from './api'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { joinTeam, listTeams, readSession, TeamAccessError, type ListedTeam, type SessionContext, type TeamSession, type HostAccess } from './api'
 import { copy, type Language } from './language'
 import styles from './TeamAccess.module.css'
 
 type View = { kind: 'loading' | 'unavailable' } | { kind: 'picker', teams: ListedTeam[], expired: boolean }
-  | { kind: 'joined', session: SessionContext }
+  | { kind: 'joined', session: TeamSession, hostAccess: HostAccess }
+
+function joinedView({hostAccess, ...session}: SessionContext) {
+  return {kind: 'joined', session, hostAccess} as const
+}
 
 export function TeamAccess({ gameId, language, changeLanguage }: { gameId: string } & LanguageControls) {
   const words = copy[language]
@@ -15,12 +19,40 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
   const [reload, setReload] = useState(0)
   const restoreSession = useCallback((session?: SessionContext) => {
     if (session) {
-      setView({kind: 'joined', session})
+      setView(current => {
+        const joined = joinedView(session)
+        // A delayed Start lookup cannot reopen host controls after sign-out.
+        if (current.kind === 'joined' && current.session.sessionId === session.sessionId && !current.hostAccess) {
+          return {...joined, hostAccess: null}
+        }
+        return joined
+      })
       return
     }
     setView({ kind: 'loading' })
     setReload(value => value + 1)
   }, [])
+  const pendingRead = useRef<AbortController | null>(null)
+  const access = view.kind === 'joined' ? view.hostAccess : null
+  const sessionId = view.kind === 'joined' ? view.session.sessionId : undefined
+  const setAccess = useCallback((next: HostAccess) => {
+    setView(current => {
+      if (current.kind !== 'joined' || current.session.sessionId !== sessionId || current.hostAccess?.expiresAt !== access?.expiresAt) return current
+      return {...current, hostAccess: next}
+    })
+    pendingRead.current?.abort()
+  }, [sessionId, access])
+
+  useEffect(() => {
+    if (!access) return
+    const remaining = Date.parse(access.expiresAt) - Date.now()
+    const timeout = window.setTimeout(() => {
+      setAccess(null)
+      // Check for parent expiry too, without looping if the phone clock is ahead.
+      if (remaining > 0) setReload(value => value + 1)
+    }, Math.max(0, remaining))
+    return () => window.clearTimeout(timeout)
+  }, [access, setAccess])
   const joinedKey = 'bingo.joined.' + gameId
 
   useEffect(() => {
@@ -30,16 +62,18 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       try {
         let expired = false
         try {
+          pendingRead.current = controller
           const session = await readSession(gameId, signal)
           if (!signal.aborted) {
             storeValue(joinedKey, 'yes')
-            setView({ kind: 'joined', session })
+            setView(joinedView(session))
             setSelected(undefined)
           }
           return
         } catch (error) {
           if (!(error instanceof TeamAccessError) || !['session_expired', 'session_required'].includes(error.message)) throw error
           if (signal.aborted) return
+          pendingRead.current = null
           setView({kind: 'loading'})
           expired = error.message === 'session_expired' || readStoredValue(joinedKey) === 'yes'
         }
@@ -70,9 +104,9 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
   if (view.kind === 'joined') {
     const {session} = view
-    if (session.boardId === null) return <NoBoardGame key={session.sessionId} gameId={gameId} session={session}
+    if (session.boardId === null) return <NoBoardGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
-    return <JoinedGame key={session.sessionId} gameId={gameId} session={session}
+    return <JoinedGame host={{access, setAccess}} key={session.sessionId} gameId={gameId} session={session}
       language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
   }
 
@@ -89,7 +123,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
       joined={session => {
         storeValue(joinedKey, 'yes')
         setSelected(undefined)
-        setView({ kind: 'joined', session })
+        setView(joinedView(session))
       }} />
 
     return <section className={styles.panel}>

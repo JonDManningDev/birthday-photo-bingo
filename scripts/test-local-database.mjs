@@ -52,7 +52,7 @@ test('database commands migrate and seed an isolated game', async (t) => {
     assert.deepEqual(await query('select count(*)::int as games from games'), [{ games: 0 }])
     assert.deepEqual((await query("select table_name from information_schema.tables where table_schema = 'public' order by table_name")).map(row => row.table_name), [
       'bingo_lines', 'board_spaces', 'boards', 'categories', 'challenge_categories', 'challenges', 'game_categories', 'game_challenge_categories',
-      'game_challenge_exclusions', 'game_challenges', 'games', 'milestone_bonuses', 'photo_upload_attempts', 'photo_versions',
+      'game_challenge_exclusions', 'game_challenges', 'games', 'host_credentials', 'host_sessions', 'milestone_bonuses', 'photo_upload_attempts', 'photo_versions',
       'scoring_events', 'team_sessions', 'teams',
     ])
     await assert.rejects(db.query('create table runtime_ddl (id int)'), { code: '42501' })

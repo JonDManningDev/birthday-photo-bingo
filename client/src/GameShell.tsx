@@ -1,3 +1,5 @@
+import {HostControls, type HostState} from './host-access/HostControls'
+import {hostCopy} from './host-access/language'
 import type { ReactNode } from 'react'
 import { ChallengeArt } from './board/ChallengeArt'
 import type { Language } from './team-access/language'
@@ -8,7 +10,7 @@ import { Leaderboard } from './leaderboard/Leaderboard'
 import { copy } from './team-access/language'
 import accessStyles from './team-access/TeamAccess.module.css'
 import { useGamePhase } from './team-access/useGamePhase'
-import type { BoardSession, SessionContext } from './team-access/api'
+import type { BoardSession, SessionContext, TeamSession } from './team-access/api'
 import { leaderboardCopy } from './leaderboard/language'
 import styles from './App.module.css'
 
@@ -31,20 +33,23 @@ export function GameShell({language, changeLanguage, title, children, footer}: L
   </div>
 }
 
-export function NoBoardGame({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
-  gameId: string, session: SessionContext, restoreSession: (session?: SessionContext) => void,
+export function NoBoardGame({host, gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
+  host: HostState, gameId: string, session: TeamSession, restoreSession: (session?: SessionContext) => void,
 }) {
   const words = copy[language]
-  const navigation = useGameNavigation()
+  const navigation = useGameNavigation(!!host.access)
+  const showHost = session.team.isHostTeam && navigation.route.host
   const waiting = session.game.phase === 'before_start'
   const standings = !waiting && navigation.route.leaderboard
   const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings, restoreSession})
-  const footer = !waiting && <GameFooter language={language} teamName={session.team.displayName}
-    navigation={navigation} homeLabel={words.statusLink} />
+  const footer = (!waiting || session.team.isHostTeam) && <GameFooter waiting={waiting} isHostTeam={session.team.isHostTeam}
+    language={language} teamName={session.team.displayName}
+    navigation={navigation} homeLabel={waiting ? hostCopy[language].lobby : words.statusLink} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
+    title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
     {failed && <PhaseError language={language} retry={retry} />}
-    {standings
+    {showHost ? <HostControls key={host.access?.expiresAt ?? 'sign-in'} host={host} session={session}
+        restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : <section className={accessStyles.panel}>
           <h2>{session.team.displayName}</h2>
@@ -54,22 +59,24 @@ export function NoBoardGame({gameId, session, language, changeLanguage, restoreS
   </GameShell>
 }
 
-export function JoinedGame({gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
-  gameId: string, session: BoardSession, restoreSession: () => void,
+export function JoinedGame({host, gameId, session, language, changeLanguage, restoreSession}: LanguageControls & {
+  host: HostState, gameId: string, session: BoardSession, restoreSession: () => void,
 }) {
-  const navigation = useGameNavigation()
+  const navigation = useGameNavigation(!!host.access)
+  const showHost = session.team.isHostTeam && navigation.route.host
   const standings = navigation.route.leaderboard
   const {phase, observePhase, failed, retry} = useGamePhase({gameId, session, active: !standings, restoreSession})
-  // Keep transfers, queued awards and selections alive across both destinations.
-  const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings, phase, observePhase})
-  const footer = <GameFooter language={language} teamName={session.team.displayName} navigation={navigation} />
+  // Keep transfers, queued awards and selections alive as the host moves between views.
+  const board = useBoardPage({gameId, session, language, restoreSession, navigation, active: !standings && !showHost, phase, observePhase})
+  const footer = <GameFooter isHostTeam={session.team.isHostTeam} language={language} teamName={session.team.displayName} navigation={navigation} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={standings ? leaderboardCopy[language].title : board.title}>
+    title={showHost ? hostCopy[language].title : standings ? leaderboardCopy[language].title : board.title}>
     {failed && <PhaseError language={language} retry={retry} />}
-    {standings
+    {showHost ? <HostControls key={host.access?.expiresAt ?? 'sign-in'} host={host} session={session}
+        restoreSession={restoreSession} language={language} /> : standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : board.content}
-    {board.celebration}
+    {!showHost && board.celebration}
   </GameShell>
 }
 
@@ -80,17 +87,19 @@ function PhaseError({language, retry}: {language: Language, retry: () => void}) 
   </div>
 }
 
-function GameFooter({language, teamName, navigation, homeLabel}: {
+function GameFooter({isHostTeam, waiting, language, teamName, navigation, homeLabel}: {
   homeLabel?: string,
-  language: Language, teamName: string, navigation: GameNavigation,
+  isHostTeam: boolean, waiting?: boolean, language: Language, teamName: string, navigation: GameNavigation,
 }) {
   const {route, boardHref, returnToBoard, open} = navigation
   return <>
-    <RouteLink href={boardHref} navigate={returnToBoard} aria-current={route.leaderboard ? undefined : 'page'}>
+    <RouteLink href={boardHref} navigate={returnToBoard} aria-current={(!waiting && route.leaderboard) || (isHostTeam && route.host) ? undefined : 'page'}>
       {homeLabel ?? boardCopy[language].boardLink}
     </RouteLink>
-    <RouteLink href="#view=leaderboard" navigate={href => { if (!route.leaderboard) open(href) }}
-      aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</RouteLink>
+    {!waiting && <RouteLink href="#view=leaderboard" navigate={href => { if (!route.leaderboard) open(href) }}
+      aria-current={route.leaderboard ? 'page' : undefined}>{leaderboardCopy[language].title}</RouteLink>}
+    {isHostTeam && <RouteLink href="#view=host" navigate={href => { if (!route.host) open(href) }}
+      aria-current={route.host ? 'page' : undefined}>{hostCopy[language].title}</RouteLink>}
     <span title={teamName}>{teamName}</span>
   </>
 }
