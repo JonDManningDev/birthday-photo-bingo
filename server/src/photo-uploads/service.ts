@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
+import { jsonArrayFrom } from 'kysely/helpers/postgres'
+import { boardLines } from '../boards/geometry.js'
+import { claimedMilestones, insertAwards, nextSequenceNumber, scorePlay } from '../scoring/service.js'
 import { verifyPhoto, type PhotoLimits } from './verify-photo.js'
 import { PhotoTooLarge, type createObjectStorage } from '../storage/object-storage.js'
 import type { DB } from '../database/types.js'
 
-type Session = {boardId: string, sessionId: string}
+type Session = {boardId: string, sessionId: string, team: {id: string}}
 
 function lockActiveSession(db: Kysely<DB>, sessionId: string) {
   return db.selectFrom('team_sessions').select('id').where('id', '=', sessionId)
@@ -42,10 +45,33 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: Session, gameId:
 async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: Session) {
   const version = await db.selectFrom('photo_versions as v')
     .innerJoin('photo_upload_attempts as a', 'a.id', 'v.upload_attempt_id')
+    .leftJoin('scoring_events as e', 'e.photo_version_id', 'v.id')
+    .select('e.id as eventId')
+    // Bound both award sets by the original event. Later plays cannot change this receipt.
+    .select(eb => [
+      jsonArrayFrom(eb.selectFrom('scoring_events as play')
+        .innerJoin('bingo_lines as l', 'l.scoring_event_id', 'play.id')
+        .whereRef('play.team_id', '=', 'e.team_id').whereRef('play.sequence_number', '<=', 'e.sequence_number')
+        .select(['play.id', 'l.line_key'])).as('lines'),
+      jsonArrayFrom(eb.selectFrom('scoring_events as play')
+        .innerJoin('milestone_bonuses as m', 'm.scoring_event_id', 'play.id')
+        .whereRef('play.team_id', '=', 'e.team_id').whereRef('play.sequence_number', '<=', 'e.sequence_number')
+        .select(['play.id', 'm.bingo_count']).orderBy('m.bingo_count')).as('bonuses'),
+    ])
     .where('a.team_session_id', '=', session.sessionId).where('a.id', '=', attemptId)
     .select(['v.id as photoVersionId', 'v.board_space_id as boardSpaceId', 'v.upload_attempt_id as attemptId',
       'v.accepted_at as acceptedAt', 'v.is_scoring_eligible as isScoringEligible']).executeTakeFirst()
-  return version && {state: 'accepted' as const, ...version, acceptedAt: version.acceptedAt.toISOString()}
+  if (!version) return
+  const {eventId, lines, bonuses, ...photo} = version
+  const lineKeys = boardLines.filter(line => lines.some(l => l.id === eventId && l.line_key === line.key)).map(line => line.key)
+  const milestones = bonuses.filter(b => b.id === eventId).map(b => b.bingo_count)
+  const score = eventId ? {
+    eventId, lineKeys, milestones,
+    bingoCounts: lineKeys.map((_, index) => lines.length - lineKeys.length + index + 1),
+    pointsEarned: lineKeys.length + milestones.length,
+    bingoCount: lines.length, bonusPoints: bonuses.length, totalPoints: lines.length + bonuses.length,
+  } : null
+  return {state: 'accepted' as const, ...photo, acceptedAt: version.acceptedAt.toISOString(), score}
 }
 
 export async function readPhotoUpload(db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,
@@ -91,7 +117,7 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
   try {
     const result = await db.transaction().execute(async tx => {
       const game = await tx.selectFrom('games').where('id', '=', gameId)
-        .select(['started_at', 'ended_at']).forShare().executeTakeFirstOrThrow()
+        .select(['started_at', 'ended_at']).forUpdate().executeTakeFirstOrThrow()
       const space = await tx.selectFrom('board_spaces').where('board_id', '=', session.boardId)
         .where('id', '=', attempt.board_space_id).select(['id', 'current_photo_version_id', 'game_challenge_id'])
         .forUpdate().executeTakeFirstOrThrow()
@@ -101,16 +127,33 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
       }
       if (!game.started_at) return {error: 'before_start'} as const
       if (!space.game_challenge_id) return {error: 'free_space'} as const
-      const version = await tx.insertInto('photo_versions').values({
+      await tx.insertInto('photo_versions').values({
         id: versionId, upload_attempt_id: attemptId, board_space_id: space.id, source_object_key: sourceKey,
         source_size_bytes: bytes.byteLength, source_media_type: verified.mediaType,
         accepted_at: sql<Date>`clock_timestamp()`, is_scoring_eligible: !game.ended_at,
-      }).returning(['accepted_at', 'is_scoring_eligible']).executeTakeFirstOrThrow()
+      }).execute()
       await tx.updateTable('board_spaces').set({current_photo_version_id: versionId}).where('id', '=', space.id).execute()
       await tx.updateTable('photo_upload_attempts').set({status: 'accepted', failure_code: null}).where('id', '=', attemptId).execute()
+      if (!game.ended_at) {
+        const event = await tx.insertInto('scoring_events').values({
+          game_id: gameId, team_id: session.team.id, event_type: 'submission', photo_version_id: versionId,
+          sequence_number: await nextSequenceNumber(tx, gameId),
+          occurred_at: tx.selectFrom('photo_versions').select('accepted_at').where('id', '=', versionId),
+        }).returning('id').executeTakeFirstOrThrow()
+        const completed = await tx.selectFrom('board_spaces as s')
+          .leftJoin('photo_versions as v', 'v.id', 's.current_photo_version_id')
+          .where('s.board_id', '=', session.boardId)
+          .where(eb => eb.or([eb('s.game_challenge_id', 'is', null), eb('v.is_scoring_eligible', '=', true)]))
+          .select('s.position').execute()
+        const previous = await tx.selectFrom('scoring_events as e')
+          .innerJoin('bingo_lines as l', 'l.scoring_event_id', 'e.id')
+          .where('e.team_id', '=', session.team.id).select('l.line_key').execute()
+        const awards = scorePlay(new Set(completed.map(s => s.position)), new Set(previous.map(l => l.line_key)),
+          await claimedMilestones(tx, gameId))
+        await insertAwards(tx, event.id, awards)
+      }
       await sql`select jobs_api.enqueue_photo_processing(${versionId}::uuid)`.execute(tx)
-      return {state: 'accepted', attemptId, boardSpaceId: space.id, photoVersionId: versionId,
-        acceptedAt: version.accepted_at.toISOString(), isScoringEligible: version.is_scoring_eligible} as const
+      return (await readAcceptedReceipt(tx, attemptId, session))!
     })
     if (!('photoVersionId' in result) || result.photoVersionId !== versionId) await storage.deleteObject(sourceKey)
     return result
