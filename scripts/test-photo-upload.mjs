@@ -429,6 +429,8 @@ test('host game log distinguishes the game transition from each opening evaluati
   assert.equal(entries.length, 3)
   assert.deepEqual(entries.map(e => e.type), ['opening', 'opening', 'start'])
   assert.deepEqual(entries.slice(0, 2).map(e => e.team).sort(), ['Birthday Crew', 'Party Guests'])
+  assert.equal(entries.find(e => e.team === 'Party Guests').teamId, guest.team.id)
+  assert.equal(entries[2].teamId, undefined)
   for (const entry of entries.slice(0, 2)) {
     assert.deepEqual(entry.score, {lineKeys: [], milestones: [], pointsEarned: 0})
   }
@@ -459,13 +461,15 @@ test('host game log distinguishes the game transition from each opening evaluati
     assert.equal(history.filter(e => e.type === 'submission').length, 7)
     assert.deepEqual(history.slice(0, 4).map(e => e.type), ['late', 'upload', 'end', 'submission'])
     assert.equal(history[0].photoVersionId, late.photoVersionId)
+    assert.equal(history[0].teamId, guest.team.id)
+    assert.equal(history[1].teamId, guest.team.id)
     assert.equal(history[0].score, undefined)
     assert.equal(history[1].team, 'Party Guests')
     assert.deepEqual(history[1].challenge, spaces[5].challenge.title)
     assert.equal(history[2].hostSessionId, null)
     assert.deepEqual(history[3], {
       id: double.photoVersionId, type: 'submission', occurredAt: double.acceptedAt,
-      team: 'Party Guests', challenge: spaces[0].challenge.title, photoVersionId: double.photoVersionId,
+      team: 'Party Guests', teamId: guest.team.id, challenge: spaces[0].challenge.title, photoVersionId: double.photoVersionId,
       processingStatus: 'pending', score: {lineKeys: ['row_1', 'column_1'], milestones: [1, 2], pointsEarned: 4},
     })
     assert.deepEqual(history.find(e => e.photoVersionId === zero.photoVersionId).score,

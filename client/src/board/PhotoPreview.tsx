@@ -27,7 +27,7 @@ export function PhotoPreview({gameId, boardId, versionId, status, title, languag
     <dialog ref={dialog} className={styles.viewer} aria-label={title}
       onKeyDown={event => event.stopPropagation()}
       onClose={() => {setLarge(false); thumb.current?.focus()}}>
-      <button type="button" onClick={() => dialog.current?.close()}>{words.close}</button>
+      <button className="tertiary" type="button" onClick={() => dialog.current?.close()}>{words.close}</button>
       {large && <PhotoImage path={path + '/large'} language={language} alt={title} restoreSession={restoreSession} />}
     </dialog>
   </div>

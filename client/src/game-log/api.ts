@@ -7,6 +7,7 @@ export interface LogEntry {
     | 'processing_failed' | 'processing_retried' | 'processing_completed'
   occurredAt: string
   hostSessionId?: string | null
+  teamId?: string
   team?: string
   challenge?: {en: string, es: string}
   photoVersionId?: string

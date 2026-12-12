@@ -7,8 +7,54 @@ import { App } from '../App'
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+test.each(['session_required', 'session_expired'])('only a previous visit with team access warrants a rejoin warning (%s)', async code => {
+  localStorage.setItem('bingo.language', 'en')
+  const team = {id: 'guest', displayName: 'Guests', isHostTeam: false}
+  let valid = true
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/teams')) return Response.json({teams: [team]})
+    if (valid && url === '/api/games/first/session') return Response.json({
+      sessionId: 'phone', game: {id: 'first', phase: 'before_start'}, team, boardId: null, hostAccess: null,
+    })
+    return Response.json({code}, {status: 401})
+  })
+  history.replaceState(null, '', '/?game=first')
+  const page = render(<App />)
+  await screen.findByText('Waiting for the host')
+  history.replaceState(null, '', '/?game=second')
+  page.rerender(<App />)
+  await screen.findByText('Choose your team')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  expect(screen.queryByRole('alert')).toBeNull()
+  valid = false
+  history.replaceState(null, '', '/?game=first')
+  page.rerender(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('Tu sesión terminó')
+  fireEvent.click(screen.getByRole('button', {name: 'English'}))
+  expect(screen.getByRole('alert').textContent).toContain('Your session has ended')
+})
+
+test('the host team gets bilingual setup instructions before authenticating', async () => {
+  localStorage.setItem('bingo.language', 'en')
+  vi.stubGlobal('fetch', async () => Response.json({
+    sessionId: 'phone', game: {id: 'party', phase: 'before_start'},
+    team: {id: 'host', displayName: 'Birthday Crew', isHostTeam: true}, boardId: null, hostAccess: null,
+  }))
+  render(<App />)
+  await screen.findByRole('heading', {name: 'Get ready to host!'})
+  screen.getByText(/Open Host controls/)
+  fireEvent.click(screen.getByRole('button', {name: 'Español'}))
+  screen.getByRole('heading', {name: '¡Prepara el juego!'})
+  screen.getByText(/Abre Anfitrión/)
+  fireEvent.click(screen.getByRole('link', {name: 'Anfitrión'}))
+  screen.getByLabelText('Contraseña de anfitrión')
+  expect(screen.queryByText('Antes de empezar')).toBeNull()
 })
 
 test('a guest joins and resumes the bilingual lobby without requesting a board', async () => {

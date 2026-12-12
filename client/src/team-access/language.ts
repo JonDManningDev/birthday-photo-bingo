@@ -4,6 +4,8 @@ export const copy = {
   en: {
     status: 'Game status', statusLink: 'Status', hostOnly: 'Your team is hosting without competing. You can follow the leaderboard.',
     waiting: 'Waiting for the host',
+    hostWaiting: 'Get ready to host!',
+    hostJoined: 'Open Host controls to review your teams and photo challenges, choose whether to compete, and start the game when everyone is ready.',
     joined: 'You’re on the team! You can upload photos when the host starts the game.',
     title: 'Birthday Photo Bingo', choose: 'Choose your team', already: 'Already joined',
     pin: '4-digit team PIN', join: 'Join team', joining: 'Joining…', back: 'Choose another team',
@@ -16,6 +18,8 @@ export const copy = {
   es: {
     status: 'Estado del juego', statusLink: 'Estado', hostOnly: 'Tu equipo organiza el juego sin competir. Puedes consultar las posiciones.',
     waiting: 'Esperando al anfitrión',
+    hostWaiting: '¡Prepara el juego!',
+    hostJoined: 'Abre Anfitrión para revisar los equipos y los retos fotográficos, decidir si tu equipo va a competir e iniciar el juego cuando todos estén listos.',
     joined: '¡Ya eres parte del equipo! Podrás subir fotos cuando el anfitrión inicie el juego.',
     title: 'Bingo de fotos de cumpleaños', choose: 'Elige tu equipo', already: 'Ya se unieron',
     pin: 'PIN de 4 dígitos del equipo', join: 'Unirme al equipo', joining: 'Uniéndote…', back: 'Elegir otro equipo',

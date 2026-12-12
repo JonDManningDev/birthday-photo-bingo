@@ -3,12 +3,15 @@ import { PhotoImage } from '../PhotoImage'
 import { boardCopy } from '../board/language'
 import { describeLine } from '../board/lines'
 import { useHostRead, type HostView } from '../host-access/useHostRead'
+import type { Team } from '../team-access/api'
 import { copy } from '../team-access/language'
 import { logPhotoPath, readGameLog } from './api'
 import { logCopy } from './language'
 import styles from './GameLog.module.css'
 
-export function GameLog(view: HostView) {
+type LogView = HostView & {teams: Team[]}
+
+export function GameLog(view: LogView) {
   const [open, setOpen] = useState(false)
   return <section className={styles.log}>
     <button aria-expanded={open} onClick={() => setOpen(!open)}>{logCopy[view.language].title}</button>
@@ -16,20 +19,19 @@ export function GameLog(view: HostView) {
   </section>
 }
 
-function LogEntries(view: HostView) {
+function LogEntries(view: LogView) {
   const {scope: {gameId}, language, closeHost, restoreSession, observePhase} = view
   const {data, failed, retry} = useHostRead(view, readGameLog, false, result => {
     if (result.entries.some(entry => entry.type === 'end')) observePhase('ended')
   })
   const entries = data?.entries
-  const [search, setSearch] = useState('')
+  const [teamId, setTeamId] = useState('')
   const [type, setType] = useState('')
   const [expanded, setExpanded] = useState<string>()
   const words = logCopy[language]
 
-  const query = search.trim().toLocaleLowerCase(language)
   const filtered = entries?.filter(entry => (!type || entry.type === type)
-    && (!query || entry.team?.toLocaleLowerCase(language).includes(query)))
+    && (!teamId || entry.teamId === teamId))
   const time = new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'medium'})
   return <>
     {failed && <p role="alert">{copy[language].unavailable}</p>}
@@ -38,7 +40,10 @@ function LogEntries(view: HostView) {
       {failed ? copy[language].retry : words.refresh}
     </button>}
     {filtered && <>
-      <label>{words.search}<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      <label>{words.team}<select value={teamId} onChange={event => setTeamId(event.target.value)}>
+        <option value="">{words.allTeams}</option>
+        {view.teams.map(team => <option key={team.id} value={team.id}>{team.displayName}</option>)}
+      </select></label>
       <label>{words.filter}<select value={type} onChange={event => setType(event.target.value)}>
         <option value="">{words.all}</option>
         {Object.entries(words.events).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

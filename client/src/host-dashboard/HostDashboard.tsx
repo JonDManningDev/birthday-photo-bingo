@@ -2,21 +2,19 @@ import {useEffect, useRef, useState} from 'react'
 import {boardCopy} from '../board/language'
 import {readinessCopy} from '../game-readiness/language'
 import {useHostRead, type HostView} from '../host-access/useHostRead'
-import {Standings} from '../leaderboard/Leaderboard'
-import {leaderboardCopy} from '../leaderboard/language'
+import {GameLog} from '../game-log/GameLog'
 import {copy, type Language} from '../team-access/language'
 import {confirmEnd, readDashboard, type Dashboard} from './api'
 import {dashboardCopy} from './language'
 import styles from './HostDashboard.module.css'
 
-export function HostDashboard(view: HostView & {teamId: string}) {
-  const {scope, language, observePhase, teamId} = view
+export function HostDashboard(view: HostView) {
+  const {scope, language, observePhase} = view
   const dialog = useRef<HTMLDialogElement>(null)
   const write = useRef<AbortController>(undefined)
   const [ending, setEnding] = useState(false)
   const [endFailed, setEndFailed] = useState(false)
   const words = dashboardCopy[language]
-  const leaderboard = leaderboardCopy[language]
 
   const {data, failed, retry, replaceData, handleAccessError} = useHostRead(
     view, readDashboard, ending, result => observePhase(result.phase),
@@ -33,7 +31,7 @@ export function HostDashboard(view: HostView & {teamId: string}) {
       if (controller.signal.aborted) return
       dialog.current?.close()
       observePhase('ended')
-      // A scoring photo may have committed since the last poll. Fetch final standings before showing them.
+      // Refresh counts for any photo accepted since the last poll.
       replaceData()
     } catch (error) {
       if (!controller.signal.aborted && !handleAccessError(error)) setEndFailed(true)
@@ -68,10 +66,9 @@ export function HostDashboard(view: HostView & {teamId: string}) {
           </button>
         </dialog>
       </>}
-      {data.phase === 'ended' && !failed && <button onClick={retry}>{leaderboard.refresh}</button>}
-      <h2>{data.phase === 'ended' ? words.finals : leaderboard.title}</h2>
-      <Standings standings={data.standings} teamId={teamId} language={language} />
+      {data.phase === 'ended' && !failed && <button onClick={retry}>{words.refresh}</button>}
     </>}
+    <GameLog {...view} teams={data?.teams ?? []} />
   </section>
 }
 

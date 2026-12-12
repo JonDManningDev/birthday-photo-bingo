@@ -16,5 +16,16 @@
 .panel input { accent-color: var(--primary); width: 1.1rem; height: 1.1rem; flex: none; }
 .panel label:has(:checked), .ready { background: var(--complete-surface); }
 .ready { border-left: 4px solid var(--completion-mark); padding: .5em; }
+.selection { background: var(--selection-surface); border-left: 4px solid var(--selection-mark); padding: .65em; }
+.selection p { font-family: var(--font-heading); font-size: 1.15em; }
+.description, .ready { display: grid; }
+.description p, .ready span { grid-area: 1 / 1; }
+.description p[aria-hidden=true], .ready span[aria-hidden=true] { visibility: hidden; }
+.count { display: inline-block; min-width: 2ch; }
+.description[aria-busy=true], .count[aria-busy=true] {
+  color: transparent;
+  background: repeating-linear-gradient(transparent 0 .25lh, var(--skeleton) .25lh .8lh, transparent .8lh 1lh);
+}
+.ready[data-saving=true] { border-color: var(--border); background: var(--skeleton); }
 .primary { background: var(--primary); color: var(--light-ink); font-family: var(--font-heading); }
 .panel button { overflow-wrap: anywhere; }

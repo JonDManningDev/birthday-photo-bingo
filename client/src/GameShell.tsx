@@ -1,4 +1,3 @@
-import {GameLog} from './game-log/GameLog'
 import {HostDashboard} from './host-dashboard/HostDashboard'
 import {GameReadiness} from './game-readiness/GameReadiness'
 import {HostControls, type HostState} from './host-access/HostControls'
@@ -52,8 +51,7 @@ function useGameView(session: TeamSession, host: HostState, language: Language, 
   const view = scope && {scope, language, closeHost, restoreSession, phase, observePhase}
   const hostPage = showHost && <div className={styles.host}>
     {view && waiting && <GameReadiness key={view.scope.hostSessionId} {...view} />}
-    {view && !waiting && <HostDashboard key={'dashboard-' + view.scope.hostSessionId} {...view} teamId={session.team.id} />}
-    {view && !waiting && <GameLog key={'log-' + view.scope.hostSessionId} {...view} />}
+    {view && !waiting && <HostDashboard key={view.scope.hostSessionId} {...view} />}
     <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />
   </div>
   return {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry}
@@ -63,19 +61,21 @@ export function NoBoardGame({host, gameId, session, language, changeLanguage, re
   host: HostState, gameId: string, session: TeamSession, restoreSession: (session?: SessionContext) => void,
 }) {
   const words = copy[language]
+  const lobbyTitle = session.team.isHostTeam ? words.hostWaiting : words.waiting
+  const lobbyMessage = session.team.isHostTeam ? words.hostJoined : words.joined
   const {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry} =
     useGameView(session, host, language, restoreSession)
   const footer = (!waiting || session.team.isHostTeam) && <GameFooter waiting={waiting} isHostTeam={session.team.isHostTeam}
     language={language} teamName={session.team.displayName}
     navigation={navigation} homeLabel={waiting ? hostCopy[language].lobby : words.statusLink} />
   return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
-    title={hostPage ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? words.waiting : words.status}>
+    title={hostPage ? hostCopy[language].title : standings ? leaderboardCopy[language].title : waiting ? lobbyTitle : words.status}>
     {failed && <PhaseError language={language} retry={retry} />}
     {hostPage || (standings
       ? <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} observePhase={observePhase} />
       : <section className={accessStyles.panel}>
           <h2>{session.team.displayName}</h2>
-          <p role="status">{waiting ? words.joined : boardCopy[language][phase]}</p>
+          <p role="status">{waiting ? lobbyMessage : boardCopy[language][phase]}</p>
           {!waiting && <p>{words.hostOnly}</p>}
         </section>)}
   </GameShell>

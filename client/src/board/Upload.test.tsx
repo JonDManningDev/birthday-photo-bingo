@@ -52,11 +52,22 @@ test('a guest can continue a slow upload beyond five minutes while using another
   fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
   expect(screen.getByLabelText('Take a photo').getAttribute('capture')).toBe('environment')
   expect(screen.getByLabelText('Choose from library').hasAttribute('capture')).toBe(false)
+  screen.getByText('No image selected')
+  expect(screen.getByRole('button', {name: 'Upload'}).hasAttribute('disabled')).toBe(true)
   fireEvent.click(screen.getByRole('link', {name: 'Go back'}))
   await screen.findByText('Meet a guest')
   fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
   fireEvent.change(screen.getByLabelText('Choose from library'), {target: {files: [file]}})
-  expect(screen.getByText(file.name)).toBeTruthy()
+  screen.getByText('Selected image: ' + file.name)
+  fireEvent.click(screen.getByRole('button', {name: 'Close'}))
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Incomplete/}))
+  screen.getByText('Selected image: ' + file.name)
+  fireEvent.click(screen.getByRole('link', {name: 'Go back'}))
+  await screen.findByText('Meet a guest')
+  expect(screen.queryByRole('link', {name: 'Go back'})).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name: 'Close'}))
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Incomplete/}))
+  screen.getByText('Selected image: ' + file.name)
   expect(begins).toBe(0)
   vi.useFakeTimers()
   // Node's native AbortSignal clock runs outside the simulated browser clock.
@@ -78,11 +89,34 @@ test('a guest can continue a slow upload beyond five minutes while using another
   fireEvent.click(await screen.findByRole('link', {name: /High five.*Incomplete/}))
   expect(screen.getByRole('heading', {name: 'High five'})).toBeTruthy()
   fireEvent.click(screen.getByRole('button', {name: 'Español'}))
-  fireEvent.click(screen.getByRole('link', {name: 'Volver'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Cerrar'}))
   fireEvent.click(await screen.findByRole('link', {name: /Con globos.*Subiendo/}))
   releasePut()
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Completa · Procesando'))
   expect(begins).toBe(1)
+})
+
+test('a teammate completing a space takes precedence over an unsent draft', async () => {
+  const session = {game: {id: 'party', phase: 'playing'}, sessionId: 'device', boardId: 'board', team: {id: 'team', displayName: 'Party Guests'}}
+  let accepted = false
+  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/session') ? Response.json(session)
+    : Response.json({...session, score: emptyScore, phase: 'playing', spaces: [{
+      id: 'one', bingoLineKeys: [], position: 1, currentPhotoVersionId: accepted ? 'version' : null,
+      processingStatus: accepted ? 'pending' : null, challenge: {title: {en: 'Balloon pals', es: 'Con globos'},
+        description: {en: 'Meet a guest', es: 'Conoce a alguien'}, artworkKey: 'balloon'},
+    }]}))
+  render(<App />)
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Incomplete/}))
+  fireEvent.click(screen.getByRole('link', {name: 'Upload'}))
+  fireEvent.change(screen.getByLabelText('Choose from library'), {target: {files: [new File(['image'], 'draft.jpg')]}})
+  fireEvent.click(screen.getByRole('button', {name: 'Close'}))
+  await screen.findByRole('link', {name: /Balloon pals.*Incomplete/})
+  accepted = true
+  fireEvent(window, new Event('online'))
+  fireEvent.click(await screen.findByRole('link', {name: /Balloon pals.*Processing/}))
+  screen.getByText('Meet a guest')
+  expect(screen.queryByLabelText('Choose from library')).toBeNull()
+  expect(screen.queryByRole('link', {name: 'Upload'})).toBeNull()
 })
 
 test('a returning guest sees a late photo on the board and in challenge detail', async () => {

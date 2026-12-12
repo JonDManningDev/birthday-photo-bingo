@@ -75,7 +75,10 @@ export function GameReadiness(view: HostView) {
     {!data && !failed && <p role="status">{copy[language].loading}</p>}
     {data && <>
       {review
-        ? <div><strong>{words.participation}</strong><p>{data.hostTeamCompetes ? words.play : words.only}</p></div>
+        ? <div className={styles.selection}>
+            <strong>{words.participation}</strong>
+            <p><span aria-hidden="true">✓ </span>{data.hostTeamCompetes ? words.play : words.only}</p>
+          </div>
         : <fieldset disabled={saving}>
             <legend>{words.participation}</legend>
             <label><input type="radio" name="participation" value="play" checked={pendingChoice ?? data.hostTeamCompetes}
@@ -83,16 +86,18 @@ export function GameReadiness(view: HostView) {
             <label><input type="radio" name="participation" value="host-only" checked={!(pendingChoice ?? data.hostTeamCompetes)}
               onChange={() => void choose(false)} />{words.only}</label>
           </fieldset>}
-      {saving ? <p role="status">{words.saving}</p>
-        : <p>{data.hostTeamCompetes ? words.playDetail : words.onlyDetail}</p>}
-      {saveFailed && <p role="alert">{words.saveFailed}</p>}
+      <div className={styles.description} aria-busy={saving}>
+        {/* Reserve the taller explanation at the current language and text size. */}
+        <p aria-hidden={!data.hostTeamCompetes || saving}>{words.playDetail}</p>
+        <p aria-hidden={data.hostTeamCompetes || saving}>{words.onlyDetail}</p>
+      </div>
       <div>
         <strong>{words.teams} ({data.teams.length})</strong>
         <ul>{data.teams.map(team => <li key={team.id}>
           {team.displayName}{team.isHostTeam && ' · ' + words.participation}
           {!team.hasPin && ' · ' + words.missing}
         </li>)}</ul>
-        <p>{words.competing} · {data.competitorCount}</p>
+        <p>{words.competing} · <span className={styles.count} aria-busy={saving}>{data.competitorCount}</span></p>
       </div>
       <div>
         <strong>{words.pool}</strong>
@@ -104,7 +109,11 @@ export function GameReadiness(view: HostView) {
         <strong>{words.blocked}</strong>
         <ul>{data.blockers.map(reason => <li key={reason}>{words[reason]}</li>)}</ul>
       </div>}
-      {!blocked && !issue && <p role="status" className={styles.ready}>{words.ready}</p>}
+      {!data.blockers.length && !failed && !issue &&
+        <p role="status" className={styles.ready} data-saving={saving}>
+          <span aria-hidden={saving}>{words.ready}</span>
+          <span aria-hidden={!saving}>{words.saving}</span>
+        </p>}
       {review ? <>
         <p>{words.startDetail}</p>
         {issue && <p role="alert">{words[issue]}</p>}
@@ -113,7 +122,10 @@ export function GameReadiness(view: HostView) {
         </button>
         <button disabled={starting} onClick={switchView}>{words.back}</button>
       </>
-        : <button className={styles.primary} disabled={blocked} onClick={switchView}>{words.review}</button>}
+        : <>
+          <button className={styles.primary} disabled={blocked} onClick={switchView}>{words.review}</button>
+          {saveFailed && <p role="alert">{words.saveFailed}</p>}
+        </>}
     </>}
   </section>
 }

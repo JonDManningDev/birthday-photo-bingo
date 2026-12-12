@@ -4,6 +4,10 @@ export function detailHref(id: string) {
   return '#space=' + encodeURIComponent(id)
 }
 
+export function uploadHref(id: string) {
+  return detailHref(id) + '&view=upload'
+}
+
 function currentRoute() {
   const hash = new URLSearchParams(window.location.hash.slice(1))
   const view = hash.get('view')
@@ -45,6 +49,12 @@ export function useGameNavigation(signedIn = false) {
   }, [signedIn, route.host, boardHref])
 
   function open(href: string) {
+    // A resumed draft still has a detail page between the picker and the board.
+    const target = new URLSearchParams(href.slice(1))
+    const space = target.get('space')
+    if (space && target.get('view') === 'upload' && !route.spaceId) {
+      history.pushState({boardRoute: true}, '', detailHref(space))
+    }
     history.pushState({boardRoute: true}, '', href)
     setRoute(currentRoute())
   }

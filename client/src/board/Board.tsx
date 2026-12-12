@@ -11,7 +11,7 @@ import { PhotoPicker } from '../photo-uploads/PhotoPicker'
 import { Celebration } from '../photo-uploads/Celebration'
 import { usePhotoUploads, type UploadState } from '../photo-uploads/usePhotoUploads'
 import { uploadCopy } from '../photo-uploads/language'
-import {RouteLink, detailHref, type GameNavigation} from '../navigation'
+import {RouteLink, detailHref, uploadHref, type GameNavigation} from '../navigation'
 import styles from './Board.module.css'
 
 export function useBoardPage({gameId, session, language, restoreSession, navigation, active, phase, observePhase}: {
@@ -24,7 +24,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const {route, boardHref, open, returnToBoard, returnToDetail} = navigation
+  const {route, open, returnToBoard, returnToDetail} = navigation
   const [reading, setReading] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState === 'visible')
   const refreshBoard = useCallback((score?: SubmissionScore | null) => {
@@ -147,12 +147,13 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
         <progress max={board.spaces.length || 16} value={complete} aria-label={words.progress(complete, board.spaces.length)} />
       </div>
       <div className={styles.grid}>{board.spaces.map(space =>
-        <BoardTile key={space.id} space={space} language={language} upload={photoStatus(space, uploads[space.id])} open={open} />,
+        <BoardTile key={space.id} space={space} language={language} upload={photoStatus(space, uploads[space.id])}
+          hasDraft={!!drafts[space.id]} open={open} />,
       )}</div>
     </section>}
     {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
       file={drafts[selected.id]} setFile={file => setDrafts(current => ({...current, [selected.id]: file}))}
-      detailHref={detailHref(selected.id)} back={returnToDetail} submit={file => {
+      detailHref={detailHref(selected.id)} back={returnToDetail} close={returnToBoard} submit={file => {
         setDrafts(current => ({...current, [selected.id]: undefined}))
         returnToDetail()
         void submit(selected.id, file)
@@ -162,7 +163,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     }}>
       <div className={styles.detailTop}>
         <span className={styles.status}>{isComplete(selected, upload) ? '✓ ' + words.complete : words.incomplete}</span>
-        <button ref={closeButton} aria-label={words.close} onClick={returnToBoard}>×</button>
+        <button className="tertiary close-action" ref={closeButton} aria-label={words.close} onClick={returnToBoard}>×</button>
       </div>
       <h2 id="challenge-title" className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <p>{selected.challenge?.description[language] ?? words.freeDescription}</p>
@@ -171,8 +172,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
         boardId={session.boardId} versionId={selected.currentPhotoVersionId} status={selected.processingStatus}
         title={title} language={language} restoreSession={restoreSession} />}
       {eligible && upload === 'failed' && <button onClick={() => submit(selected.id)}>{uploadWords.retry}</button>}
-      {canPick && <RouteLink href={detailHref(selected.id) + '&view=upload'} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</RouteLink>}
-      <RouteLink href={boardHref} navigate={returnToBoard}>{words.back}</RouteLink>
+      {canPick && <RouteLink href={uploadHref(selected.id)} navigate={open}>{needsFile ? uploadWords.choose : uploadWords.upload}</RouteLink>}
     </section>}
   </>
   return {title: showPicker ? uploadWords.title : selected ? words.detail : words.board, content, celebration}
@@ -189,8 +189,8 @@ function isComplete(space: BoardSpace, upload?: UploadState) {
   return !space.challenge || !!space.currentPhotoVersionId || upload === 'occupied' || upload === 'processing' || upload === 'after_end'
 }
 
-function BoardTile({space, language, open, upload}: {
-  space: BoardSpace, language: Language, open: (href: string) => void, upload: UploadState | undefined,
+function BoardTile({space, language, open, upload, hasDraft}: {
+  space: BoardSpace, language: Language, open: (href: string) => void, upload: UploadState | undefined, hasDraft: boolean,
 }) {
   const completed = isComplete(space, upload)
   const words = boardCopy[language]
@@ -198,7 +198,8 @@ function BoardTile({space, language, open, upload}: {
   const lines = space.bingoLineKeys.map(describeLine)
   const label = [title, upload ? uploadCopy[language][upload] : completed ? words.complete : words.incomplete]
   if (lines.length) label.push('Bingo', ...lines.map(line => line[language]))
-  return <RouteLink href={detailHref(space.id)} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
+  const href = hasDraft && !completed ? uploadHref(space.id) : detailHref(space.id)
+  return <RouteLink href={href} id={'tile-' + space.id} className={styles.tile} data-complete={completed}
     data-bingo={lines.length > 0} aria-label={label.join(', ')} navigate={open}>
     {lines.length > 0 && <svg className={styles.lineMark} viewBox="0 0 16 16" aria-hidden="true">
       {lines.map(line => <path key={line.key} d={line.path} />)}

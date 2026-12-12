@@ -57,6 +57,12 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     return () => window.clearTimeout(timeout)
   }, [access, setAccess])
   const joinedKey = 'bingo.joined.' + gameId
+  const joinedHere = useRef(false)
+
+  const rememberJoin = useCallback(() => {
+    joinedHere.current = true
+    storeValue(joinedKey, 'yes')
+  }, [joinedKey])
 
   useEffect(() => {
     // The old cookie is revoked before the password response installs the replacement.
@@ -70,7 +76,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           pendingRead.current = controller
           const session = await readSession(gameId, signal)
           if (!signal.aborted) {
-            storeValue(joinedKey, 'yes')
+            rememberJoin()
             setView(joinedView(session))
             setSelected(undefined)
           }
@@ -80,7 +86,8 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
           if (signal.aborted) return
           pendingRead.current = null
           setView({kind: 'loading'})
-          expired = error.message === 'session_expired' || readStoredValue(joinedKey) === 'yes'
+          // The cookie can belong to a different game on this host.
+          expired = joinedHere.current || readStoredValue(joinedKey) === 'yes'
         }
         const { teams } = await listTeams(gameId, signal)
         if (!signal.aborted) setView({ kind: 'picker', teams, expired })
@@ -90,7 +97,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
     void restore()
     return () => controller.abort()
-  }, [gameId, joinedKey, reload, renewing])
+  }, [gameId, joinedKey, reload, renewing, rememberJoin])
 
   useEffect(() => {
     if (view.kind !== 'joined') return
@@ -126,7 +133,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
 
     if (selected) return <PinForm gameId={gameId} team={selected} language={language} back={() => setSelected(undefined)}
       joined={session => {
-        storeValue(joinedKey, 'yes')
+        rememberJoin()
         setSelected(undefined)
         setView(joinedView(session))
       }} />

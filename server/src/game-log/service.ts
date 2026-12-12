@@ -12,7 +12,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
   const plays = db.selectFrom('scoring_events as e')
     .innerJoin('teams as t', 't.id', 'e.team_id')
     .where('e.game_id', '=', gameId)
-    .select(['e.id', 'e.event_type', 'e.photo_version_id', 't.display_name as team'])
+    .select(['e.id', 'e.event_type', 'e.photo_version_id', 't.id as teamId', 't.display_name as team'])
     .select(eb => [
       instant(eb.ref('e.occurred_at')).as('occurred_at'),
       jsonArrayFrom(eb.selectFrom('bingo_lines').whereRef('scoring_event_id', '=', 'e.id')
@@ -28,7 +28,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     .innerJoin('game_challenges as c', 'c.id', 's.game_challenge_id')
     .leftJoin('photo_versions as v', 'v.upload_attempt_id', 'a.id')
     .where('t.game_id', '=', gameId)
-    .select(['a.id', 't.display_name as team', 'c.title_en', 'c.title_es',
+    .select(['a.id', 't.id as teamId', 't.display_name as team', 'c.title_en', 'c.title_es',
       'v.id as photoVersionId', 'v.processing_status', 'v.is_scoring_eligible'])
     .select(eb => [
       instant(eb.ref('a.created_at')).as('created_at'),
@@ -57,15 +57,15 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     if (play.photo_version_id) scores.set(play.photo_version_id, score)
     else entries.push({
       id: play.id, type: play.event_type === 'walk_in_start' ? 'walk_in' : 'opening',
-      team: play.team, occurredAt: play.occurred_at, score,
+      teamId: play.teamId, team: play.team, occurredAt: play.occurred_at, score,
     })
   }
 
   for (const attempt of game.attempts) {
-    const {team, photoVersionId} = attempt
+    const {teamId, team, photoVersionId} = attempt
     const challenge = {en: attempt.title_en, es: attempt.title_es}
     if (photoVersionId && attempt.accepted_at) {
-      const photo = {team, challenge, photoVersionId, processingStatus: attempt.processing_status}
+      const photo = {teamId, team, challenge, photoVersionId, processingStatus: attempt.processing_status}
       for (const event of attempt.processing) entries.push({
         ...photo, id: event.id, type: event.event_type, occurredAt: event.occurred_at,
       })
@@ -75,7 +75,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
       })
     }
     entries.push({
-      id: 'upload-' + attempt.id, type: 'upload', occurredAt: attempt.created_at, team, challenge,
+      id: 'upload-' + attempt.id, type: 'upload', occurredAt: attempt.created_at, teamId, team, challenge,
     })
   }
 

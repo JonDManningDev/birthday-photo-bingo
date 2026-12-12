@@ -1,6 +1,6 @@
 export const logCopy = {
   en: {
-    title: 'Game log', search: 'Find a team', filter: 'Event type', all: 'All events', empty: 'No matching events.',
+    title: 'Game log', team: 'Team', allTeams: 'All teams', filter: 'Event type', all: 'All events', empty: 'No matching events.',
     refresh: 'Refresh log', loading: 'Loading game log…', unknown: 'Host unknown', host: 'Host session',
     serverTime: 'Server time', lines: 'Bingo lines', bonuses: 'Milestone bonuses', none: 'None',
     current: 'Current preview', status: {pending: 'Preparing…', failed: 'Unavailable', ready: 'Ready'},
@@ -11,7 +11,7 @@ export const logCopy = {
     },
   },
   es: {
-    title: 'Registro del juego', search: 'Buscar equipo', filter: 'Tipo de evento', all: 'Todos los eventos',
+    title: 'Registro del juego', team: 'Equipo', allTeams: 'Todos los equipos', filter: 'Tipo de evento', all: 'Todos los eventos',
     empty: 'No hay eventos que coincidan.', refresh: 'Actualizar registro', loading: 'Cargando registro…',
     unknown: 'Anfitrión desconocido', host: 'Sesión del anfitrión',
     serverTime: 'Hora del servidor', lines: 'Líneas de bingo', bonuses: 'Bonos por hito', none: 'Ninguno',

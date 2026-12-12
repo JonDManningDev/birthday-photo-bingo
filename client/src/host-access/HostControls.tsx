@@ -86,7 +86,16 @@ function HostForm({session, language, host, restoreSession, onChanged}: Props & 
     <button disabled={busy || host.renewing} onClick={submit}>{busy ? words.signingOut : words.signOut}</button>
   </section>
 
-  return <form className={styles.panel} onSubmit={submit}>
+  return <form className={styles.panel} onSubmit={submit} onFocus={event => {
+    const input = event.target
+    if (!(input instanceof HTMLInputElement) || input.type !== 'password' || !input.value) return
+    // Let a tap finish placing the caret first. Later taps on the focused input stay native.
+    requestAnimationFrame(() => {
+      if (document.activeElement === input && input.selectionStart === input.selectionEnd) {
+        input.setSelectionRange(input.value.length, input.value.length)
+      }
+    })
+  }}>
     {recovered && <p role="status">{words.recovered}</p>}
     {editing && <p>{recovering ? words.recoveryNotice : words.changeNotice}</p>}
     <label htmlFor="host-password">{recovering ? words.code : editing ? words.currentPassword : words.password}</label>

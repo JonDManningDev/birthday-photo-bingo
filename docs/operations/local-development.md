@@ -191,7 +191,7 @@ Only the public root certificate belongs on the iPhone. The phone command create
 
 ### Submit a guest photo
 
-Join Party Guests, open **Balloon pals** and select **Upload**. Choose the camera or photo library, check the filename and tap **Upload** to send the file. **Go back** before confirmation discards the selection. During transfer, tap **Board** and open another challenge. The original space shows **Uploading** until the API returns a durable receipt. During play it then shows **Complete · Processing**. A submission accepted after End shows **Photo added after game end**. A teammate who submits to the same space sees that it is occupied.
+Join Party Guests, open **Balloon pals** and select **Upload**. Choose the camera or photo library, check the filename and tap **Upload** to send the file. Before submitting, **Go back** returns to the challenge and **Close** returns to the board. Both preserve the file in this tab. Tap the same open space to resume the draft. Reloading clears the selection. During transfer, tap **Board** and open another challenge. The original space shows **Uploading** until the API returns a durable receipt. During play it then shows **Complete · Processing**. A submission accepted after End shows **Photo added after game end**. A teammate who submits to the same space sees that it is occupied.
 
 The phone keeps the attempt ID in memory and saves it in browser storage when available before beginning a transfer. On reload, foreground or reconnection it reconciles interrupted attempts. A transfer already in progress continues. An existing receipt restores completion. If Garage already holds the staged object, the API retries acceptance from those bytes. When a transfer still needs bytes, the guest can retry with the selected file or select or retake a photo after Safari loses the selection. An invalid or oversized image prompts for a different file. Selecting its replacement begins a fresh attempt, so a retry uses the newly selected bytes. While a preview is pending the visible board checks for updates every three seconds. A hidden board pauses these checks and a ready board stops them.
 
@@ -203,7 +203,7 @@ A desktop Chrome run through the loopback HTTPS gateway exercised camera cancell
 
 ### Inspect the game log
 
-During play or after End, sign in to **Host controls** and open **Game log** (**Registro del juego**). Search for a team and select an event type. Expand a play to see its server timestamp, new bingo lines, milestone bonuses, points and available thumbnail. An upload initiation records the attempt. Acceptance determines whether the photo earns credit. **Refresh log** fetches the latest entries, including late submissions after End.
+During play or after End, sign in to **Host controls** and open **Game log** (**Registro del juego**). Select a team and an event type. Use **All teams** to include game-wide events. Expand a play to see its server timestamp, new bingo lines, milestone bonuses, points and available thumbnail. An upload initiation records the attempt. Acceptance determines whether the photo earns credit. **Refresh log** fetches the latest entries, including late submissions after End.
 
 Filter by **Preview failed** (**Falló la vista previa**), **Preview retry queued** (**Reintento en cola**) or **Previews ready** (**Vistas previas listas**). Expand any of these entries to see the current preview status. An earlier failure stays visible after repair. Only the accepted play carries the score. Photos already processed before migration 011 keep their current status without invented processing dates.
 
@@ -349,11 +349,11 @@ Run `npm.cmd run test:local:readiness` to check both modes, conflicting edits, r
 
 ### Monitor the game
 
-During play, open **Host controls** to see the overview, standings and game log. A joined team has a current team session. The participation count includes competing teams with at least one accepted photo. The host team appears in the team list in either mode and competes only in **Host and play**.
+During play, open **Host controls** to see the overview and game log. Open **Leaderboard / Posiciones** in the footer for standings. A joined team has a current team session. The participation count includes competing teams with at least one accepted photo. The host team appears in the team list in either mode and competes only in **Host and play**.
 
 An outstanding attempt belongs to a space that still has no accepted photo. The transfer may have stopped. Once a photo is accepted for that space, even a competing attempt on another phone drops out of this count. The team list identifies affected challenges and distinguishes attempts from accepted photos waiting for previews or needing repair.
 
-The visible overview checks every five seconds during play. After End, use **Refresh** to see new late photos or changes to previews alongside the final standings. Switch back to your board to continue a draft or see awards earned while monitoring.
+The visible overview checks every five seconds during play. After End, use **Refresh** to see new late photos or changes to previews and **Leaderboard** for the final standings. Switch back to your board to continue a draft or see awards earned while monitoring.
 
 ### End scoring
 
@@ -377,7 +377,7 @@ Run `npm.cmd run test:local:team-access` for registered Fastify route checks usi
 
 ### Read the saved team board
 
-Open **Balloon pals** on Party Guests' board, switch to Español, and read **Con globos**. Close or Go back returns focus to the same tile. Reloading a challenge restores it through the team's session. The API returns the game-specific wording and artwork for all 16 saved spaces in position order. A Free space starts complete.
+Open **Balloon pals** on Party Guests' board, switch to Español, and read **Con globos**. **Close** or browser Back returns focus to the same tile. Reloading a challenge restores it through the team's session. The API returns the game-specific wording and artwork for all 16 saved spaces in position order. A Free space starts complete.
 
 Run `npm.cmd run test:local:board` for the disposable PostgreSQL and Fastify checks covering both teams, access denial, conditional reads, game phase and edited wording. The Windows Chrome walkthrough verified a centered four-row board with both fonts loaded at 390 × 740, unchanged challenge detail after revalidation, browser Back and Forward, and the last row at 320 × 430 with text enlarged to 150%.
 
@@ -564,35 +564,41 @@ The gateway observed no further phase checks after the guest received the ended 
 
 After End, a second Birthday Crew session joined with only the team PIN. The host confirmed that the teammate could see status and final standings but needed a password for administrative access. Returning to the original session preserved host controls. The database showed three active team sessions across both teams. Only the original Birthday Crew session had active host access.
 
-#### Follow-ups after rehearsal
+#### Rechecking the rehearsal fixes
 
-- [#55](https://github.com/JonDManningDev/birthday-photo-bingo/issues/55) tracks the unexpected session warning on the BlueStacks team picker before joining.
-- Give the host team its own bilingual lobby message. Keep the guest waiting message and permissions unchanged.
+After the December 12 rehearsal, desktop Chrome 158.0.8127.109 ran the production client against Fastify and two disposable games in the same browser. The first visit to each game showed no warning, including when the other game's cookie was present. Each session survived reload. After joining the second game, opening the first game again showed the rejoin warning. The original BlueStacks cookie state is unknown.
+
+At 320 × 480 with 125% text, the review button stayed at the same offset from the setup panel in each language during a 500 ms delay, a simulated HTTP 503, retry and changes in both directions. After a failed host sign-in, tapping near the start of the password and pressing Backspace removed the extra last character. Both games started, one in each mode. The log listed both teams and highlighted the expanded opening entry. An unsubmitted file with a long name survived closing and resuming the upload, switching languages, and browser Back and Forward.
+
+Repeat these checks on iPhone Safari and BlueStacks Chrome. The earlier device results above cover the rehearsal build only.
+
+- [#55](https://github.com/JonDManningDev/birthday-photo-bingo/issues/55) covers the unexpected warning on BlueStacks. Open a new game in the same browser after joining another game. The new picker should have no session warning. Join the new game, then reopen the first link. If its session is no longer available, the picker should ask you to rejoin.
+- Check the host team’s bilingual lobby message and the unchanged guest waiting message and permissions.
   - Approved English heading and text: **Get ready to host!** Open Host controls to review your teams and photo challenges, choose whether to compete, and start the game when everyone is ready.
-  - Proposed Spanish heading and text: **¡Prepara el juego!** Abre Anfitrión para revisar los equipos y los retos fotográficos, decidir si tu equipo va a competir e iniciar el juego cuando todos estén listos.
-- On iPhone Safari, tapping back into a populated host password field placed the cursor at the beginning. Put it at the end on refocus and allow normal cursor movement and selection while focused. Verify by correcting a mistyped last character after a failed sign-in.
-- Changing **Host team** made the setup layout jump. Apply the [app-wide loading skeleton rule](../architecture/frontend-and-design.md#css-and-bilingual-presentation) to the participation description and readiness message while saving. Keep the selected option and review button in place.
+  - Spanish heading and text: **¡Prepara el juego!** Abre Anfitrión para revisar los equipos y los retos fotográficos, decidir si tu equipo va a competir e iniciar el juego cuando todos estén listos.
+- On iPhone Safari, tapping back into a populated host password field placed the cursor at the beginning. Confirm it now lands at the end on refocus and allows normal cursor movement and selection while focused. Verify by correcting a mistyped last character after a failed sign-in.
+- Change **Host team** and check the [loading skeletons](../architecture/frontend-and-design.md#css-and-bilingual-presentation) for the participation description, competitor count and readiness message. The selected option and review button should stay in place while saving.
 - In **Review & start**, highlight the saved participation choice with a visible selection mark and a text label. Show only the selected mode and its explanation. Make clear that **Start game** locks the choice.
-- Remove the embedded leaderboard and final standings from **Host controls**. Keep **Leaderboard / Posiciones** in the footer for both participation modes during play and after End. Preserve the dashboard's team and upload monitoring, End controls, refresh and game log.
+- Confirm **Host controls** has no embedded standings. Keep **Leaderboard / Posiciones** in the footer for both participation modes during play and after End. Preserve the dashboard's team and upload monitoring, End controls, refresh and game log.
 - When a board space has a selected, unsubmitted photo and is still eligible for upload, tapping it opens the upload view with the file selected. Wait for explicit submission. Use challenge detail for other spaces, including a space since completed by a teammate.
-- In the game log, replace **Find a team** with a **Team / Equipo** select populated from the current game's full team roster, including teams with no matching events. Default to **All teams / Todos los equipos** so game-wide events remain accessible. Combine the selection with the event-type filter.
+- In the game log, check the **Team / Equipo** select populated from the current game's full team roster, including teams with no matching events. Default to **All teams / Todos los equipos** so game-wide events remain accessible. Combine the selection with the event-type filter.
 - Highlight only the summary row of an expanded submission. Leave its details on their normal background. Clear the highlight on collapse and move it when a different entry opens.
 
-#### Approved photo upload layout
+#### Photo upload layout
 
-Place an icon-only close button with an accessible **Close / Cerrar** label at the top right. It returns directly to the board. Use the shared gray `--tertiary` background for both close and **Go back**. Preserve the selected file on either return path. Separate these three sections visually, in order.
+Check for an icon-only close button with an accessible **Close / Cerrar** label at the top right. It returns directly to the board. Use the shared gray `--tertiary` background for both close and **Go back**. Preserve the selected file on either return path. Separate these three sections visually, in order.
 
 1. **Take a photo** and **Choose from library**.
-2. Always show image status above **Upload**. Use **No image selected** until a file is chosen, then **Selected image: {filename}**. Proposed Spanish equivalents are **Ninguna imagen seleccionada** and **Imagen seleccionada: {filename}**. Allow long names to wrap. Keep **Upload** disabled until a file is selected.
+2. Always show image status above **Upload**. Use **No image selected** until a file is chosen, then **Selected image: {filename}**. Spanish equivalents are **Ninguna imagen seleccionada** and **Imagen seleccionada: {filename}**. Allow long names to wrap. Keep **Upload** disabled until a file is selected.
 3. **Go back** returns to this challenge's details, including when the upload view opened directly from a board space with a draft.
 
 #### Back navigation audit
 
-Only challenge detail and photo upload use the exact **Go back / Volver** label in the current client. Review the other return actions individually. Leave them unchanged until decided.
+Only photo upload uses the exact **Go back / Volver** label. PIN entry and Start review retain their existing actions pending separate decisions.
 
 | View | Current action | Decision or recommendation |
 | --- | --- | --- |
-| Challenge detail | Go back / Volver | Approved for removal. Keep the top-right close button with its accessible label, Escape, browser Back and focus restoration to the board space. |
+| Challenge detail | Close / Cerrar | The top-right icon replaces the redundant Go back link. Escape and browser Back also return focus to the board space. |
 | Photo upload | Go back / Volver | Keep this label and return to challenge details. The top-right close button goes to the board. |
 | PIN entry | Choose another team / Elegir otro equipo | Open decision. Recommend keeping this way to correct a team selection. |
 | Start review | Back to setup / Volver a la configuración | Open decision. Recommend keeping the route to adjust participation before Start. |

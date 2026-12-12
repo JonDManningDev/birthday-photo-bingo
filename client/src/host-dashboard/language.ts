@@ -1,6 +1,6 @@
 export const dashboardCopy = {
   en: {
-    overview: 'Game overview', finals: 'Final standings',
+    overview: 'Game overview', refresh: 'Refresh',
     joined: 'Joined', waiting: 'Not joined', participants: 'Teams with accepted photos',
     accepted: 'Accepted photos', late: 'Accepted after End', outstanding: 'Outstanding attempts',
     processing: 'Awaiting previews', failed: 'Failed previews',
@@ -11,7 +11,7 @@ export const dashboardCopy = {
     endFailed: 'Couldn’t confirm the cutoff. Check your connection and try again. Retrying keeps the original cutoff.',
   },
   es: {
-    overview: 'Resumen del juego', finals: 'Posiciones finales',
+    overview: 'Resumen del juego', refresh: 'Actualizar',
     joined: 'Se unió', waiting: 'Sin unirse', participants: 'Equipos con fotos aceptadas',
     accepted: 'Fotos aceptadas', late: 'Aceptadas después del cierre', outstanding: 'Intentos pendientes',
     processing: 'Vistas previas en proceso', failed: 'Vistas previas fallidas',
