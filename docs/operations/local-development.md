@@ -339,6 +339,14 @@ Membership lasts 30 days. Host controls last up to eight hours and end with the 
 
 Run `npm.cmd run test:local:host-access` for simultaneous claims, device sessions, throttling and rotation. The populated upgrade check in `npm.cmd run test:local:database` covers legacy host attribution and membership.
 
+### Share and print the invitation
+
+Set the hosted API environment variable `APP_URL` to the public HTTPS root, for example `https://photos.example.test/`, and restart the API. Omit credentials, paths, query strings and fragments. A missing value leaves sharing unavailable. An invalid value prevents startup. Local setup uses `http://localhost:5173/` for desktop development. The [phone gateway](#start-the-windows-rehearsal) automatically overrides that value and any configured hosted address with its own HTTPS root for Wi-Fi rehearsal.
+
+From **Host controls** in the current game, choose **Share game / Compartir juego** in any phase. The displayed address is also the clipboard and QR destination. **Download QR code** saves a high-resolution PNG. **Print** prepares a bilingual sign. Generate the party sign from the hosted app and check that its address matches the public root. The rehearsal address works only on the local network.
+
+With Docker Desktop, Chrome and Poppler (`pdfinfo` and `pdftoppm` on PATH), run `npm.cmd run test:local:invitation` from the repository root. This separate browser check builds the client and uses a disposable project for both the hosted configuration and loopback gateway. It intercepts the print dialog and uses Chrome's PDF renderer. The local jsQR decoder checks each screenshot, PNG and rasterized PDF against the expected URL. Inspect the Letter and A4 renderings in the ignored `.local/invitations/` directory for readable instructions, clear margins and absence of private content.
+
 ### Review game readiness
 
 Before Start, sign in to **Host controls** on a prepared game. **Host and play** is the default. **Host only** keeps sign-in available while removing the host team from competition. A change saves immediately. The visible review checks for changes from another phone every five seconds. Use **Review & start** to see the saved choice, current teams and challenge counts together. The choice locks at Start. Teams arriving or leaving during review do not require another confirmation. Start uses the roster at that instant.

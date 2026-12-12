@@ -4,10 +4,11 @@ import type {DB} from '../database/types.js'
 import type {Access} from '../access.js'
 import {errorSchema, gameParams, joinBody, sessionContext} from '../team-access/json-schema.js'
 import {requireTeamSession} from '../team-access/session.js'
+import {readCurrentGame} from '../team-access/service.js'
 import {teamCookie, teamSessionToken} from '../team-access/cookie.js'
 import {hostSessionCookie, requireHostSession} from './session.js'
 import {claimHost, signInHost, signOutHost} from './service.js'
-import {claimBody} from './json-schema.js'
+import {claimBody, invitation} from './json-schema.js'
 
 type Params = {gameId: string}
 const path = '/api/games/:gameId/host/'
@@ -17,7 +18,20 @@ const schema = {
   response: {200: sessionContext, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema, 429: errorSchema},
 }
 
-export async function registerHostAccess(app: FastifyInstance, {db, access}: {db: Kysely<DB>, access: Access}) {
+export async function registerHostAccess(app: FastifyInstance, {db, access, appUrl}: {
+  db: Kysely<DB>, access: Access, appUrl: string | undefined,
+}) {
+  app.get<{Params: Params}>(path + 'invitation', {
+    schema: {...schema, response: {...schema.response, 200: invitation, 503: errorSchema}},
+  }, async (request, reply) => {
+    const host = await requireHostSession(db, request, reply)
+    if (!host) return reply
+    if (!appUrl || (await readCurrentGame(db))?.id !== host.gameId) {
+      return reply.code(503).send({code: 'unavailable', requestId: request.id})
+    }
+    return {sessionId: host.sessionId, hostSessionId: host.hostSessionId, url: appUrl}
+  })
+
   function verify(request: FastifyRequest, reply: FastifyReply, pin: string) {
     const result = access.host.verify(request.ip, pin)
     if (typeof result === 'number') {

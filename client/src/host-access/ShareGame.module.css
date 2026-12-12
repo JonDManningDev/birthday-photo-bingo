@@ -1,0 +1,45 @@
+.dialog {
+  width: min(95vw, 430px);
+  max-width: none;
+  max-height: 96dvh;
+  padding: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--border);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop { background: var(--header); }
+.dialog[open], .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.dialog header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.dialog h2, .dialog p { margin: 0; }
+.dialog h2 { font-size: 1.4rem; }
+.dialog canvas, .loading { aspect-ratio: 1; }
+.loading { display: grid; place-items: center; background: var(--skeleton); }
+.url { user-select: all; line-height: 1.4; }
+.actions button { overflow-wrap: anywhere; }
+.print { display: none; }
+
+@media print {
+  @page invitation { margin: 0; }
+  html:has(.dialog[open]), body:has(.dialog[open]) {
+    background: white;
+    page: invitation;
+  }
+  body:has(.dialog[open]) > :not(.dialog), .dialog header, .actions, .dialog::backdrop { display: none; }
+  .dialog[open] {
+    position: static;
+    display: block;
+    border: none;
+    width: auto;
+    max-height: none;
+    background: white;
+    color: black;
+    padding: 20mm;
+  }
+  .print { display: block; }
+  .print h2 { font-size: 30pt; }
+  .dialog canvas { max-width: 115mm; margin-top: 6mm; }
+  .dialog p { font-size: 17pt; line-height: 1.4; }
+  .print p { margin-top: 6mm; text-wrap: balance; }
+}
