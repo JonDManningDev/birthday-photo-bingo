@@ -55,10 +55,10 @@ async function inspectPhoto({name, buffer, size}, jpeg) {
   assert.ok(!buffer.equals(jpeg))
   assert.ok(jpeg.length <= 2097152)
   const photo = sharp(jpeg)
-  const {format, width, height, exif, xmp, iptc} = await photo.metadata()
+  const {format, width, height, exif, xmp, iptc, icc} = await photo.metadata()
   console.log(name, buffer.length, '→', jpeg.length, 'bytes', width + '×' + height)
   assert.equal(format, 'jpeg')
-  assert.deepEqual([exif, xmp, iptc], [undefined, undefined, undefined])
+  assert.deepEqual([exif, xmp, iptc, icc], [undefined, undefined, undefined, undefined])
   assert.deepEqual([width, height], size)
   const pixels = await photo.removeAlpha().raw().toBuffer()
   const pixel = (x, y) => pixels.subarray(3 * (y * width + x), 3 * (y * width + x + 1))
@@ -80,13 +80,17 @@ test('guests submit only the prepared JPEG from the board', async t => {
   project.run('local:setup', 'pipe')
   project.run('local:seed', 'pipe')
   const url = await startPhoneGateway(t, project)
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     locale: 'en-US', ignoreHTTPSErrors: true, hasTouch: true, viewport: {width: 320, height: 480},
   })
+  const page = await context.newPage()
   page.setDefaultTimeout(10000)
-  const joined = await page.request.post(url + '/api/games/' + fixtureId(1) + '/teams/' + fixtureId(3) + '/join',
-    {data: {pin: project.settings('team-pins.env').PARTY_GUESTS_PIN}})
-  assert.equal(joined.status(), 200)
+  const join = async guest => {
+    const joined = await guest.request.post(url + '/api/games/' + fixtureId(1) + '/teams/' + fixtureId(3) + '/join',
+      {data: {pin: project.settings('team-pins.env').PARTY_GUESTS_PIN}})
+    assert.equal(joined.status(), 200)
+  }
+  await join(page)
   // Playwright omits Blob bodies from request.postDataBuffer(). Read a copy
   // at the browser network boundary and let the real signed PUT continue.
   const payloads = []
@@ -181,5 +185,5 @@ test('guests submit only the prepared JPEG from the board', async t => {
     await page.getByRole('progressbar', {name: new RegExp('^' + (index + 1) + ' (of|de) 16')}).waitFor()
   }
   await page.getByText('2 puntos', {exact: true}).waitFor()
-  await checkPreparation({page, files, attempts, payloads, inspectPhoto})
+  await checkPreparation({page, browser, join, files, attempts, payloads, inspectPhoto})
 })
