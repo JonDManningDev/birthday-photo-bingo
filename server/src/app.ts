@@ -16,6 +16,16 @@ import { registerTeamAccess } from './team-access/routes.js'
 import { registerPhotoUploads } from './photo-uploads/routes.js'
 import type { createObjectStorage } from './storage/object-storage.js'
 
+function invitationUrl(value: string | undefined) {
+  if (value === undefined) return
+  const url = URL.parse(value)
+  const local = url?.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (!url || (!local && url.protocol !== 'https:') || url.href !== url.origin + '/') {
+    throw new Error('APP_URL must be the public HTTPS root URL.')
+  }
+  return url.href
+}
+
 export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObjectStorage>, limits = photoLimits(process.env), env = process.env) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } })
   app.register(registerHealthRoutes)
@@ -30,10 +40,11 @@ export function createApp(db?: Kysely<DB>, storage?: ReturnType<typeof createObj
       }
       return reply.code(503).send({ code: 'unavailable', requestId: request.id })
     })
+    const appUrl = invitationUrl(env.APP_URL)
     const access = await configureAccess(db, env)
     party.decorate('hostCredentialTag', access.host.tag)
     party.register(registerTeamAccess, {db, access})
-    party.register(registerHostAccess, {db, access})
+    party.register(registerHostAccess, {db, access, appUrl})
     party.register(registerGameReadiness, { db })
     party.register(registerHostDashboard, { db })
     party.register(registerGameLog, { db, storage })

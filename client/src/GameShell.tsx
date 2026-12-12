@@ -1,6 +1,7 @@
 import {HostDashboard} from './host-dashboard/HostDashboard'
 import {GameReadiness} from './game-readiness/GameReadiness'
 import {HostControls, type HostState} from './host-access/HostControls'
+import {ShareGame} from './host-access/ShareGame'
 import {hostCopy} from './host-access/language'
 import { useCallback, type ReactNode } from 'react'
 import { ChallengeArt } from './board/ChallengeArt'
@@ -50,6 +51,7 @@ function useGameView(session: TeamSession, host: HostState, language: Language, 
     : null
   const view = scope && {scope, language, closeHost, restoreSession, phase, observePhase}
   const hostPage = showHost && <div key={access?.hostSessionId ?? 'sign-in'} className={styles.host}>
+    {view && <ShareGame {...view} />}
     {view && waiting && <GameReadiness {...view} />}
     {view && !waiting && <HostDashboard {...view} />}
     <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />

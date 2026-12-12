@@ -44,6 +44,7 @@ function start() {
   const hostPin = parseEnv(readFileSync(hostFile, 'utf8')).HOST_PIN
   if (!hostPin || !/^[0-9]{4}$/.test(hostPin)) throw new Error('Set a four-digit HOST_PIN in secrets/host.env.')
   const settings = [
+    'APP_URL=http://localhost:5173/',
     `HOST_PIN=${hostPin}`,
     `GUEST_PIN_KEY=${readFileSync(keyPath, 'utf8')}`,
     `MIGRATION_DATABASE_URL=postgresql://bingo_migrator:${migrationPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,

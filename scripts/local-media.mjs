@@ -20,7 +20,8 @@ export function startMedia(env, signingEndpoint, port) {
       return name + '=' + env[name] + '\n'
     }).join('')
   const access = `HOST_PIN=${env.HOST_PIN ?? settings.HOST_PIN}\nGUEST_PIN_KEY=${env.GUEST_PIN_KEY ?? settings.GUEST_PIN_KEY}\n`
-  writeFileSync(join(directory, 'api.env'), s3 + signing + limits + access + 'HOST=0.0.0.0\nDATABASE_URL=' +
+  const app = 'APP_URL=' + (env.APP_URL ?? settings.APP_URL) + '\n'
+  writeFileSync(join(directory, 'api.env'), s3 + signing + limits + access + app + 'HOST=0.0.0.0\nDATABASE_URL=' +
     databaseUrl(settings.DATABASE_URL) + '\n', {mode: 0o600})
   writeFileSync(join(directory, 'worker.env'), s3 + 'S3_SIGNING_ENDPOINT=http://garage:3900\nWORKER_DATABASE_URL=' +
     databaseUrl(settings.WORKER_DATABASE_URL) + '\n', {mode: 0o600})

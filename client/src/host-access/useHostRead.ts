@@ -16,13 +16,13 @@ type Read<T> = (scope: HostScope, signal: AbortSignal, etag?: string) =>
   Promise<{data: T, etag: string | undefined} | null>
 
 // Each view is keyed by host session. Keep the validator and its data together across 304s.
-export function useHostRead<T>(view: HostView, read: Read<T>, paused: boolean, onData: (data: T) => void) {
+export function useHostRead<T>(view: HostView, read: Read<T>, paused: boolean, onData?: (data: T) => void, poll = true) {
   const {scope: {gameId, sessionId, hostSessionId}, phase, closeHost, restoreSession} = view
   const [data, setData] = useState<T>()
   const etag = useRef<string>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const receive = useEffectEvent(onData)
+  const receive = useEffectEvent((value: T) => onData?.(value))
 
   function handleAccessError(error: unknown) {
     if (!(error instanceof TeamAccessError)) return false
@@ -63,7 +63,7 @@ export function useHostRead<T>(view: HostView, read: Read<T>, paused: boolean, o
         setFailed(true)
         delay = Math.min(60_000, delay * 2)
       }
-      if (phase !== 'ended') timer = window.setTimeout(refresh, delay)
+      if (poll && phase !== 'ended') timer = window.setTimeout(refresh, delay)
     }
     document.addEventListener('visibilitychange', resume)
     window.addEventListener('online', resume)
@@ -75,7 +75,7 @@ export function useHostRead<T>(view: HostView, read: Read<T>, paused: boolean, o
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)
     }
-  }, [gameId, sessionId, hostSessionId, phase, read, paused, reload])
+  }, [gameId, sessionId, hostSessionId, phase, read, paused, reload, poll])
 
   function replaceData(next?: T) {
     etag.current = undefined

@@ -13,12 +13,18 @@ test('one host team grants independent controls per device', async t => {
   const db = connectDatabase(env.DATABASE_URL)
   t.after(() => db.destroy())
   const pin = '0425'
-  const start = (value = pin) => {
-    const server = createApp(db, undefined, undefined, {...env, HOST_PIN: value})
+  const start = (value = pin, appUrl = 'https://photos.example.test/') => {
+    const server = createApp(db, undefined, undefined, {...env, HOST_PIN: value, APP_URL: appUrl})
     t.after(() => server.close())
     return server
   }
   const app = start()
+  await t.test('reject private or invalid invitation destinations at startup', async () => {
+    for (const bad of [
+      'https://guest:secret@example.test/', 'https://example.test/?game=other', 'https://example.test/#view=host',
+      'https://example.test/host', 'http://example.test/', 'file:///secret', 'plain text',
+    ]) await assert.rejects(start(pin, bad).ready(), /^Error: APP_URL must be the public HTTPS root URL\.$/)
+  })
   const game = (await app.inject({url: '/api/games/current'})).json().id
   const base = '/api/games/' + game
   const post = (path, payload, cookie = '', server = app) => server.inject({
@@ -66,6 +72,19 @@ test('one host team grants independent controls per device', async t => {
   const both = cookies.map(c => c.split(';')[0]).join('; ')
   const member = cookies[0].split(';')[0]
   const read = (path, cookie, server = app) => server.inject({url: base + path, headers: {cookie}})
+  await t.test('only active host controls can read the configured party invitation', async () => {
+    const invitation = await read('/host/invitation', both)
+    assert.equal(invitation.statusCode, 200)
+    assert.equal(invitation.headers['cache-control'], 'private, no-store')
+    assert.deepEqual(invitation.json(), {
+      sessionId: winner.json().sessionId, hostSessionId: winner.json().hostAccess.hostSessionId,
+      url: 'https://photos.example.test/',
+    })
+    assert.equal((await read('/host/invitation', member)).statusCode, 403)
+    assert.equal((await read('/host/invitation', guestCookie)).statusCode, 403)
+    assert.equal((await read('/host/invitation', '')).statusCode, 401)
+    assert.equal((await read('/host/invitation?url=https://other.test', both)).statusCode, 400)
+  })
   const review = await read('/host/readiness', both)
   assert.equal(review.statusCode, 200)
   assert.deepEqual(review.json().blockers, [])
