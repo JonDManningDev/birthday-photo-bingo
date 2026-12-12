@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { GameShell, type LanguageControls } from '../GameShell'
+import { GameShell, GameFooter, type LanguageControls } from '../GameShell'
+import { Leaderboard } from '../leaderboard/Leaderboard'
+import { leaderboardCopy } from '../leaderboard/language'
 import { TeamAccessError, type SessionContext } from '../team-access/api'
 import { copy, type Language } from '../team-access/language'
 import { readBoard, type BoardSpace, type TeamBoard } from './api'
@@ -16,10 +18,12 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
   gameId: string, session: SessionContext, restoreSession: () => void,
 }) {
   const [board, setBoard] = useState<TeamBoard>()
+  const [drafts, setDrafts] = useState<Record<string, File | undefined>>({})
   const etag = useRef<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
-  const {route, boardHref, open, returnToBoard, returnToDetail} = useBoardNavigation()
+  const navigation = useBoardNavigation()
+  const {route, boardHref, open, returnToBoard, returnToDetail} = navigation
   const [reading, setReading] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState === 'visible')
   const refreshBoard = useCallback(() => {
@@ -88,6 +92,7 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
 
   const selectedId = selected?.id
   useLayoutEffect(() => {
+    if (route.leaderboard) return
     if (selectedId) {
       lastTile.current = selectedId
       closeButton.current?.focus()
@@ -95,11 +100,17 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       document.getElementById('tile-' + lastTile.current)?.focus()
       lastTile.current = null
     }
-  }, [selectedId, showPicker])
+  }, [selectedId, showPicker, route.leaderboard])
+
+  const footer = <GameFooter language={language} teamName={session.team.displayName} navigation={navigation} />
+  if (route.leaderboard) return <GameShell language={language} changeLanguage={changeLanguage}
+    title={leaderboardCopy[language].title} footer={footer}>
+    <Leaderboard gameId={gameId} session={session} restoreSession={restoreSession} language={language} />
+  </GameShell>
 
   const title = selected?.challenge?.title[language] ?? words.free
-  return <GameShell language={language} changeLanguage={changeLanguage} title={showPicker ? uploadWords.title : selected ? words.detail : words.board}
-    footer={<><BoardRouteLink href={boardHref} className={styles.boardLink} aria-current={selected ? undefined : 'page'} navigate={returnToBoard}>{words.boardLink}</BoardRouteLink><span>{session.team.displayName}</span></>}>
+  return <GameShell language={language} changeLanguage={changeLanguage} footer={footer}
+    title={showPicker ? uploadWords.title : selected ? words.detail : words.board}>
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {board && <section className={styles.board} hidden={!!selected} aria-label={words.board}>
@@ -116,7 +127,9 @@ export function Board({gameId, session, language, changeLanguage, restoreSession
       )}</div>
     </section>}
     {selected && showPicker && <PhotoPicker key={selected.id} language={language} title={title}
+      file={drafts[selected.id]} setFile={file => setDrafts(current => ({...current, [selected.id]: file}))}
       detailHref={detailHref(selected.id)} back={returnToDetail} submit={file => {
+        setDrafts(current => ({...current, [selected.id]: undefined}))
         returnToDetail()
         void submit(selected.id, file)
       }} />}
