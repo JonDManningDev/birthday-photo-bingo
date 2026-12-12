@@ -36,7 +36,11 @@ export function removePhoto(id: string) {
   return changePhotos(photos => photos.delete(id)).catch(() => {})
 }
 
-export async function recoveryPhotos(gameId: string, scope?: string) {
+export function clearGameRecoveryPhotos(gameId: string) {
+  return recoveryPhotos(gameId, null)
+}
+
+export async function recoveryPhotos(gameId: string, scope: string | null) {
   const saved = new Map<string, RecoveryPhoto>()
   await changePhotos(photos => {
     const request = photos.openCursor()

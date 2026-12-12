@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 import {chromium} from 'playwright-core'
+import {captureGalleryTransfers} from './gallery-transfers.mjs'
 import sharp from 'sharp'
 import {fixtureId} from '../server/src/database/fixture.ts'
 import {disposableProject} from './disposable-project.mts'
@@ -32,22 +33,7 @@ test('guests prepare HEIC locally and upload only an upright gallery JPEG', asyn
   const joined = await page.request.post(url + '/api/games/' + fixtureId(1) + '/teams/' + fixtureId(3) + '/join',
     {data: {pin: project.settings('team-pins.env').PARTY_GUESTS_PIN}})
   assert.equal(joined.status(), 200)
-  // Playwright omits Blob bodies. Read a copy at fetch and let the signed PUT continue.
-  const payloads = []
-  await page.exposeFunction('recordPhoto', data => payloads.push(Buffer.from(data.split(',')[1], 'base64')))
-  await page.addInitScript(() => {
-    const send = globalThis.fetch
-    globalThis.fetch = async (url, options) => {
-      if (options?.method === 'PUT' && options.body instanceof Blob) {
-        const reader = new globalThis.FileReader()
-        const loaded = new Promise(resolve => { reader.onload = resolve })
-        reader.readAsDataURL(options.body)
-        await loaded
-        await globalThis.recordPhoto(reader.result)
-      }
-      return send(url, options)
-    }
-  })
+  const payloads = await captureGalleryTransfers(page)
   // Resource Timing distinguishes cached bytes from a 304. Avoid routing
   // here because Playwright turns off HTTP caching when routes are active.
   const decoder = /\/assets\/[\w-]+\.mjs/

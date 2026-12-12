@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 import {chromium} from 'playwright-core'
+import {captureGalleryTransfers} from './gallery-transfers.mjs'
 import sharp from 'sharp'
 import {fixtureId} from '../server/src/database/fixture.ts'
 import {disposableProject} from './disposable-project.mts'
@@ -91,23 +92,7 @@ test('guests submit only the prepared JPEG from the board', async t => {
     assert.equal(joined.status(), 200)
   }
   await join(page)
-  // Playwright omits Blob bodies from request.postDataBuffer(). Read a copy
-  // at the browser network boundary and let the real signed PUT continue.
-  const payloads = []
-  await page.exposeFunction('recordPhoto', data => payloads.push(Buffer.from(data.split(',')[1], 'base64')))
-  await page.addInitScript(() => {
-    const send = globalThis.fetch
-    globalThis.fetch = async (url, options) => {
-      if (options?.method === 'PUT' && options.body instanceof Blob) {
-        const reader = new globalThis.FileReader()
-        const loaded = new Promise(resolve => { reader.onload = resolve })
-        reader.readAsDataURL(options.body)
-        await loaded
-        await globalThis.recordPhoto(reader.result)
-      }
-      return send(url, options)
-    }
-  })
+  const payloads = await captureGalleryTransfers(page)
   await page.goto(url + '/?game=' + fixtureId(1))
   await page.evaluate(() => { globalThis.document.documentElement.style.fontSize = '125%' })
 

@@ -1,4 +1,4 @@
-import {recoveryPhotos} from '../photo-uploads/recovery'
+import {clearGameRecoveryPhotos} from '../photo-uploads/recovery'
 import {RequestButton, RequestError} from '../RequestControls'
 import {openHostControls, resetGameRoute} from '../navigation'
 import {HostSignIn} from '../host-access/HostClaim'
@@ -171,7 +171,7 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
         } catch (error) {
           if (!(error instanceof TeamAccessError) || !['session_expired', 'session_required'].includes(error.message)) throw error
           if (signal.aborted) return
-          void recoveryPhotos(gameId)
+          void clearGameRecoveryPhotos(gameId)
           pendingRead.current = null
           setView({kind: 'loading'})
           // The cookie can belong to a different game on this host.
