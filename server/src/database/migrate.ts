@@ -8,6 +8,7 @@ import * as workerPhotoGrants from './migrations/005_worker_photo_grants.js'
 import * as pendingAttempts from './migrations/006_pending_attempts.js'
 import * as scoringHistory from './migrations/007_scoring_history.js'
 import * as replayScores from './migrations/008_replay_scores.js'
+import * as hostParticipation from './migrations/010_host_participation.js'
 import * as hostAccess from './migrations/009_host_access.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
@@ -24,6 +25,7 @@ export async function migrateDatabase(db: Kysely<unknown>) {
       '007_scoring_history': scoringHistory,
       '008_replay_scores': replayScores,
       '009_host_access': hostAccess,
+      '010_host_participation': hostParticipation,
     })},
   })
   const { results, error } = await migrator.migrateToLatest()

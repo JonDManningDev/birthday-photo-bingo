@@ -42,7 +42,8 @@
     "test:local:photo-processing": "tsx --test scripts/test-photo-processing.mjs",
     "local:media": "node scripts/start-local-media.mjs",
     "local:retry-photo": "node scripts/local-retry-photo.mjs",
-    "test:local:host-access": "tsx --test scripts/test-host-access.mjs"
+    "test:local:host-access": "tsx --test scripts/test-host-access.mjs",
+    "test:local:readiness": "tsx --test scripts/test-game-readiness.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
