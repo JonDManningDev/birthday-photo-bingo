@@ -174,6 +174,7 @@ export interface Teams {
   game_id: string;
   id: Generated<string>;
   is_host_team: Generated<boolean>;
+  pin_ciphertext: string | null;
   pin_hash: string | null;
 }
 

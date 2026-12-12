@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { localComposeProject } from './local-compose.mts'
@@ -29,7 +29,14 @@ function start() {
   const runtimePassword = readFileSync(join(directory, 'secrets', 'runtime_password'), 'utf8')
   const workerPassword = readFileSync(join(directory, 'secrets', 'worker_password'), 'utf8')
   const localEndpoint = `http://127.0.0.1:${storagePort}`
+  const keyPath = join(directory, 'secrets', 'guest-pin-key')
+  const previous = join(directory, 'services.env')
+  if (!existsSync(keyPath) && existsSync(previous) && parseEnv(readFileSync(previous, 'utf8')).GUEST_PIN_KEY) {
+    throw new Error('Restore the original secrets/guest-pin-key before restarting local services.')
+  }
+  prepareSecret(keyPath, randomBytes(32).toString('base64'))
   const settings = [
+    `GUEST_PIN_KEY=${readFileSync(keyPath, 'utf8')}`,
     `MIGRATION_DATABASE_URL=postgresql://bingo_migrator:${migrationPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
     `WORKER_DATABASE_URL=postgresql://bingo_worker:${workerPassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,
     `DATABASE_URL=postgresql://bingo_app:${runtimePassword}@127.0.0.1:${databasePort}/birthday_photo_bingo`,

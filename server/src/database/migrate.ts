@@ -14,6 +14,7 @@ import * as photoProcessingEvents from './migrations/011_photo_processing_events
 import * as startActor from './migrations/012_start_actor.js'
 import * as endActor from './migrations/013_end_actor.js'
 import * as currentGame from './migrations/014_current_game.js'
+import * as guestPins from './migrations/015_guest_pins.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
@@ -34,6 +35,7 @@ export async function migrateDatabase(db: Kysely<unknown>) {
       '012_start_actor': startActor,
       '013_end_actor': endActor,
       '014_current_game': currentGame,
+      '015_guest_pins': guestPins,
     })},
   })
   const { results, error } = await migrator.migrateToLatest()
