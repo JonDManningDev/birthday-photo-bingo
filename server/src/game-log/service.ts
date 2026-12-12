@@ -33,6 +33,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     .select(eb => [
       instant(eb.ref('a.created_at')).as('created_at'),
       instant(eb.ref('v.accepted_at')).as('accepted_at'),
+      eb('v.large_object_key', '=', eb.ref('v.source_object_key')).as('thumbnailOnly'),
     ])
     .select(eb => jsonArrayFrom(eb.selectFrom('photo_processing_events as p')
       .whereRef('p.photo_version_id', '=', 'v.id')
@@ -68,6 +69,7 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
       const photo = {teamId, team, challenge, photoVersionId, processingStatus: attempt.processing_status}
       for (const event of attempt.processing) entries.push({
         ...photo, id: event.id, type: event.event_type, occurredAt: event.occurred_at,
+        thumbnailOnly: attempt.thumbnailOnly === true,
       })
       entries.push({
         ...photo, id: photoVersionId, type: attempt.is_scoring_eligible ? 'submission' : 'late',

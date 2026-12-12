@@ -21,8 +21,9 @@ export const boardResponse = {
     },
     boardId: uuid, sessionId: uuid, phase: {type: 'string', enum: ['before_start', 'playing', 'ended']},
     spaces: {type: 'array', items: {
-      type: 'object', required: ['id', 'position', 'challenge', 'currentPhotoVersionId', 'pendingAttemptId', 'isScoringEligible', 'processingStatus', 'bingoLineKeys'],
+      type: 'object', required: ['id', 'position', 'challenge', 'currentPhotoVersionId', 'pendingAttemptId', 'isScoringEligible', 'processingStatus', 'galleryAvailable', 'bingoLineKeys'],
       properties: {
+        galleryAvailable: {type: 'boolean'},
         bingoLineKeys: lineKeys,
         pendingAttemptId: {anyOf: [uuid, {type: 'null'}]},
         isScoringEligible: {anyOf: [{type: 'null'}, {type: 'boolean'}]},

@@ -12,6 +12,7 @@ export interface BoardSpace {
   id: string
   pendingAttemptId: string | null
   processingStatus: string | null
+  galleryAvailable: boolean
   isScoringEligible: boolean | null
   currentPhotoVersionId: string | null
   position: number

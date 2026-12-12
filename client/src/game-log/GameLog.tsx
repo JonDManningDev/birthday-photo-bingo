@@ -29,6 +29,7 @@ function LogEntries(view: LogView) {
   const [type, setType] = useState('')
   const [expanded, setExpanded] = useState<string>()
   const words = logCopy[language]
+  const thumbnailEvents = {...words.events, ...words.thumbnails}
 
   const filtered = entries?.filter(entry => (!type || entry.type === type)
     && (!teamId || entry.teamId === teamId))
@@ -52,10 +53,11 @@ function LogEntries(view: LogView) {
       <ol aria-label={words.title}>
         {filtered.map(entry => {
           const {score, team, challenge, photoVersionId} = entry
+          const eventName = (entry.thumbnailOnly ? thumbnailEvents : words.events)[entry.type]
           const open = entry.id === expanded
           const summary = <>
             <time dateTime={entry.occurredAt}>{time.format(new Date(entry.occurredAt))}</time>
-            <strong>{words.events[entry.type]}</strong>
+            <strong>{eventName}</strong>
             {team && <span>{team}</span>}
             {challenge && <span>{challenge[language]}</span>}
             {score && <span className={styles.points}>{boardCopy[language].points(score.pointsEarned)}</span>}
@@ -75,7 +77,7 @@ function LogEntries(view: LogView) {
               {entry.processingStatus && <span>{words.current} · {words.status[entry.processingStatus]}</span>}
               {photoVersionId && entry.processingStatus === 'ready' &&
                 <PhotoImage path={logPhotoPath(gameId, photoVersionId)} language={language}
-                  alt={challenge?.[language] ?? words.events[entry.type]} restoreSession={restoreSession} denied={closeHost} />}
+                  alt={challenge?.[language] ?? eventName} restoreSession={restoreSession} denied={closeHost} />}
             </div>}
           </li>
         })}
