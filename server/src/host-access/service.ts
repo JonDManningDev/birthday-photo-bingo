@@ -3,6 +3,7 @@ import {sql, type Kysely, type Transaction} from 'kysely'
 import {lockHostTeamMember, lockHostSession, tokenHash} from './policies.js'
 import type {HostSession} from './types.js'
 import type {DB} from '../database/types.js'
+import {encryptPin} from '../team-access/pin.js'
 import {createMembership, readTeamSession, validTeamName} from '../team-access/membership.js'
 
 export async function claimHost(db: Kysely<DB>, gameId: string, name: string, tag: string, existingToken?: string) {
@@ -23,6 +24,20 @@ export async function claimHost(db: Kysely<DB>, gameId: string, name: string, ta
     if (!member?.token) throw new Error('Failed to establish membership.')
     const grant = await issueHostSession(tx, member.context.sessionId, tag)
     return {token: member.token, grant, context: {...member.context, hostAccess: grant.hostAccess}}
+  })
+}
+
+export async function resetGuestPin(db: Kysely<DB>, host: HostSession, key: Buffer, teamId: string, pin: string) {
+  return db.transaction().execute(async tx => {
+    // Join checks the PIN under these same locks, in game then team order.
+    await tx.selectFrom('games').select('id').where('id', '=', host.gameId).forUpdate().executeTakeFirstOrThrow()
+    const guest = await tx.selectFrom('teams').select('id').where('game_id', '=', host.gameId)
+      .where('id', '=', teamId).where('is_host_team', '=', false).forUpdate().executeTakeFirst()
+    if (!guest) return 'team_unavailable' as const
+    if (!await lockHostSession(tx, host)) return 'host_access_required' as const
+    await tx.updateTable('teams').set({
+      pin_ciphertext: encryptPin(pin, key, host.gameId, guest.id), pin_hash: null,
+    }).where('id', '=', guest.id).execute()
   })
 }
 

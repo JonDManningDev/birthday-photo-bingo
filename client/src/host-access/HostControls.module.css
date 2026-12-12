@@ -1,3 +1,11 @@
+.reset { display: block; margin: .4rem 0; max-width: 100%; overflow-wrap: anywhere; }
+.dialog {
+  width: min(24rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem); padding: 0;
+  border: 0; overflow-wrap: anywhere; color: var(--ink);
+}
+.dialog::backdrop { background: #102c26b0; }
+.dialog button { overflow-wrap: anywhere; }
+.dialog .primary[data-saving=true] { background: var(--skeleton); color: var(--ink); opacity: 1; }
 .panel {
   padding: 1rem;
   background: var(--surface);

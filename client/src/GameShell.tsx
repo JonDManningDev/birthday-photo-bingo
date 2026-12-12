@@ -54,7 +54,7 @@ function useGameView(session: TeamSession, host: HostState, language: Language, 
   const hostPage = showHost && <div key={access?.hostSessionId ?? 'sign-in'} className={styles.host}>
     {view && <ShareGame {...view} />}
     {view && waiting && <GameReadiness {...view} />}
-    {view && !waiting && <HostDashboard {...view} />}
+    {view && !waiting && <HostDashboard {...view} hostTeamId={session.team.id} />}
     <HostControls host={host} session={session} restoreSession={restoreSession} language={language} />
   </div>
   return {navigation, hostPage, standings, waiting, phase, observePhase, failed, retry}

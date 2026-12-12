@@ -6,7 +6,6 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import sharp from 'sharp'
-import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
 import { disposableProject } from './disposable-project.mts'
 import { root } from './local-compose.mts'
@@ -28,24 +27,31 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     finally { cleanup() }
   })
   run('local:setup')
-  run('local:seed')
   run('local:media')
-  const apiBase = () => {
+  const apiBase = async () => {
     const port = new URL('tcp://' + compose(['port', 'api', '3000']).trim()).port
-    return 'http://127.0.0.1:' + port + '/api/games/' + fixtureId(1)
+    const games = 'http://127.0.0.1:' + port + '/api/games/'
+    const current = await fetch(games + 'current')
+    assert.equal(current.status, 200)
+    return games + (await current.json()).id
   }
-  let base = apiBase()
+  let base = await apiBase()
   const request = (path, method = 'GET', cookie = '', body) => fetch(base + path, {method,
     headers: {cookie, ...(body ? {'content-type': 'application/json'} : {})}, body: JSON.stringify(body)})
-  const pins = settings('team-pins.env')
-  const joinTeam = async (id, pin) => {
-    const response = await request('/teams/' + id + '/join', 'POST', '', {pin})
+  const enter = async (path, payload) => {
+    const response = await request(path, 'POST', '', payload)
     assert.equal(response.status, 200)
     const cookies = response.headers.getSetCookie().map(c => c.split(';')[0])
     return {...await response.json(), cookie: cookies[0], controls: cookies.join('; ')}
   }
-  const guest = await joinTeam(fixtureId(3), pins.PARTY_GUESTS_PIN)
-  const crew = await joinTeam(fixtureId(2), settings('services.env').HOST_PIN)
+  const crew = await enter('/host/claim', {displayName: 'Birthday Crew', pin: settings('services.env').HOST_PIN})
+  const start = await request('/host/start', 'POST', crew.controls, {hostTeamCompetes: true})
+  assert.equal(start.status, 200)
+  crew.boardId = (await (await request('/session', 'GET', crew.cookie)).json()).boardId
+  assert.ok(crew.boardId)
+  const guest = await enter('/teams', {displayName: 'Party Guests', pin: '0246', confirmPin: '0246'})
+  assert.equal(guest.game.phase, 'playing')
+  assert.ok(guest.boardId)
   const board = async () => (await request('/boards/' + guest.boardId, 'GET', guest.cookie)).json()
   const spaces = (await board()).spaces
   const config = {...settings('services.env'), ...settings('storage.env')}
@@ -66,12 +72,12 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   clients.push(() => queue.end(), () => storage.close())
   const rendition = (id, kind, team = guest, cookie = guest.cookie) =>
     request('/boards/' + team.boardId + '/photos/' + id + '/' + kind, 'GET', cookie)
-  const accepted = async (space, bytes) => {
+  const accepted = async (space, bytes, cookie = guest.cookie) => {
     const attempt = '/photo-upload-attempts/' + randomUUID()
-    const begin = await request(attempt, 'PUT', guest.cookie, {boardSpaceId: spaces[space].id})
+    const begin = await request(attempt, 'PUT', cookie, {boardSpaceId: spaces[space].id})
     assert.equal(begin.status, 200)
     assert.ok((await fetch((await begin.json()).uploadUrl, {method: 'PUT', body: bytes})).ok)
-    const result = await request(attempt + '/accept', 'POST', guest.cookie)
+    const result = await request(attempt + '/accept', 'POST', cookie)
     assert.equal(result.status, 200)
     return result.json()
   }
@@ -203,7 +209,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       return response.json()
     }))
     assert.deepEqual(newBoard.score, score)
-    assert.equal(standings.standings[0].id, fixtureId(3))
+    assert.equal(standings.standings[0].id, guest.team.id)
     assert.equal(standings.standings[0].totalPoints, 2)
     await queue.query(`select id from graphile_worker.reschedule_jobs(
       array(select id from graphile_worker.jobs where key = $1), max_attempts := 2::smallint)`, ['process_photo:' + id])
@@ -275,13 +281,18 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
 
   await t.test('a late photo still gets previews and cannot change final standings', async () => {
     const before = await dashboard()
-    const late = await accepted(4, heic)
+    const rejoined = await enter('/teams/' + guest.team.id + '/join', {pin: '0246'})
+    assert.equal(rejoined.game.phase, 'ended')
+    assert.equal(rejoined.boardId, guest.boardId)
+    const late = await accepted(4, heic, rejoined.cookie)
     assert.equal(late.isScoringEligible, false)
     assert.equal(late.score, null)
     await waitForStatus(4, 'ready')
     await checkJpeg(late.photoVersionId, 'thumbnail', 64, 96, true)
     const after = await dashboard()
     assert.deepEqual(after.standings, before.standings)
+    const log = await (await request('/host/log', 'GET', host)).json()
+    assert.deepEqual(log.entries.filter(e => e.type === 'walk_in').map(e => e.teamId), [guest.team.id])
     assert.deepEqual(after.counts, {accepted: 5, outstanding: 0, late: 1, failed: 0, processing: 0})
     assert.deepEqual((await photoLog(late.photoVersionId)).map(e => e.type), ['processing_completed', 'late'])
   })
@@ -316,7 +327,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     run('local:down')
     run('local:setup')
     run('local:media')
-    base = apiBase()
+    base = await apiBase()
     const saved = await board()
     assert.equal(saved.phase, 'ended')
     assert.equal(saved.spaces[4].isScoringEligible, false)

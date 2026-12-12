@@ -30,7 +30,8 @@ async function openLobby(t) {
     assert.equal(response.statusCode, 200)
     return response.json()
   }
-  return {db, app, gameId, base, headers, read, hostSessionId: host.json().hostAccess.hostSessionId}
+  return {db, app, gameId, base, headers, read, hostSessionId: host.json().hostAccess.hostSessionId,
+    migrationUrl: env.MIGRATION_DATABASE_URL}
 }
 
 test('Host and play includes a guest team created after review just before Start', async t => {
@@ -78,6 +79,7 @@ test('Host only starts and ends the current game before any guest teams arrive',
   await start() // Discard the first reply as if it never reached the host.
   const {phase, startedAt} = await read('/phase')
   assert.equal(phase, 'playing')
+  assert.equal((await read('/teams', {})).canCreateTeam, true)
   assert.ok(Date.parse(startedAt))
   const retry = await start()
   assert.equal(retry.statusCode, 200)
@@ -95,6 +97,109 @@ test('Host only starts and ends the current game before any guest teams arrive',
   assert.equal(end.statusCode, 200)
   assert.deepEqual((await read('/leaderboard')).standings, [])
   assert.deepEqual((await read('/host/log')).entries.map(event => event.type), ['end', 'start'])
+})
+
+test('Start followed by a competing creation issues one walk-in board and evaluation', async t => {
+  const {db, app, gameId, base, headers, read} = await openLobby(t)
+  const payload = {hostTeamCompetes: false}
+  assert.equal((await app.inject({method: 'PUT', url: base + '/host/participation', headers, payload})).statusCode, 200)
+  const start = () => app.inject({method: 'POST', url: base + '/host/start', headers, payload})
+  const create = (displayName, device) => app.inject({method: 'POST', url: base + '/teams', headers: device,
+    payload: {displayName, pin: '0543', confirmPin: '0543'}})
+  let starting, creating
+  await db.transaction().execute(async tx => {
+    await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+    starting = start().then(reply => reply)
+    await waitForBlockedRequest(tx)
+    creating = create('Friends').then(reply => reply)
+    await waitForBlockedRequest(tx, 2)
+  })
+  assert.equal((await starting).statusCode, 200)
+  const guest = await creating
+  assert.equal(guest.statusCode, 200)
+  const {game, boardId, team} = guest.json()
+  assert.equal(game.phase, 'playing')
+  assert.ok(boardId)
+  const device = {cookie: guest.headers['set-cookie'].split(';')[0]}
+  assert.deepEqual(await read('/session', device), guest.json())
+  const board = await read('/boards/' + boardId, device)
+  assert.equal(board.spaces.length, 16)
+  assert.equal(board.score.totalPoints, 0)
+  assert.equal((await create('Friends', device)).json().code, 'already_joined')
+  assert.equal((await create('Friends')).json().code, 'name_taken')
+  assert.equal((await start()).statusCode, 200)
+  const joined = await app.inject({method: 'POST', url: base + '/teams/' + team.id + '/join', payload: {pin: '0543'}})
+  assert.equal(joined.json().boardId, boardId)
+  assert.deepEqual((await read('/host/log')).entries.map(e => [e.type, e.team, e.score?.pointsEarned]), [
+    ['walk_in', 'Friends', 0], ['start', undefined, undefined],
+  ])
+})
+
+test('walk-ins earn only open milestones and creation closes in order with End', async t => {
+  const {db, app, gameId, base, headers, read, migrationUrl} = await openLobby(t)
+  // One remaining challenge means seven or eight starting bingos, depending on its position.
+  const removed = db.selectFrom('game_challenges').where('game_id', '=', gameId).where('is_required', '=', false).select('id')
+  await db.deleteFrom('game_challenge_categories').where('game_challenge_id', 'in', removed).execute()
+  await db.deleteFrom('game_challenges').where('game_id', '=', gameId).where('is_required', '=', false).execute()
+  const payload = {hostTeamCompetes: false}
+  assert.equal((await app.inject({method: 'PUT', url: base + '/host/participation', headers, payload})).statusCode, 200)
+  assert.equal((await app.inject({method: 'POST', url: base + '/host/start', headers, payload})).statusCode, 200)
+  const create = displayName => app.inject({method: 'POST', url: base + '/teams',
+    payload: {displayName, pin: '0456', confirmPin: '0456'}})
+  const admin = connectDatabase(migrationUrl)
+  try {
+    await sql`alter table team_sessions add constraint reject_membership check (false) not valid`.execute(admin)
+    const failed = await create('First')
+    assert.equal(failed.statusCode, 503)
+    assert.equal(failed.headers['set-cookie'], undefined)
+    assert.deepEqual((await read('/teams')).teams.map(team => team.displayName), ['Family'])
+    assert.deepEqual((await read('/host/log')).entries.map(e => e.type), ['start'])
+    assert.deepEqual(await db.selectFrom('boards').select('id').execute(), [])
+    await sql`alter table team_sessions drop constraint reject_membership`.execute(admin)
+  } finally {
+    await admin.destroy()
+  }
+
+  const first = await create('First')
+  assert.equal(first.statusCode, 200)
+  const device = {cookie: first.headers['set-cookie'].split(';')[0]}
+  const board = await read('/boards/' + first.json().boardId, device)
+  assert.deepEqual(board.spaces.flatMap(s => s.challenge?.title.en ?? []), ['Camera crew'])
+  const {bingoCount} = board.score
+  assert.ok([7, 8].includes(bingoCount))
+  assert.deepEqual(board.openingScore, {bingoCount, bonusPoints: bingoCount})
+
+  let arriving, ending, late
+  await db.transaction().execute(async tx => {
+    await tx.selectFrom('games').where('id', '=', gameId).select('id').forUpdate().execute()
+    arriving = create('Second').then(reply => reply)
+    await waitForBlockedRequest(tx)
+    ending = app.inject({method: 'POST', url: base + '/host/end', headers}).then(reply => reply)
+    await waitForBlockedRequest(tx, 2)
+    late = create('Too late').then(reply => reply)
+    await waitForBlockedRequest(tx, 3)
+  })
+  const [second, end, rejected] = await Promise.all([arriving, ending, late])
+  assert.equal(second.statusCode, 200)
+  assert.equal(second.json().game.phase, 'playing')
+  assert.ok(second.json().boardId)
+  assert.equal(end.statusCode, 200)
+  assert.equal(rejected.statusCode, 409)
+  assert.equal(rejected.json().code, 'creation_closed')
+  assert.equal(rejected.headers['set-cookie'], undefined)
+  const lobby = await read('/teams', {})
+  assert.equal(lobby.canCreateTeam, false)
+  assert.deepEqual(lobby.teams.map(team => team.displayName), ['Family', 'First', 'Second'])
+  const {entries} = await read('/host/log')
+  assert.deepEqual(entries.map(e => e.type), ['end', 'walk_in', 'walk_in', 'start'])
+  const milestones = [1, 2, 3, 4, 5, 6, 7, 8]
+  assert.deepEqual(entries[2].score.milestones, milestones.slice(0, bingoCount))
+  assert.deepEqual(entries[1].score.milestones, milestones.slice(bingoCount, entries[1].score.lineKeys.length))
+  const {standings} = await read('/leaderboard', device)
+  assert.deepEqual((await read('/host/dashboard')).standings, standings)
+  assert.deepEqual(standings.map(s => s.displayName), ['First', 'Second'])
+  assert.equal(standings[0].totalPoints, 2 * bingoCount)
+  assert.equal(standings[1].totalPoints, entries[1].score.pointsEarned)
 })
 
 test('host review and participation in a prepared game', async t => {

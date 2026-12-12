@@ -25,7 +25,7 @@
     "local:down": "node scripts/local-services.mjs down",
     "local:storage": "node scripts/local-services.mjs storage",
     "test:local:storage": "npm run test:local:storage --workspace server",
-    "test:local:team-access": "tsx --test scripts/test-team-access.mjs scripts/test-team-departure.mjs",
+    "test:local:team-access": "tsx --test scripts/test-team-access.mjs scripts/test-reset-team-pin.mjs scripts/test-team-departure.mjs",
     "test:local:database": "tsx --test scripts/test-current-game.mjs scripts/test-local-database.mjs scripts/test-scoring-upgrade.mjs",
     "local:migrate": "tsx scripts/local-database.mjs migrate",
     "local:types": "tsx scripts/local-database.mjs types",

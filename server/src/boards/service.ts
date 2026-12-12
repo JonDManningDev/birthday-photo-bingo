@@ -84,19 +84,24 @@ export async function issueBoard(db: Kysely<DB>, teamId: string, random = Math.r
       .select('id').executeTakeFirst()
     if (existing) return existing.id
 
-    const {board, spaces} = await drawBoard(tx, team.game_id, teamId, random)
-    if (team.started_at && !team.ended_at) {
-      const free = new Set(spaces.filter(s => s.game_challenge_id === null).map(s => s.position))
-      const awards = scorePlay(free, new Set(), await claimedMilestones(tx, team.game_id))
-      const event = await tx.insertInto('scoring_events').values({
-        game_id: team.game_id, team_id: teamId, event_type: 'walk_in_start',
-        sequence_number: await nextSequenceNumber(tx, team.game_id),
-        occurred_at: tx.selectFrom('boards').select('generated_at').where('id', '=', board.id),
-      }).returning('id').executeTakeFirstOrThrow()
-      await insertAwards(tx, event.id, awards)
-    }
+    if (team.started_at && !team.ended_at) return issueWalkInBoard(tx, team.game_id, teamId, random)
+    const {board} = await drawBoard(tx, team.game_id, teamId, random)
     return board.id
   })
+}
+
+// The caller holds the game lock and has confirmed play is still open.
+export async function issueWalkInBoard(tx: Transaction<DB>, gameId: string, teamId: string, random = Math.random) {
+  const {board, spaces} = await drawBoard(tx, gameId, teamId, random)
+  const free = new Set(spaces.filter(s => s.game_challenge_id === null).map(s => s.position))
+  const awards = scorePlay(free, new Set(), await claimedMilestones(tx, gameId))
+  const event = await tx.insertInto('scoring_events').values({
+    game_id: gameId, team_id: teamId, event_type: 'walk_in_start',
+    sequence_number: await nextSequenceNumber(tx, gameId),
+    occurred_at: tx.selectFrom('boards').select('generated_at').where('id', '=', board.id),
+  }).returning('id').executeTakeFirstOrThrow()
+  await insertAwards(tx, event.id, awards)
+  return board.id
 }
 
 export async function drawBoard(tx: Transaction<DB>, gameId: string, teamId: string, random = Math.random) {

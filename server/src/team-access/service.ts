@@ -1,3 +1,4 @@
+import {issueWalkInBoard} from '../boards/service.js'
 import {issueHostSession} from '../host-access/service.js'
 import {lockHostSession} from '../host-access/policies.js'
 import type {HostSession} from '../host-access/types.js'
@@ -26,7 +27,7 @@ export async function readLobby(db: Kysely<DB>, gameId: string) {
   const phase = game.ended_at ? 'ended' : game.started_at ? 'playing' : 'before_start'
   return {
     teams: game.teams, phase,
-    canCreateTeam: game.is_current && phase === 'before_start',
+    canCreateTeam: game.is_current && phase !== 'ended',
     canClaimHost: game.is_current && phase === 'before_start' && !game.teams.some(team => team.isHostTeam),
   }
 }
@@ -145,7 +146,7 @@ export async function createTeam(db: Kysely<DB>, gameId: string, key: Buffer,
   return db.transaction().execute(async tx => {
     const game = await tx.selectFrom('games').select(['id', 'started_at', 'ended_at'])
       .where('id', '=', gameId).where('is_current', '=', true).forUpdate().executeTakeFirst()
-    if (!game || game.started_at || game.ended_at) return 'creation_closed' as const
+    if (!game || game.ended_at) return 'creation_closed' as const
     if (await readTeamSession(tx, game.id, existingToken)) return 'already_joined' as const
 
     const id = randomUUID()
@@ -153,6 +154,7 @@ export async function createTeam(db: Kysely<DB>, gameId: string, key: Buffer,
       id, game_id: game.id, display_name: displayName, pin_ciphertext: encryptPin(input.pin, key, game.id, id),
     }).onConflict(c => c.doNothing()).returning('id').executeTakeFirst()
     if (!team) return 'name_taken' as const
+    if (game.started_at) await issueWalkInBoard(tx, game.id, id)
     return createMembership(tx, game.id, id)
   })
 }
