@@ -279,15 +279,21 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     await checkJpeg(id, 'thumbnail', 320, 160)
   })
 
-  await t.test('a late photo still gets previews and cannot change final standings', async () => {
+  await t.test('a late photo finishes after the submitting device leaves without changing final standings', async () => {
     const before = await dashboard()
     const rejoined = await enter('/teams/' + guest.team.id + '/join', {pin: '0246'})
     assert.equal(rejoined.game.phase, 'ended')
     assert.equal(rejoined.boardId, guest.boardId)
+    compose(['stop', 'worker'])
     const late = await accepted(4, heic, rejoined.cookie)
     assert.equal(late.isScoringEligible, false)
     assert.equal(late.score, null)
+    const leave = await request('/session/leave', 'POST', rejoined.cookie, {sessionId: rejoined.sessionId, deleteTeam: false})
+    assert.equal(leave.status, 200)
+    assert.equal((await request('/boards/' + guest.boardId, 'GET', rejoined.cookie)).status, 401)
+    compose(['start', 'worker'])
     await waitForStatus(4, 'ready')
+    assert.equal((await rendition(late.photoVersionId, 'thumbnail', guest, rejoined.cookie)).status, 401)
     await checkJpeg(late.photoVersionId, 'thumbnail', 64, 96, true)
     const after = await dashboard()
     assert.deepEqual(after.standings, before.standings)

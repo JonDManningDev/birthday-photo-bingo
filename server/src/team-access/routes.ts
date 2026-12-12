@@ -3,14 +3,17 @@ import {hostSessionCookie, requireHostSession} from '../host-access/session.js'
 import {readHostSession} from '../host-access/policies.js'
 import { conditionalPublicResponse, conditionalResponse } from '../conditional-response.js'
 import {requireTeamSession} from './session.js'
-import {departure, leaveBody, leavePreview, removalBody, removalResult} from './json-schema.js'
-import {leaveTeam, previewDeparture, removeGuestTeam} from './service.js'
 import type { FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { DB } from '../database/types.js'
 import { cookieValue, hostCookie, teamCookie, teamSessionToken } from './cookie.js'
-import { createBody, currentGame, errorSchema, gameParams, gamePhase, joinBody, joinParams, revealBody, sessionContext, teamList } from './json-schema.js'
-import { createTeam, joinTeam, readLobby, readCurrentGame, revealGuestPin } from './service.js'
+import {
+  createBody, currentGame, departure, errorSchema, gameParams, gamePhase, joinBody, joinParams,
+  leaveBody, leavePreview, removalBody, removalResult, sessionBody, sessionContext, teamList,
+} from './json-schema.js'
+import {
+  createTeam, joinTeam, leaveTeam, previewDeparture, readLobby, readCurrentGame, removeGuestTeam, revealGuestPin,
+} from './service.js'
 
 export async function registerTeamAccess(app: FastifyInstance, { db, access }: { db: Kysely<DB>, access: Access }) {
   app.get('/api/games/current', {
@@ -59,7 +62,7 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
   })
 
   app.post<{Params: {gameId: string, teamId: string}, Body: {sessionId: string}}>('/api/games/:gameId/teams/:teamId/reveal-pin', {
-    schema: {params: joinParams, querystring: {type: 'object', additionalProperties: false}, body: revealBody,
+    schema: {params: joinParams, querystring: {type: 'object', additionalProperties: false}, body: sessionBody,
       response: {200: joinBody, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema}},
   }, async (request, reply) => {
     const {gameId, teamId} = request.params
@@ -74,7 +77,7 @@ export async function registerTeamAccess(app: FastifyInstance, { db, access }: {
   const leaveSchema = {params: gameParams, querystring: {type: 'object', additionalProperties: false}}
   const errors = {400: errorSchema, 401: errorSchema, 409: errorSchema}
   app.post<{Params: {gameId: string}, Body: {sessionId: string}}>('/api/games/:gameId/session/leave-preview', {
-    schema: {...leaveSchema, body: revealBody, response: {200: leavePreview, ...errors}},
+    schema: {...leaveSchema, body: sessionBody, response: {200: leavePreview, ...errors}},
   }, async (request, reply) => {
     const result = await previewDeparture(db, request.params.gameId, request.body.sessionId, teamSessionToken(request.headers.cookie))
     if (typeof result === 'string') return reply.code(401).send({code: result, requestId: request.id})

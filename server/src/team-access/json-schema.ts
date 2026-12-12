@@ -13,7 +13,7 @@ export const joinParams = {
 export const joinBody = {
   type: 'object', required: ['pin'], properties: { pin: { type: 'string', pattern: '^[0-9]{4}$' } }, additionalProperties: false,
 } as const
-export const revealBody = {
+export const sessionBody = {
   type: 'object', required: ['sessionId'], properties: {sessionId: uuid}, additionalProperties: false,
 } as const
 export const leaveBody = {
