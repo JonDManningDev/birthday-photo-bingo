@@ -11,6 +11,10 @@ export const boardParams = {
 export const boardResponse = {
   type: 'object', required: ['boardId', 'sessionId', 'phase', 'score', 'spaces'],
   properties: {
+    openingScore: {
+      type: 'object', required: ['bingoCount', 'bonusPoints'],
+      properties: {bingoCount: {type: 'integer'}, bonusPoints: {type: 'integer'}},
+    },
     score: {
       type: 'object', required: ['lineKeys', 'bingoCount', 'bonusPoints', 'totalPoints'],
       properties: {lineKeys, bingoCount: {type: 'integer'}, bonusPoints: {type: 'integer'}, totalPoints: {type: 'integer'}},
