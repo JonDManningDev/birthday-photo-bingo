@@ -75,6 +75,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     const version = fixtureId(900 + index)
     // Two photos share an instant. The last is late, and position 7 has a newer version on display.
     await db.insertInto('photo_versions').values({id: version, board_space_id: id, upload_attempt_id: attempt,
+      processing_status: position === 1 ? 'failed' : 'pending',
       source_object_key: key, source_media_type: 'image/png', source_size_bytes: bytes.length, is_scoring_eligible: position !== 8,
       accepted_at: sql`'2026-12-01 19:00:00.123456Z'::timestamptz + ${index === 1 ? 0 : index} * interval '1 microsecond'`}).execute()
     await db.updateTable('board_spaces').set({current_photo_version_id: version}).where('id', '=', id).execute()
@@ -125,6 +126,11 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     payload: {password}, headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
   assert.equal(authenticated.statusCode, 200)
   assert.ok(authenticated.json().hostAccess.expiresAt)
+  const cookie = [host, authenticated].map(r => r.headers['set-cookie'].split(';')[0]).join('; ')
+  const log = await app.inject({url: base + '/host/log', headers: {cookie}})
+  assert.equal(log.statusCode, 200)
+  const oldPhoto = log.json().entries.filter(e => e.photoVersionId === fixtureId(901))
+  assert.deepEqual(oldPhoto.map(e => [e.type, e.processingStatus]), [['submission', 'failed']])
   const leaderboard = await app.inject({url: base + '/leaderboard', headers: {cookie: host.headers['set-cookie'].split(';')[0]}})
   assert.deepEqual(leaderboard.json().standings.map(team => [team.id, team.totalPoints]), [[guests, 2], [crew, 0]])
   for (const team of [fixtureId(5), fixtureId(6)]) {

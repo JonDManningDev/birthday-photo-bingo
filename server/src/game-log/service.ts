@@ -24,6 +24,10 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
     .where('t.game_id', '=', gameId)
     .select(['a.id', 'a.created_at', 't.display_name as team', 'c.title_en', 'c.title_es',
       'v.id as photoVersionId', 'v.accepted_at', 'v.processing_status', 'v.is_scoring_eligible'])
+    .select(eb => jsonArrayFrom(eb.selectFrom('photo_processing_events as p')
+      .whereRef('p.photo_version_id', '=', 'v.id')
+      .select(['p.id', 'p.event_type', 'p.occurred_at'])
+      .orderBy('p.occurred_at', 'desc').orderBy('p.id')).as('processing'))
     .orderBy('a.created_at', 'desc').orderBy('a.id')
 
   // One snapshot keeps uploads and their awards together even during acceptance.
@@ -47,11 +51,16 @@ export async function readGameLog(db: Kysely<DB>, gameId: string) {
   for (const attempt of game.attempts) {
     const {team, photoVersionId} = attempt
     const challenge = {en: attempt.title_en, es: attempt.title_es}
-    if (photoVersionId && attempt.accepted_at) entries.push({
-      id: photoVersionId, type: attempt.is_scoring_eligible ? 'submission' : 'late',
-      occurredAt: new Date(attempt.accepted_at).toISOString(), team, challenge,
-      photoVersionId, processingStatus: attempt.processing_status, score: scores.get(photoVersionId),
-    })
+    if (photoVersionId && attempt.accepted_at) {
+      const photo = {team, challenge, photoVersionId, processingStatus: attempt.processing_status}
+      for (const event of attempt.processing) entries.push({
+        ...photo, id: event.id, type: event.event_type, occurredAt: new Date(event.occurred_at).toISOString(),
+      })
+      entries.push({
+        ...photo, id: photoVersionId, type: attempt.is_scoring_eligible ? 'submission' : 'late',
+        occurredAt: new Date(attempt.accepted_at).toISOString(), score: scores.get(photoVersionId),
+      })
+    }
     entries.push({
       id: 'upload-' + attempt.id, type: 'upload', occurredAt: new Date(attempt.created_at).toISOString(), team, challenge,
     })

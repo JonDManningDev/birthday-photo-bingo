@@ -24,12 +24,21 @@ export function processPhoto(db: Kysely<DB>, storage: ReturnType<typeof createOb
       }
       await writeJpeg(large, 2048, 85)
       await writeJpeg(thumbnail, 320, 80)
-      await db.updateTable('photo_versions').where('id', '=', id)
-        .set({processing_status: 'ready', thumbnail_object_key: thumbnail, large_object_key: large}).execute()
+      await db.transaction().execute(async trx => {
+        const completed = await trx.updateTable('photo_versions').where('id', '=', id)
+          .where('processing_status', '=', 'pending')
+          .set({processing_status: 'ready', thumbnail_object_key: thumbnail, large_object_key: large}).executeTakeFirst()
+        if (completed.numUpdatedRows) await trx.insertInto('photo_processing_events')
+          .values({photo_version_id: id, event_type: 'processing_completed'}).execute()
+      })
     } catch {
       if (job.attempts >= job.max_attempts) {
-        await db.updateTable('photo_versions').where('id', '=', id).where('processing_status', '!=', 'ready')
-          .set({processing_status: 'failed'}).execute()
+        await db.transaction().execute(async trx => {
+          const failed = await trx.updateTable('photo_versions').where('id', '=', id)
+            .where('processing_status', '=', 'pending').set({processing_status: 'failed'}).executeTakeFirst()
+          if (failed.numUpdatedRows) await trx.insertInto('photo_processing_events')
+            .values({photo_version_id: id, event_type: 'processing_failed'}).execute()
+        })
       }
       throw new Error('Photo rendition generation failed.')
     }
