@@ -110,6 +110,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
   await db.updateTable('games').set({started_by_host_session_id: actor.id, ended_by_host_session_id: actor.id})
     .where('id', '=', actorGame).execute()
   const before = await snapshot()
+  for (const attempt of before.photo_upload_attempts) attempt.last_activity_at = null
   run('local:migrate')
   const app = createApp(db, undefined, undefined, env)
   t.after(() => app.close())

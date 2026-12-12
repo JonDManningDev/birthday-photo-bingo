@@ -17,6 +17,7 @@ import * as currentGame from './migrations/014_current_game.js'
 import * as guestPins from './migrations/015_guest_pins.js'
 import * as hostPin from './migrations/016_host_pin.js'
 import * as workerGalleryKey from './migrations/017_worker_gallery_key.js'
+import * as uploadCleanup from './migrations/018_upload_cleanup.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
@@ -40,6 +41,7 @@ export async function migrateDatabase(db: Kysely<unknown>) {
       '015_guest_pins': guestPins,
       '016_host_pin': hostPin,
       '017_worker_gallery_key': workerGalleryKey,
+      '018_upload_cleanup': uploadCleanup,
     })},
   })
   const { results, error } = await migrator.migrateToLatest()

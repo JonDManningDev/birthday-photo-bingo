@@ -1,4 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import http from 'node:http'
+import net from 'node:net'
+import { once } from 'node:events'
+import { runOnce } from 'graphile-worker'
 import pg from 'pg'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
@@ -10,6 +14,8 @@ import { connectDatabase } from '../server/src/database/connect.ts'
 import { prepareLocalGame } from '../server/src/database/seed.ts'
 import { fixtureId } from '../server/src/database/fixture.ts'
 import { createObjectStorage } from '../server/src/storage/object-storage.ts'
+import { cleanupPhotoUploads } from '../server/src/photo-uploads/cleanup.ts'
+import { processPhoto } from '../server/src/photo-renditions/process-photo.ts'
 import { disposableProject } from './disposable-project.mts'
 
 async function uploadGame(t) {
@@ -67,7 +73,7 @@ async function uploadGame(t) {
     assert.equal(response.statusCode, 200)
     return response.json()
   }
-  return {app, db, queue, base, pins, env, storage, join, guest, spaces, read, attemptId, begin, status, accept, stage, bytes, play}
+  return {app, db, queue, base, pins, env, storage, join, guest, spaces, read, attemptId, begin, status, accept, stage, bytes, play, closeClients}
 }
 
 test('a joined phone stages a private photo and receives a durable acceptance', async t => {
@@ -183,6 +189,7 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal(acceptedSpace.currentPhotoVersionId, receipt.photoVersionId)
     assert.equal(acceptedSpace.processingStatus, 'pending')
     assert.equal(acceptedSpace.isScoringEligible, true)
+    assert.equal(await storage.hasObject(key), false, 'acceptance releases staging')
     await db.updateTable('games').set({ended_at: new Date()}).where('id', '=', fixtureId(1)).execute()
     assert.ok((await fetch(url, {method: 'PUT', body: 'different bytes'})).ok)
     assert.deepEqual((await status()).json(), receipt)
@@ -326,6 +333,162 @@ test('a joined phone stages a private photo and receives a durable acceptance', 
     assert.equal(occupied.statusCode, 200)
     assert.deepEqual(occupied.json(), {state: 'occupied', photoVersionId: version.id})
   })
+})
+
+async function cleanupGame(t) {
+  const game = await uploadGame(t)
+  const {db, queue, env, guest, base} = game
+  const faults = {denyDelete: false, age: new Set()}
+  const proxy = http.createServer((request, response) => {
+    if (request.method === 'DELETE' && faults.denyDelete) {
+      response.writeHead(403).end()
+      return
+    }
+    const upstream = http.request(new URL(request.url, env.S3_ENDPOINT), {headers: request.headers, method: request.method}, result => {
+      // Age the stored timestamps at the Garage boundary without waiting a day.
+      if (request.method === 'HEAD' && faults.age.has(request.url.split('?')[0])) {
+        result.headers['last-modified'] = new Date(Date.now() - 25 * 3600_000).toUTCString()
+      }
+      response.writeHead(result.statusCode, result.headers)
+      result.pipe(response)
+    })
+    request.pipe(upstream)
+  }).listen(0, '127.0.0.1')
+  await once(proxy, 'listening')
+  const workerStorage = createObjectStorage({...env, S3_ENDPOINT: 'http://127.0.0.1:' + proxy.address().port})
+  const worker = connectDatabase(env.WORKER_DATABASE_URL)
+  const api = createApp(db, workerStorage, undefined, env)
+  const accept = id => api.inject({method: 'POST', url: base + '/photo-upload-attempts/' + id + '/accept',
+    headers: {cookie: guest.cookie}})
+  game.closeClients.push(async () => {await api.close(); workerStorage.close(); proxy.close(); await worker.destroy()})
+  const sweep = async () => {
+    await queue.query("select graphile_worker.add_job('cleanup_photo_uploads')")
+    await runOnce({connectionString: env.WORKER_DATABASE_URL, taskList: {cleanup_photo_uploads: cleanupPhotoUploads(worker, workerStorage)}})
+    assert.equal((await queue.query("select from graphile_worker.jobs where task_identifier = 'cleanup_photo_uploads'")).rowCount, 0)
+  }
+  const processPhotos = () => runOnce({connectionString: env.WORKER_DATABASE_URL,
+    taskList: {process_photo: processPhoto(worker, workerStorage)}})
+  return {...game, faults, sweep, accept, processPhotos}
+}
+
+test('cleanup retires only abandoned staging while active recovery and recent PUTs stay usable', async t => {
+  const {db, storage, stage, accept, begin, status, spaces, guest, bytes, sweep, faults} = await cleanupGame(t)
+  const abandoned = await stage(spaces[0])
+  const recovering = await stage(spaces[1])
+  const recent = await stage(spaces[2])
+  await db.updateTable('photo_upload_attempts').set({created_at: new Date(Date.now() - 25 * 3600_000)}).execute()
+  for (const attempt of [abandoned, recovering]) faults.age.add(new URL(attempt.url).pathname)
+  assert.equal((await status(recovering.id)).json().state, 'staged')
+  await sweep()
+  assert.equal(await storage.hasObject('staging/' + abandoned.id), false)
+  assert.equal((await status(abandoned.id)).json().state, 'upload_required')
+  for (const {id} of [recent, recovering]) assert.equal((await accept(id)).json().state, 'accepted')
+  const renewed = (await begin(guest.cookie, spaces[0].id, abandoned.id)).json()
+  const put = url => fetch(url, {method: 'PUT', body: bytes, headers: {'content-type': 'image/jpeg'}})
+  assert.ok((await put(renewed.uploadUrl)).ok)
+  assert.ok((await put(abandoned.url)).ok)
+  await sweep()
+  assert.equal(await storage.hasObject('staging/' + abandoned.id), false)
+  assert.equal((await accept(abandoned.id)).json().state, 'accepted')
+})
+
+test('deletion failure leaves rollback recoverable and the worker removes only unreferenced candidates', async t => {
+  const {stage, spaces, accept, status, storage, queue, sweep, faults, db, bytes, join, pins} = await cleanupGame(t)
+  const staged = await stage(spaces[0])
+  const teammate = await join(fixtureId(3), pins.PARTY_GUESTS_PIN)
+  const competing = await stage(spaces[0], teammate.cookie)
+  const gallery = async () => Array.fromAsync(storage.listKeys('gallery/')).then(pages => pages.flat())
+  faults.denyDelete = true
+  await queue.query('revoke execute on function jobs_api.enqueue_photo_processing(uuid) from bingo_app')
+  try {
+    assert.equal((await accept(staged.id)).statusCode, 503)
+  } finally {
+    await queue.query('grant execute on function jobs_api.enqueue_photo_processing(uuid) to bingo_app')
+  }
+  assert.equal((await gallery()).length, 1)
+  faults.denyDelete = false
+  await sweep()
+  assert.equal((await status(staged.id)).json().state, 'staged')
+  faults.denyDelete = true
+  const receipt = (await accept(staged.id)).json()
+  assert.equal(receipt.state, 'accepted')
+  assert.ok(await storage.hasObject('staging/' + staged.id))
+  assert.deepEqual((await status(competing.id, competing.cookie)).json(),
+    {state: 'occupied', photoVersionId: receipt.photoVersionId})
+  const version = await db.selectFrom('photo_versions').where('upload_attempt_id', '=', staged.id)
+    .select(['id', 'source_object_key']).executeTakeFirstOrThrow()
+  assert.equal(version.id, receipt.photoVersionId)
+  faults.denyDelete = false
+  await sweep()
+  await sweep()
+  assert.equal(await storage.hasObject('staging/' + staged.id), false)
+  assert.equal(await storage.hasObject('staging/' + competing.id), false)
+  assert.deepEqual(await gallery(), [version.source_object_key])
+  assert.deepEqual(Buffer.from(await storage.readObject(version.source_object_key)), bytes)
+  assert.deepEqual((await accept(staged.id)).json(), receipt)
+})
+
+test('a sweep during acceptance and loss of the PostgreSQL COMMIT reply preserve the installed gallery', async t => {
+  const {stage, spaces, accept, storage, env, guest, base, bytes, sweep, db, app, processPhotos, closeClients} = await cleanupGame(t)
+  const staged = await stage(spaces[0])
+  const url = new URL(env.DATABASE_URL)
+  const target = {host: url.hostname, port: Number(url.port)}
+  let dropped = false
+  const proxy = net.createServer(client => {
+    const upstream = net.connect(target)
+    client.pipe(upstream)
+    client.on('close', () => upstream.destroy())
+    upstream.on('close', () => client.destroy())
+    upstream.on('error', () => client.destroy())
+    client.on('error', () => upstream.destroy())
+    upstream.on('data', chunk => {
+      if (!dropped && chunk.includes('COMMIT\0')) {
+        dropped = true
+        client.destroy()
+      } else client.write(chunk)
+    })
+  }).listen(0, '127.0.0.1')
+  await once(proxy, 'listening')
+  url.port = proxy.address().port
+  const connection = connectDatabase(url.href)
+  const api = createApp(connection, storage, undefined, env)
+  closeClients.push(async () => {await api.close(); await connection.destroy(); proxy.close()})
+  await api.ready()
+  const locker = new pg.Client({connectionString: env.DATABASE_URL})
+  await locker.connect()
+  let response
+  try {
+    await locker.query('begin')
+    await locker.query('select id from games for update')
+    response = api.inject({method: 'POST', url: base + '/photo-upload-attempts/' + staged.id + '/accept',
+      headers: {cookie: guest.cookie}}).then(reply => reply)
+    let waiting = false
+    for (let i = 0; !waiting && i < 100; i++) {
+      await locker.query('select pg_stat_clear_snapshot()')
+      waiting = (await locker.query('select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))')).rowCount > 0
+      if (!waiting) await delay(20)
+    }
+    assert.ok(waiting, 'acceptance has written its private candidate and is waiting for the game')
+    await sweep()
+    await locker.query('commit')
+  } finally {
+    await locker.end()
+  }
+  assert.equal((await response).statusCode, 503)
+  assert.ok(dropped, 'the database committed before the connection closed')
+  const installed = await db.selectFrom('photo_versions').select('id').executeTakeFirstOrThrow()
+  const receipt = (await accept(staged.id)).json()
+  assert.equal(receipt.state, 'accepted')
+  assert.equal(receipt.photoVersionId, installed.id)
+  await processPhotos()
+  await sweep()
+  assert.equal(await storage.hasObject('staging/' + staged.id), false)
+  assert.deepEqual((await accept(staged.id)).json(), receipt)
+  assert.deepEqual(await db.selectFrom('photo_versions').select('id').execute(), [{id: receipt.photoVersionId}])
+  const grant = await app.inject({url: base + '/boards/' + guest.boardId + '/photos/' + receipt.photoVersionId + '/large',
+    headers: {cookie: guest.cookie}})
+  assert.equal(grant.statusCode, 200)
+  assert.deepEqual(Buffer.from(await (await fetch(grant.json().url)).arrayBuffer()), bytes)
 })
 
 test('all ten lines count once and recovery preserves the original multi-line score after later plays', async t => {

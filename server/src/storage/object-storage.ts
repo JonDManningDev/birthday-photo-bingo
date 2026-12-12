@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, paginateListObjectsV2, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 export class PhotoTooLarge extends Error {}
@@ -32,14 +32,18 @@ export function createObjectStorage(settings: Record<string, string | undefined>
     signUpload(key: string) {
       return getSignedUrl(signer, new PutObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 300 })
     },
-    async hasObject(key: string) {
+    async objectLastModified(key: string) {
       try {
-        await reader.send(new HeadObjectCommand({Bucket: bucket, Key: key}))
-        return true
+        const result = await reader.send(new HeadObjectCommand({Bucket: bucket, Key: key}))
+        if (!result.LastModified) throw new Error('Missing object timestamp.')
+        return result.LastModified
       } catch (error) {
-        if (error instanceof Error && error.name === 'NotFound') return false
+        if (error instanceof Error && error.name === 'NotFound') return null
         throw error
       }
+    },
+    async hasObject(key: string) {
+      return await this.objectLastModified(key) !== null
     },
     async readObject(key: string): Promise<Uint8Array> {
       const object = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
@@ -69,7 +73,13 @@ export function createObjectStorage(settings: Record<string, string | undefined>
       await reader.send(new PutObjectCommand({Bucket: bucket, Key: key, Body: body, ContentType: contentType}))
     },
     async deleteObject(key: string) {
-      await reader.send(new DeleteObjectCommand({Bucket: bucket, Key: key}))
+      await reader.send(new DeleteObjectCommand({Bucket: bucket, Key: key}), {abortSignal: AbortSignal.timeout(3000)})
+    },
+    async *listKeys(prefix: string) {
+      for await (const page of paginateListObjectsV2({client: reader}, {Bucket: bucket, Prefix: prefix})) {
+        const keys = page.Contents?.flatMap(object => object.Key ?? [])
+        if (keys?.length) yield keys
+      }
     },
     close() {
       reader.destroy()

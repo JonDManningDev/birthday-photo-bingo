@@ -203,9 +203,17 @@ During play the server scores the first accepted photo for a space before its pr
 
 Run `npm.cmd run test:local:photo-upload` to exercise the Fastify routes with disposable PostgreSQL and Garage. The suite checks upload limits, metadata, signed write replay, cutoff ordering, all ten lines, contested milestones, enqueue rollback and competing accepts. A five-minute PUT grants access to one private staging key for an attempt on the submitting device’s board space.
 
-Send a prepared `image/jpeg` of at most 2,097,152 bytes and 2,048 pixels on either edge. The API checks the stored declaration, rejects embedded metadata and trailing data, and decodes the complete image. It saves the verified bytes unchanged under `gallery/<photo-version-uuid>.jpg` before recording acceptance. The accepted source and large view share that object. The API accepts no new PNG or HEIC originals. For stricter local checks only, lower `PHOTO_MAX_BYTES` or `PHOTO_MAX_EDGE` before API startup. Values above the contract limits prevent startup. Remove any old `PHOTO_MAX_PIXELS` setting.
+Send a prepared `image/jpeg` of at most 2,097,152 bytes and 2,048 pixels on either edge. The API checks the stored declaration, rejects embedded metadata and trailing data, and decodes the complete image. It saves the verified bytes unchanged under `gallery/` before recording acceptance. The accepted source and large view share that object. The API accepts no new PNG or HEIC originals. For stricter local checks only, lower `PHOTO_MAX_BYTES` or `PHOTO_MAX_EDGE` before API startup. Values above the contract limits prevent startup. Remove any old `PHOTO_MAX_PIXELS` setting.
 
 Before gallery preparation, a desktop Chrome run through the loopback HTTPS gateway exercised camera cancellation in English and library selection in Spanish. While the signed PUT was held in flight, the guest opened a different challenge and returned to the original. After the PUT completed, the authenticated storage read matched the selected PNG. Physical camera capture and Safari suspension require the iPhone rehearsal.
+
+### Temporary photo storage
+
+The API tries to delete staging immediately after acceptance. A failed delete leaves the receipt and score intact. The media worker schedules `cleanup_photo_uploads` every 15 minutes. It removes staging for completed spaces, including competing submissions and signed PUTs replayed after acceptance. For an open space, the attempt and staged file must both be inactive for 24 hours. Status recovery, a renewed grant or an acceptance retry restarts that window. An expired attempt can get a new staging key under the same attempt ID.
+
+If cleanup fails, restore the worker's access to PostgreSQL and its private bucket, including permission to list objects. Restart the worker if needed. Graphile tries the job up to four times and the next scheduled sweep checks again, including after a restart. An enqueue rollback leaves staging available for recovery. Never empty a prefix manually.
+
+To verify retention safely, run `npm.cmd run test:local:photo-upload` and `npm.cmd run test:local:photo-processing` from the root. Both create disposable projects. The latter compares Garage listings with version links and checks authorized reads. Expect one unchanged gallery JPEG and one thumbnail per ready new version. Include superseded versions when counting. Legacy originals and their separate renditions remain. Record counts and job outcomes only. Keep object names, signed URLs, credentials and images private.
 
 ### Inspect the game log
 

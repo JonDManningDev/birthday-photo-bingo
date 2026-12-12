@@ -73,14 +73,18 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   clients.push(() => queue.end(), () => storage.close())
   const rendition = (id, kind, team = guest, cookie = guest.cookie) =>
     request('/boards/' + team.boardId + '/photos/' + id + '/' + kind, 'GET', cookie)
+  const grants = new Map()
   const accepted = async (space, bytes, cookie = guest.cookie) => {
     const attempt = '/photo-upload-attempts/' + randomUUID()
     const begin = await request(attempt, 'PUT', cookie, {boardSpaceId: spaces[space].id})
     assert.equal(begin.status, 200)
-    assert.ok((await fetch((await begin.json()).uploadUrl, {method: 'PUT', body: bytes, headers: {'content-type': 'image/jpeg'}})).ok)
+    const {uploadUrl} = await begin.json()
+    assert.ok((await fetch(uploadUrl, {method: 'PUT', body: bytes, headers: {'content-type': 'image/jpeg'}})).ok)
     const result = await request(attempt + '/accept', 'POST', cookie)
     assert.equal(result.status, 200)
-    return result.json()
+    const receipt = await result.json()
+    grants.set(receipt.attemptId, uploadUrl)
+    return receipt
   }
   const waitForStatus = (space, status) => until(async () => (await board()).spaces[space].processingStatus === status, status)
   async function checkJpeg(id, kind, width, height, portrait = false) {
@@ -111,10 +115,21 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     credentials: {accessKeyId: config.S3_ACCESS_KEY_ID, secretAccessKey: config.S3_SECRET_ACCESS_KEY},
   })
   clients.push(() => objects.destroy())
+  async function sweep() {
+    const {rows: [job]} = await queue.query("select id from graphile_worker.add_job('cleanup_photo_uploads')")
+    await until(async () => !(await queue.query('select id from graphile_worker.jobs where id = $1',
+      [job.id])).rowCount, 'photo cleanup')
+  }
+  async function sourceKey(id) {
+    const {rows: [version]} = await queue.query('select source_object_key from photo_versions where id = $1', [id])
+    return version.source_object_key
+  }
   async function checkPermanentPhotos(ids) {
     const listing = await objects.send(new ListObjectsV2Command({Bucket: config.S3_BUCKET}))
-    assert.deepEqual(listing.Contents.map(o => o.Key).filter(key => !key.startsWith('staging/')).sort(),
-      ids.flatMap(id => ['gallery/' + id + '.jpg', 'renditions/' + id + '/thumbnail.jpg']).sort())
+    const {rows} = await queue.query('select id, source_object_key from photo_versions')
+    assert.deepEqual(rows.map(v => v.id).sort(), ids.sort())
+    assert.deepEqual(listing.Contents.map(o => o.Key).sort(),
+      rows.flatMap(v => [v.source_object_key, 'renditions/' + v.id + '/thumbnail.jpg']).sort())
   }
   async function portrait(width, height) {
     return sharp({create: {width, height, channels: 3, background: 'red'}})
@@ -122,10 +137,16 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       .jpeg({quality: 89}).toBuffer()
   }
   const small = await portrait(64, 96)
-  const {photoVersionId: firstVersion} = await accepted(0, small)
+  const first = await accepted(0, small)
+  const firstVersion = first.photoVersionId
   await t.test('only the unchanged gallery JPEG and a proportional thumbnail are kept, with board-scoped grants', async () => {
     await waitForStatus(0, 'ready')
     await checkPermanentPhotos([firstVersion])
+    const path = '/photo-upload-attempts/' + first.attemptId
+    assert.ok((await fetch(grants.get(first.attemptId), {method: 'PUT', body: 'late replay'})).ok)
+    await sweep()
+    await checkPermanentPhotos([firstVersion])
+    assert.deepEqual(await (await request(path + '/accept', 'POST', guest.cookie)).json(), first)
     for (const cookie of [crew.cookie, guest.cookie]) {
       assert.equal((await request('/host/log', 'GET', cookie)).status, 403)
     }
@@ -146,7 +167,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       assert.equal((await rendition(firstVersion, kind, guest, '')).status, 401)
     }
     assert.equal((await rendition(firstVersion, 'source')).status, 400)
-    assert.equal((await fetch(config.S3_ENDPOINT + '/' + config.S3_BUCKET + '/gallery/' + firstVersion + '.jpg')).status, 403)
+    assert.equal((await fetch(config.S3_ENDPOINT + '/' + config.S3_BUCKET + '/' + await sourceKey(firstVersion))).status, 403)
   })
 
   await t.test('killing a worker after its thumbnail PUT preserves the gallery and resumes only that job', async () => {
@@ -177,7 +198,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       assert.equal((await board()).spaces[1].processingStatus, 'pending')
       assert.deepEqual((await photoLog(id)).map(e => e.type), ['submission'])
       assert.equal((await rendition(id, 'thumbnail')).status, 404)
-      assert.deepEqual(Buffer.from(await storage.readObject('gallery/' + id + '.jpg')), jpeg)
+      assert.deepEqual(Buffer.from(await storage.readObject(await sourceKey(id))), jpeg)
       const {rows: [job]} = await queue.query('select locked_by from graphile_worker.jobs where key = $1', ['process_photo:' + id])
       assert.ok(job.locked_by)
       compose(['kill', '-s', 'SIGKILL', 'worker'])
@@ -250,7 +271,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
         [['processing_failed', 'failed'], ['submission', 'failed']])
       assert.deepEqual((await board()).score, score)
       assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
-      assert.deepEqual(Buffer.from(await storage.readObject('gallery/' + id + '.jpg')), jpeg)
+      assert.deepEqual(Buffer.from(await storage.readObject(await sourceKey(id))), jpeg)
       assert.equal((await rendition(id, 'thumbnail')).status, 404)
     } finally {
       writeFileSync(workerFile, original)
@@ -382,6 +403,8 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       await db.end()
       compose(['start', 'worker'])
     }
+    await sweep()
+    await sweep()
     for (const {space, id, bytes, large, thumbnail} of originals) {
       await waitForStatus(space, 'ready')
       assert.notDeepEqual(await checkJpeg(id, 'large', ...large), bytes)

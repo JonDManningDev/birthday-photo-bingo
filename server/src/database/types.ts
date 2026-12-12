@@ -133,6 +133,7 @@ export interface PhotoUploadAttempts {
   created_at: Generated<Timestamp>;
   failure_code: string | null;
   id: string;
+  last_activity_at: Timestamp | null;
   staging_object_key: string;
   status: Generated<string>;
   team_session_id: string;

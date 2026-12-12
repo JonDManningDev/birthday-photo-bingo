@@ -30,13 +30,13 @@ export async function beginPhotoUpload(db: Kysely<DB>, session: Session, gameId:
       return {state: 'occupied', photoVersionId: space.current_photo_version_id} as const
     }
 
-    await tx.insertInto('photo_upload_attempts').values({
+    const attempt = await tx.insertInto('photo_upload_attempts').values({
       id: attemptId, board_space_id: boardSpaceId, team_session_id: session.sessionId,
       staging_object_key: 'staging/' + attemptId,
-    }).onConflict(c => c.column('id').doNothing()).execute()
-    const attempt = await tx.selectFrom('photo_upload_attempts').select('staging_object_key')
-      .where('id', '=', attemptId).where('board_space_id', '=', boardSpaceId)
-      .where('team_session_id', '=', session.sessionId).executeTakeFirst()
+    }).onConflict(c => c.column('id').doUpdateSet({last_activity_at: sql<Date>`clock_timestamp()`, status: 'pending'})
+      .where('photo_upload_attempts.board_space_id', '=', boardSpaceId)
+      .where('photo_upload_attempts.team_session_id', '=', session.sessionId))
+      .returning('staging_object_key').executeTakeFirst()
     if (!attempt) return {error: 'attempt_conflict'} as const
     return {state: 'upload_required', attemptId, key: attempt.staging_object_key} as const
   })
@@ -74,12 +74,18 @@ async function readAcceptedReceipt(db: Kysely<DB>, attemptId: string, session: S
   return {state: 'accepted' as const, ...photo, acceptedAt: version.acceptedAt.toISOString(), score}
 }
 
+// Serialize recovery with expiry before reading bytes or reporting them to the phone.
+function resumeAttempt(db: Kysely<DB>, session: Session, attemptId: string) {
+  return db.updateTable('photo_upload_attempts as a').from('board_spaces as s')
+    .set({last_activity_at: sql<Date>`clock_timestamp()`}).whereRef('s.id', '=', 'a.board_space_id')
+    .where('a.id', '=', attemptId).where('a.team_session_id', '=', session.sessionId)
+    .where('s.board_id', '=', session.boardId)
+    .returning(['a.staging_object_key', 'a.board_space_id', 's.current_photo_version_id']).executeTakeFirst()
+}
+
 export async function readPhotoUpload(db: Kysely<DB>, storage: ReturnType<typeof createObjectStorage>,
   session: Session, attemptId: string) {
-  const attempt = await db.selectFrom('photo_upload_attempts as a').innerJoin('board_spaces as s', 's.id', 'a.board_space_id')
-    .select(['a.staging_object_key', 's.current_photo_version_id'])
-    .where('a.id', '=', attemptId).where('a.team_session_id', '=', session.sessionId)
-    .where('s.board_id', '=', session.boardId).executeTakeFirst()
+  const attempt = await resumeAttempt(db, session, attemptId)
   if (!attempt) return null
   if (attempt.current_photo_version_id) {
     return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: attempt.current_photo_version_id} as const
@@ -92,9 +98,7 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
   limits: PhotoLimits, session: Session, gameId: string, attemptId: string) {
   const receipt = await readAcceptedReceipt(db, attemptId, session)
   if (receipt) return receipt
-  const attempt = await db.selectFrom('photo_upload_attempts as a').innerJoin('board_spaces as s', 's.id', 'a.board_space_id')
-    .select(['a.staging_object_key', 'a.board_space_id', 's.current_photo_version_id']).where('a.id', '=', attemptId)
-    .where('a.team_session_id', '=', session.sessionId).where('s.board_id', '=', session.boardId).executeTakeFirst()
+  const attempt = await resumeAttempt(db, session, attemptId)
   if (!attempt) return {error: 'attempt_not_found'} as const
   if (attempt.current_photo_version_id) {
     return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: attempt.current_photo_version_id} as const
@@ -105,14 +109,22 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
     staged = await storage.readStagedPhoto(attempt.staging_object_key, limits.maxBytes)
   } catch (error) {
     if (error instanceof PhotoTooLarge) return {error: 'image_too_large'} as const
-    if (error instanceof Error && error.name === 'NoSuchKey') return {error: 'upload_missing'} as const
+    if (error instanceof Error && error.name === 'NoSuchKey') {
+      // A concurrent acceptance can remove staging after the first lookup.
+      const current = await db.selectFrom('board_spaces').where('id', '=', attempt.board_space_id)
+        .select('current_photo_version_id').executeTakeFirstOrThrow()
+      if (current.current_photo_version_id) {
+        return await readAcceptedReceipt(db, attemptId, session) ?? {state: 'occupied', photoVersionId: current.current_photo_version_id} as const
+      }
+      return {error: 'upload_missing'} as const
+    }
     throw error
   }
   const {bytes, contentType} = staged
   const verified = await verifyPhoto(bytes, contentType, limits.maxEdge)
   if ('error' in verified) return verified
   const versionId = randomUUID()
-  const sourceKey = 'gallery/' + versionId + '.jpg'
+  const sourceKey = 'gallery/' + attempt.staging_object_key.slice('staging/'.length) + '/' + versionId + '.jpg'
   await storage.writeObject(sourceKey, bytes, verified.mediaType)
 
   try {
@@ -128,13 +140,16 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
       }
       if (!game.started_at) return {error: 'before_start'} as const
       if (!space.game_challenge_id) return {error: 'free_space'} as const
+      // Expiry retires this staging key and every candidate written under its generation.
+      const accepted = await tx.updateTable('photo_upload_attempts').set({status: 'accepted', failure_code: null})
+        .where('id', '=', attemptId).where('staging_object_key', '=', attempt.staging_object_key).executeTakeFirst()
+      if (!accepted.numUpdatedRows) return {error: 'upload_missing'} as const
       await tx.insertInto('photo_versions').values({
         id: versionId, upload_attempt_id: attemptId, board_space_id: space.id, source_object_key: sourceKey,
         large_object_key: sourceKey, source_size_bytes: bytes.byteLength, source_media_type: verified.mediaType,
         accepted_at: sql<Date>`clock_timestamp()`, is_scoring_eligible: !game.ended_at,
       }).execute()
       await tx.updateTable('board_spaces').set({current_photo_version_id: versionId}).where('id', '=', space.id).execute()
-      await tx.updateTable('photo_upload_attempts').set({status: 'accepted', failure_code: null}).where('id', '=', attemptId).execute()
       if (!game.ended_at) {
         const event = await tx.insertInto('scoring_events').values({
           game_id: gameId, team_id: session.team.id, event_type: 'submission', photo_version_id: versionId,
@@ -156,7 +171,9 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
       await sql`select jobs_api.enqueue_photo_processing(${versionId}::uuid)`.execute(tx)
       return (await readAcceptedReceipt(tx, attemptId, session))!
     })
-    if (!('photoVersionId' in result) || result.photoVersionId !== versionId) await storage.deleteObject(sourceKey)
+    // Cleanup is independent of the committed receipt. The worker retries failed deletions.
+    if ('photoVersionId' in result) await storage.deleteObject(attempt.staging_object_key).catch(() => {})
+    if (!('photoVersionId' in result) || result.photoVersionId !== versionId) await storage.deleteObject(sourceKey).catch(() => {})
     return result
   } catch (error) {
     // A connection loss during COMMIT can hide a successful acceptance. Wait for its
@@ -165,7 +182,7 @@ export async function acceptPhotoUpload(db: Kysely<DB>, storage: ReturnType<type
       await tx.selectFrom('board_spaces').where('id', '=', attempt.board_space_id).select('id').forUpdate().execute()
       return tx.selectFrom('photo_versions').where('id', '=', versionId).select('id').executeTakeFirst()
     })
-    if (!installed) await storage.deleteObject(sourceKey)
+    if (!installed) await storage.deleteObject(sourceKey).catch(() => {})
     throw error
   }
 }
