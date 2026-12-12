@@ -201,6 +201,12 @@ Run `npm.cmd run test:local:photo-upload` to exercise the registered Fastify rou
 
 A desktop Chrome run through the loopback HTTPS gateway exercised camera cancellation in English and library selection in Spanish. While the signed PUT was held in flight, the guest opened a different challenge and returned to the original. After the PUT completed, the authenticated storage read matched the selected PNG. Physical camera capture and Safari suspension require the iPhone rehearsal.
 
+### Inspect the game log
+
+During play or after End, sign in to **Host controls** and open **Game log** (**Registro del juego**). Search for a team and select an event type. Expand a play to see its server timestamp, new bingo lines, milestone bonuses, points and available thumbnail. An upload initiation records the attempt. Acceptance determines whether the photo earns credit. **Refresh log** fetches the latest entries, including late submissions after End.
+
+The disposable `npm.cmd run test:local:photo-upload` suite also checks the host log. It covers separate team openings, a single photo completing two lines, zero-point and late submissions, and authorization for both the log and its private thumbnails.
+
 ### View and recover an accepted photo
 
 Open a completed challenge. During conversion its detail confirms the photo was saved. When the thumbnail appears, tap **Enlarge photo** or **Ampliar foto** to open the large JPEG. Close the viewer to return to the thumbnail. Each open requests a five-minute private GET for that rendition of the board's current version. A failed image load requests a fresh grant once. An exhausted conversion keeps the photo linked and tells the guest that the host can recover its previews.
