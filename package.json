@@ -46,6 +46,7 @@
     "local:retry-photo": "node scripts/local-retry-photo.mjs",
     "test:local:host-access": "tsx --test scripts/test-host-access.mjs",
     "test:local:readiness": "tsx --test scripts/test-game-readiness.mjs",
+    "test:local:recovery": "npm run build --workspace client && tsx --test scripts/test-gallery-recovery.mjs",
     "test:local:gallery": "npm run build --workspace client && tsx --test scripts/test-gallery.mjs"
   },
   "devDependencies": {

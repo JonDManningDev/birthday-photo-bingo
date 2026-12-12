@@ -45,7 +45,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     })
     if (document.visibilityState === 'visible') setReload(value => value + 1)
   }, [])
-  const {drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
+  const {warn, drafts, select, uploadDraft, uploads, submit, recoverBoard, award, dismissAward} = usePhotoUploads(gameId, session, restoreSession, refreshBoard)
   const cachedBoard = useRef<TeamBoard | undefined>(undefined)
   const lastSession = useRef<BoardSession | undefined>(undefined)
   const lastTile = useRef<string | null>(null)
@@ -81,7 +81,8 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
           observePhase(result.board.phase)
         }
         if (cachedBoard.current && document.visibilityState === 'visible') {
-          recoverBoard(cachedBoard.current, lastSession.current !== session)
+          await recoverBoard(cachedBoard.current, lastSession.current !== session, controller.signal)
+          if (controller.signal.aborted) return
           lastSession.current = session
         }
       } catch (error) {
@@ -137,6 +138,7 @@ export function useBoardPage({gameId, session, language, restoreSession, navigat
     presented={award.presented} dismiss={dismissAward} />
   const title = selected?.challenge?.title[language] ?? words.free
   const content = <>
+    {warn && <p aria-live="polite">{uploadWords.memoryOnly}</p>}
     {failed && <div role="alert"><p>{copy[language].unavailable}</p><button onClick={() => setReload(value => value + 1)}>{copy[language].retry}</button></div>}
     {!board && !failed && <p role="status">{copy[language].loading}</p>}
     {phase === 'ended' && <p role="status">{words.cutoff}</p>}
