@@ -334,6 +334,35 @@ The client tests exercise these timers and recovery after an offline return. In 
 
 The `test:local:board` suite also checks leaderboard totals, ties, zero scores, session expiry and game isolation. In an isolated desktop Chrome 158.0.8127.109 session, a disposable game showed totals of 7, 6, 6 and 5 at ranks 1, 2, 2 and 3. Both languages fit at 320 × 430 with normal and 150% text. The walkthrough covered direct entry, Back and Forward, an interrupted read and retry, and session expiry. Returning to the picker restored the selected HEIC file. A delayed PNG transfer completed once while standings were open. The browser harness forwarded the signed PUT to disposable Garage with a test CORS response header. The two-phone Safari run remains pending.
 
+### Scoring verification, December 11, 2026
+
+On Windows at `72705fd` with Node 22.22.2 and npm 12.2.1, a fresh `npm.cmd ci` left the lockfile unchanged. With `DOCKER_HOST` set to an unreachable loopback port, `npm.cmd run verify` passed type checks, lint, two Compose checks, 33 client tests, the API health test and both builds.
+
+`npm.cmd run verify:local` passed all eight disposable suites (38 reported tests including nested cases, zero skipped) and the isolated reset with Docker Compose 5.8.1 and Linux engine 29.10.1. This run left the saved phone project untouched.
+
+| Check | Observed result |
+| --- | --- |
+| Populated upgrade from 006, repeated setup and reseed | The existing session read Party Guests at two points and Birthday Crew’s board showed zero. Event order, board assignments, photo links and all ten source files survived. |
+| Registered upload routes and Garage | Exactly one team won the contested bonus, for a 2–1 lead. Recovering a prior four-point receipt after later plays returned its original awards. |
+| Linux API and worker | The first row retained two points through preview failure and repair. After shutdown, setup and media restart, the original cookie restored the same session, board, score and first photo version. Both private JPEG sizes decoded upright. |
+
+### Two-iPhone scoring rehearsal
+
+**Pending.** Record the tested commit, Wi-Fi network, each iPhone model, iOS and Safari versions, language, starting positions, actual scores and timings here. The following are expected outcomes for [#42](https://github.com/JonDManningDev/birthday-photo-bingo/issues/42).
+
+1. Upgrade the saved game in its original checkout with its existing `.local` credentials. Wait for uploads and jobs to finish. Stop the gateway and run `npm.cmd run local:down` with the [same project settings](#start-the-windows-rehearsal). Back up the settings and all three volumes together while stopped. Run `local:setup`, `local:types:check` and `local:phone` in order. Never reset this project. Compare sessions, assignments, version links and readable photos before and after.
+2. Resume Party Guests in Safari on one phone and join it on the other. Use English on one and Spanish on the other. Confirm positions 1, 2, 3, 4, 7, 12, 15 and 16 count, row 1 is highlighted, Party Guests has one bingo and one bonus for two points, and Birthday Crew has zero. Expect no old popup. If the board has advanced, reproduce those eight positions with test photos in a fresh game.
+3. Upload **Party colors / Colores** (5), **Best slice / El pastel** (6), then **Party hats / Sombreros** (8). Time each final Upload tap to another usable challenge, including navigation. Keep the next challenge open during the last transfer. With milestones 2 and 3 open, expect one popup on the sender for two lines and two bonuses. Dismiss it and check that the open challenge retains focus and any selected file.
+4. Return to the board. Check row 2 and column 4 together. Reopen Safari on the sender and refresh the teammate’s board. Both phones should show three bingos, three bonuses and six points across the board and standings without a second popup.
+
+#### Race in a separate game
+
+In a separate shell, use the [phone setup](#start-the-windows-rehearsal) with a fresh `birthday-photo-bingo-test-<unique-id>` project. If the saved gateway is running, choose free certificate, app, storage and API ports such as 24542–24545. Verify the new root fingerprint. Use fresh private Safari sessions to protect the regular sessions because cookies on the same host span ports.
+
+1. Join opposite teams. On each board fill 1, 2, 3, 5, 6 and 7 with test photos. Check the alphabetical tie at zero. Tap Upload together on position 4. Both teams finish row 1. Exactly one wins the bonus for a 2–1 lead on both phones.
+2. Have the trailing team submit 8 while the leader watches the standings. Expect the lead to change to 3–2. The original leader then submits 8 for a tie at first with two bingos, one bonus and three points each.
+3. Use Safari network inspection or temporary gateway counts to measure visible standings checks about five seconds apart, no checks while hidden, one refresh on return and no idle board polling once previews settle. Record only timings, route names and statuses per phone. Stop the disposable gateway and run `npm.cmd run local:down` in its shell.
+
 ## Planned device and hosted testing
 
 The guest submission path and media processing use the phone gateway above. The development PC has BlueStacks available for Android browser checks.
