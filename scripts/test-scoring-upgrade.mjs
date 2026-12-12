@@ -93,6 +93,7 @@ test('upgrade preserves the rehearsal and replays eligible first versions in dat
     ...Array.from({length: 8}, (_, i) => [guests, 3 + i, 'submission', fixtureId(900 + i), true]),
   ])
   run('local:setup')
+  run('local:prepare')
   run('local:seed')
   assert.deepEqual(await history(), events)
   assert.deepEqual(await snapshot(), before)

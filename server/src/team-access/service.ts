@@ -15,25 +15,33 @@ export async function listTeams(db: Kysely<DB>, gameId: string) {
 }
 
 export async function joinTeam(db: Kysely<DB>, gameId: string, teamId: string, pin: string) {
-  const team = await db.selectFrom('teams').innerJoin('boards', 'boards.team_id', 'teams.id')
-    .select(['teams.id', 'teams.pin_hash', 'teams.display_name', 'boards.id as boardId'])
+  const team = await db.selectFrom('teams').select(['id', 'pin_hash'])
     .where('teams.game_id', '=', gameId).where('teams.id', '=', teamId).executeTakeFirst()
   if (!team?.pin_hash || !await verifyPin(pin, team.pin_hash)) return null
 
   const token = randomBytes(32).toString('base64url')
-  const session = await db.insertInto('team_sessions').values({
+  await db.insertInto('team_sessions').values({
     team_id: team.id, token_hash: tokenHash(token),
     expires_at: sql<Date>`current_timestamp + ${sessionSeconds} * interval '1 second'`,
-  }).returning('id').executeTakeFirstOrThrow()
-  return { token, context: { sessionId: session.id, team: { id: team.id, displayName: team.display_name }, boardId: team.boardId } }
+  }).execute()
+  const context = await readTeamSession(db, gameId, token)
+  return context && {token, context}
 }
 
 export async function readTeamSession(db: Kysely<DB>, gameId: string, token?: string) {
   if (!token) return null
   const row = await db.selectFrom('team_sessions as s')
-    .innerJoin('teams as t', 't.id', 's.team_id').innerJoin('boards as b', 'b.team_id', 't.id')
-    .select(['s.id as sessionId', 't.id as teamId', 't.display_name as displayName', 'b.id as boardId'])
+    .innerJoin('teams as t', 't.id', 's.team_id')
+    .innerJoin('games as g', 'g.id', 't.game_id')
+    .leftJoin('boards as b', 'b.team_id', 't.id')
+    .select(['s.id as sessionId', 't.id as teamId', 't.display_name as displayName', 't.is_host_team',
+      'g.id as gameId', 'g.started_at', 'g.ended_at', 'b.id as boardId'])
     .where('t.game_id', '=', gameId).where('s.token_hash', '=', tokenHash(token))
     .where('s.revoked_at', 'is', null).where('s.expires_at', '>', sql<Date>`current_timestamp`).executeTakeFirst()
-  return row ? { sessionId: row.sessionId, boardId: row.boardId, team: { id: row.teamId, displayName: row.displayName } } : null
+  if (!row) return null
+  return {
+    sessionId: row.sessionId, boardId: row.started_at ? row.boardId : null, hostAccess: null,
+    game: {id: row.gameId, phase: row.ended_at ? 'ended' : row.started_at ? 'playing' : 'before_start'},
+    team: {id: row.teamId, displayName: row.displayName, isHostTeam: row.is_host_team},
+  } as const
 }

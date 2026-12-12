@@ -3,11 +3,14 @@ export interface Team {
   displayName: string
 }
 
-export interface SessionContext {
-  team: Team
+export type SessionContext = {
+  team: Team & {isHostTeam: boolean}
+  game: {id: string, phase: 'before_start' | 'playing' | 'ended'}
   sessionId: string
-  boardId: string
-}
+  hostAccess: {expiresAt: string} | null
+} & ({boardId: string} | {boardId: null})
+
+export type BoardSession = SessionContext & {boardId: string}
 
 export interface ListedTeam extends Team {
   alreadyJoined: boolean

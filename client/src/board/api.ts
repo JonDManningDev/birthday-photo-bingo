@@ -1,6 +1,6 @@
 import type { LineKey, ScoreTotals } from '../score'
 import type { Language } from '../team-access/language'
-import { readConditional, TeamAccessError, type SessionContext } from '../team-access/api'
+import { readConditional, TeamAccessError, type BoardSession } from '../team-access/api'
 
 export interface Challenge {
   title: Record<Language, string>
@@ -26,7 +26,7 @@ export interface TeamBoard {
   spaces: BoardSpace[]
 }
 
-export async function readBoard(gameId: string, session: SessionContext, signal: AbortSignal, etag?: string) {
+export async function readBoard(gameId: string, session: BoardSession, signal: AbortSignal, etag?: string) {
   const path = '/api/games/' + encodeURIComponent(gameId) + '/boards/' + encodeURIComponent(session.boardId)
   const result = await readConditional<TeamBoard>(path, session.sessionId, signal, etag)
   if (!result) return null

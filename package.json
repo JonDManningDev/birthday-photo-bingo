@@ -30,6 +30,7 @@
     "local:types": "tsx scripts/local-database.mjs types",
     "local:types:check": "tsx scripts/local-database.mjs types:check",
     "local:seed": "tsx scripts/local-database.mjs seed",
+    "local:prepare": "tsx scripts/local-database.mjs prepare",
     "verify:local": "tsx scripts/verify-local.mjs",
     "local:reset:destructive": "node scripts/local-services.mjs destroy-volumes && npm run local:setup",
     "test:local:photo-upload": "tsx --test scripts/test-photo-upload.mjs",

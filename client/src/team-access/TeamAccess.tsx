@@ -64,8 +64,17 @@ export function TeamAccess({ gameId, language, changeLanguage }: { gameId: strin
     }
   }, [view.kind])
 
-  if (view.kind === 'joined') return <JoinedGame key={view.session.sessionId} gameId={gameId} session={view.session}
-    language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+  if (view.kind === 'joined') {
+    const {session} = view
+    if (session.boardId === null) return <GameShell language={language} changeLanguage={changeLanguage} title={words.waiting}>
+      <section className={styles.panel}>
+        <h2>{session.team.displayName}</h2>
+        <p role="status">{words.joined}</p>
+      </section>
+    </GameShell>
+    return <JoinedGame key={session.sessionId} gameId={gameId} session={session}
+      language={language} changeLanguage={changeLanguage} restoreSession={restoreSession} />
+  }
 
   return <GameShell language={language} changeLanguage={changeLanguage} title={words.title}>{accessPage()}</GameShell>
 

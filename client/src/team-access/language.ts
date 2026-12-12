@@ -2,6 +2,8 @@ import {readStoredValue} from '../storage'
 
 export const copy = {
   en: {
+    waiting: 'Waiting for the host',
+    joined: 'You’re on the team! You can upload photos when the host starts the game.',
     title: 'Birthday Photo Bingo', choose: 'Choose your team', already: 'Already joined',
     pin: '4-digit team PIN', join: 'Join team', joining: 'Joining…', back: 'Choose another team',
     loading: 'Opening your game…', retry: 'Try again', empty: 'There are no teams at this party link.',
@@ -11,6 +13,8 @@ export const copy = {
     unavailable: 'Couldn’t reach the game. Check your connection and try again.',
   },
   es: {
+    waiting: 'Esperando al anfitrión',
+    joined: '¡Ya eres parte del equipo! Podrás subir fotos cuando el anfitrión inicie el juego.',
     title: 'Bingo de fotos de cumpleaños', choose: 'Elige tu equipo', already: 'Ya se unieron',
     pin: 'PIN de 4 dígitos del equipo', join: 'Unirme al equipo', joining: 'Uniéndote…', back: 'Elegir otro equipo',
     loading: 'Abriendo tu juego…', retry: 'Volver a intentar', empty: 'No hay equipos en este enlace de la fiesta.',

@@ -14,8 +14,12 @@ export const errorSchema = {
   type: 'object', required: ['code', 'requestId'], properties: { code: { type: 'string' }, requestId: { type: 'string' } },
 } as const
 export const sessionContext = {
-  type: 'object', required: ['sessionId', 'boardId', 'team'], properties: {
-    sessionId: uuid, boardId: uuid, team: { type: 'object', required: ['id', 'displayName'], properties: teamProperties },
+  type: 'object', required: ['sessionId', 'boardId', 'team', 'game', 'hostAccess'], properties: {
+    sessionId: uuid, boardId: {...uuid, nullable: true}, hostAccess: {type: 'null'},
+    team: {type: 'object', required: ['id', 'displayName', 'isHostTeam'],
+      properties: {...teamProperties, isHostTeam: {type: 'boolean'}}},
+    game: {type: 'object', required: ['id', 'phase'],
+      properties: {id: uuid, phase: {type: 'string', enum: ['before_start', 'playing', 'ended']}}},
   },
 } as const
 
