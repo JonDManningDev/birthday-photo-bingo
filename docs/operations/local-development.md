@@ -355,7 +355,15 @@ An outstanding attempt belongs to a space that still has no accepted photo. The 
 
 The visible overview checks every five seconds during play. After End, use **Refresh** to see new late photos or changes to previews alongside the final standings. Switch back to your board to continue a draft or see awards earned while monitoring.
 
-Run `npm.cmd run test:local:readiness` for host access, conditional reads and competing attempts. Run `npm.cmd run test:local:photo-upload` for final standings and late photos, and `npm.cmd run test:local:photo-processing` for preview failure and recovery.
+### End scoring
+
+Choose **End game** (**Terminar juego**) to review outstanding attempts and accepted photos awaiting previews. **Keep playing** (**Seguir jugando**) cancels without changing the game. **End scoring** (**Cerrar puntuación**) fixes the cutoff permanently. A second phone or a retry after a lost response gets the original cutoff. The game log identifies the host session that ended scoring.
+
+The server counts photos accepted before End even when the previews fail or finish later. A photo first accepted after End is saved as late and earns no points, including when its upload began during play.
+
+Run `npm.cmd run test:local:readiness` for host access, conditional reads, competing attempts and two hosts confirming End on either side of photo acceptance. Run `npm.cmd run test:local:photo-upload` for final standings and late photos, and `npm.cmd run test:local:photo-processing` for preview failure and recovery across End.
+
+The Windows desktop Chrome 158 walkthrough used separate host and guest sessions with disposable local services. At 320 × 540 the host saw one outstanding attempt and three accepted photos awaiting previews, canceled in both languages, then confirmed in Spanish with text enlarged to 125%. A simulated connection failure allowed a retry. At 320 × 480 the returning guest’s staged fourth photo completed the row after End and showed a late status with zero points and no celebration. The host could refresh the final standings and open the log. Safari and BlueStacks remain separate rehearsal checks.
 
 ### Join a team from a local browser
 

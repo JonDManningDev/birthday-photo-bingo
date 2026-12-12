@@ -79,7 +79,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     assert.ok((await fetch((await begin.json()).uploadUrl, {method: 'PUT', body: bytes})).ok)
     const result = await request(attempt + '/accept', 'POST', guest.cookie)
     assert.equal(result.status, 200)
-    return (await result.json()).photoVersionId
+    return result.json()
   }
   const waitForStatus = (space, status) => until(async () => (await board()).spaces[space].processingStatus === status, status)
   async function checkJpeg(id, kind, width, height, portrait = false) {
@@ -104,7 +104,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
   }
 
   const heic = readFileSync(new URL('../server/test/fixtures/portrait-rotation.heic', import.meta.url))
-  const firstVersion = await accepted(0, heic)
+  const {photoVersionId: firstVersion} = await accepted(0, heic)
   await t.test('HEVC rotation, no upscaling and board-scoped grants', async () => {
     await waitForStatus(0, 'ready')
     for (const cookie of [crew.cookie, guest.cookie]) {
@@ -134,7 +134,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     const blue = await sharp({create: {width: 1200, height: 1200, channels: 3, background: 'blue'}}).png().toBuffer()
     const jpeg = await sharp({create: {width: 2400, height: 1200, channels: 3, background: 'red'}})
       .composite([{input: blue, left: 1200, top: 0}]).withMetadata({orientation: 6}).jpeg().toBuffer()
-    const id = await accepted(1, jpeg)
+    const {photoVersionId: id} = await accepted(1, jpeg)
 
     // Hold the first successful rendition PUT response inside this disposable network.
     // Garage persists the large JPEG while the real worker is waiting to generate the thumbnail.
@@ -192,7 +192,14 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       await response.json()
       return tag
     }))
-    const id = await accepted(2, png)
+    const receipt = await accepted(2, png)
+    const {photoVersionId: id} = receipt
+    const retry = async () => (await request('/photo-upload-attempts/' + receipt.attemptId + '/accept', 'POST', guest.cookie)).json()
+    assert.equal(receipt.score.pointsEarned, 2)
+    const ended = await request('/host/end', 'POST', host)
+    assert.equal(ended.status, 200)
+    assert.equal((await dashboard()).phase, 'ended')
+    assert.deepEqual(await retry(), receipt)
     const initial = await photoLog(id)
     const score = {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2}
     const [newBoard, standings] = await Promise.all(paths.map(async (path, i) => {
@@ -217,6 +224,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
       assert.deepEqual((await photoLog(id)).map(e => [e.type, e.processingStatus]), [['submission', 'pending']])
       await waitForStatus(2, 'failed')
       const failedPreview = await dashboard()
+      assert.deepEqual(await retry(), receipt)
       assert.deepEqual(failedPreview.counts, {accepted: 4, outstanding: 0, late: 0, failed: 1, processing: 0})
       assert.deepEqual(failedPreview.teams.find(team => team.id === guest.team.id).attention,
         [{challenge: spaces[2].challenge.title, status: 'failed'}])
@@ -254,6 +262,7 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     compose(['start', 'worker'])
     await waitForStatus(2, 'ready')
     const restored = await dashboard()
+    assert.deepEqual(await retry(), receipt)
     assert.deepEqual(restored.counts, {accepted: 4, outstanding: 0, late: 0, failed: 0, processing: 0})
     assert.deepEqual(restored.teams.find(team => team.id === guest.team.id).attention, [])
     repaired = await photoLog(id)
@@ -268,6 +277,19 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     assert.equal((await board()).spaces[2].currentPhotoVersionId, id)
     await checkJpeg(id, 'large', 700, 350)
     await checkJpeg(id, 'thumbnail', 320, 160)
+  })
+
+  await t.test('a late photo still gets previews and cannot change final standings', async () => {
+    const before = await dashboard()
+    const late = await accepted(4, heic)
+    assert.equal(late.isScoringEligible, false)
+    assert.equal(late.score, null)
+    await waitForStatus(4, 'ready')
+    await checkJpeg(late.photoVersionId, 'thumbnail', 64, 96, true)
+    const after = await dashboard()
+    assert.deepEqual(after.standings, before.standings)
+    assert.deepEqual(after.counts, {accepted: 5, outstanding: 0, late: 1, failed: 0, processing: 0})
+    assert.deepEqual((await photoLog(late.photoVersionId)).map(e => e.type), ['processing_completed', 'late'])
   })
 
   await t.test('replaying a completed job preserves its history and score', async () => {
@@ -302,6 +324,8 @@ test('Linux photo acceptance, private display and worker recovery', async t => {
     run('local:media')
     base = apiBase()
     const saved = await board()
+    assert.equal(saved.phase, 'ended')
+    assert.equal(saved.spaces[4].isScoringEligible, false)
     assert.deepEqual(await photoLog(saved.spaces[2].currentPhotoVersionId), repaired)
     assert.equal(saved.sessionId, guest.sessionId)
     assert.deepEqual(saved.score, {lineKeys: ['row_1'], bingoCount: 1, bonusPoints: 1, totalPoints: 2})

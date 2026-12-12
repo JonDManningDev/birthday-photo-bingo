@@ -12,6 +12,7 @@ import * as hostAccess from './migrations/009_host_access.js'
 import * as hostParticipation from './migrations/010_host_participation.js'
 import * as photoProcessingEvents from './migrations/011_photo_processing_events.js'
 import * as startActor from './migrations/012_start_actor.js'
+import * as endActor from './migrations/013_end_actor.js'
 
 export async function migrateDatabase(db: Kysely<unknown>) {
   const migrator = new Migrator({
@@ -30,6 +31,7 @@ export async function migrateDatabase(db: Kysely<unknown>) {
       '010_host_participation': hostParticipation,
       '011_photo_processing_events': photoProcessingEvents,
       '012_start_actor': startActor,
+      '013_end_actor': endActor,
     })},
   })
   const { results, error } = await migrator.migrateToLatest()
