@@ -1,6 +1,6 @@
 # Birthday photo bingo coding standards
 
-Use these conventions when implementing or reviewing the app. The [Wayfinder map](https://github.com/JonDManningDev/birthday-photo-bingo/issues/1) owns product decisions, the [glossary](GLOSSARY.md) owns domain language, and the [stack decision](https://github.com/JonDManningDev/birthday-photo-bingo/issues/14#issuecomment-7595798775) owns technology choices. The prototype illustrates the design. Where its behavior differs from a decision, implement the decision.
+Use these conventions when implementing or reviewing the app. The [Wayfinder map](https://github.com/JonDManningDev/birthday-photo-bingo/issues/1) records product decisions and the [glossary](GLOSSARY.md) owns domain language. Follow [local party hosting](docs/adr/0004-local-party-hosting.md) and the [desktop architecture](docs/adr/0005-desktop-architecture.md) for the Windows migration. The [earlier stack decision](https://github.com/JonDManningDev/birthday-photo-bingo/issues/14#issuecomment-7595798775) and PostgreSQL, Graphile Worker and object storage guidance describe the existing implementation during the transition. The prototype illustrates the design. Where its behavior differs from a decision, implement the decision.
 
 ## Workspace and feature ownership
 

@@ -4,7 +4,13 @@ Guests meet through a shared photo game and take home a collection of their part
 
 ## Language
 
-**Current game**: The one game guests reach through the party link, from the waiting **lobby** through play and after scoring ends.
+**Saved game**: One party’s game, including its own name, **host PIN**, **challenge pool**, **teams**, **boards**, **submissions**, scores, game log and keepsakes. The **host** can reopen it for the same party.
+
+**Current game**: The one **saved game** the **host** has opened for guests on the **host computer**. It can be in the waiting **lobby**, in play or available after scoring ends.
+
+**Party Wi-Fi**: The wireless network guests join to reach the **host computer**. It can operate with or without internet access.
+
+**Party link**: The reusable address guests open on **party Wi-Fi** to reach the **current game**. Each Windows user's installation on the **host computer** has its own link. It stays the same across **saved games** and changes of network.
 
 **Team**: A family, couple or individual joining the game together. Each competing team shares one **board** across its members’ phones.
 
@@ -18,10 +24,20 @@ Guests meet through a shared photo game and take home a collection of their part
 
 **Host**: The organizer who controls the game and receives the party-wide collection.
 
-**Host PIN**: The four-digit code chosen by the **host** to create or join the **host team** and access host controls.
+**Host computer**: The laptop or desktop the **host** uses to make the **current game** available to guests on **party Wi-Fi**.
+
+**Control center**: The host’s workspace on the **host computer** for managing **saved games**, hosting a party and using the **host controls**.
+
+**Hosting**: Making a **saved game** available to guests as the **current game**. Stopping and resuming **hosting** preserves the **game phase**.
+
+**Game phase**: Where a **saved game** stands in play. It is **Waiting** until Start, **In progress** while scoring is open and **Ended** after End.
+
+**Host controls**: The tools the **host** uses to manage a **saved game** on the **host computer** or the **current game** from a phone.
+
+**Host PIN**: The four-digit code the **host** chooses for a **saved game** to join its **host team** and access **host controls**.
 _Avoid_: Host password, recovery code
 
-**Host team**: The **team** created through **Sign in as host**. Signing out of host controls preserves that role. Before Start, the **last member** can leave and delete the team, reopening the role.
+**Host team**: The **team** reserved for the **host** when a **saved game** is created. It stays with the game even when its **last member** leaves.
 
 **Host and play**: The participation choice in which the **host team** competes for **bingos** and **milestone bonuses** alongside the other **teams**.
 
@@ -42,6 +58,12 @@ _Avoid_: Host password, recovery code
 **Free space**: A **board** space that starts completed because the confirmed pool has too few eligible **challenges**. It has no associated **challenge**, photo, or category.
 
 **Submission**: A photo a **team** contributes for a **challenge** on its **board**.
+
+**Gallery photo**: The accepted, display-quality image from a **submission**. It is the source for the smaller thumbnail.
+
+**Keepsake**: A slideshow or downloadable album made from a **saved game**’s photos for the **host** or an individual **team**.
+
+**Archived media**: The **gallery photos** and **keepsakes** the **host** keeps in the app after deleting a **saved game**. The collection retains the game's name and creation date. It cannot be resumed as a game.
 
 **Bingo**: A complete row, column or full diagonal on a **board**.
 

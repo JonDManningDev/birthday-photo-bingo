@@ -1,5 +1,7 @@
 # Keep the host team for the game and grant host controls per device
 
+For the packaged app, [local party hosting](0004-local-party-hosting.md) replaces the hosted link and [the saved game lifecycle](0006-saved-game-lifecycle.md) replaces initial setup, host team creation and deletion, and environment-based host PIN setup. The rules below describe the existing web app during migration.
+
 The party needs one printed QR code and a way for the host to return from another phone. Use a stable app URL for the one current game. Keep teams, boards and sessions scoped to their game so a future version can support multiple games. The QR code contains only the entry URL.
 
 ## Preparing the current game
