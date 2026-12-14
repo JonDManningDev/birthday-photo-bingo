@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FastifyInstance, RawServerBase } from 'fastify'
@@ -13,7 +13,7 @@ export function registerPhotos<T extends RawServerBase>(
   const {maxBytes, maxEdge} = photoLimits({})
   let storage: Promise<string> | undefined
   let closing = false
-  const writes = new Set<Promise<void>>()
+  const writes = new Set<Promise<Buffer>>()
   guest.addHook('onClose', async () => {
     closing = true
     await Promise.allSettled(writes)
@@ -33,12 +33,17 @@ export function registerPhotos<T extends RawServerBase>(
       storage = undefined
       throw error
     })
-    const write = storage.then(folder => writeFile(join(folder, id + '.jpg'), request.body, {flag: 'wx'}))
+    const write = storage.then(async folder => {
+      const path = join(folder, id + '.jpg')
+      await writeFile(path, request.body, {flag: 'wx'})
+      return readFile(path)
+    })
     writes.add(write)
     try {
-      await write
+      const jpeg = await write
       session.photos.add(id)
-      return reply.code(201).send({id})
+      const stored = {bytes: jpeg.length, sha256: createHash('sha256').update(jpeg).digest('hex')}
+      return reply.code(201).send({id, stored})
     } catch {
       return reply.code(500).send({error: 'storage_failed'})
     } finally {

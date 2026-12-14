@@ -3,6 +3,8 @@ import {decodePhoto} from './heic'
 const maxBytes = 2 * 1024 * 1024
 
 export async function convertToJpeg(file: File) {
+  const started = performance.now()
+  let compressionAttempts = 0
   const image = await decodePhoto(file)
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas')
   try {
@@ -18,12 +20,15 @@ export async function convertToJpeg(file: File) {
       context.fillRect(0, 0, canvas.width, canvas.height)
       context.drawImage(image, 0, 0, canvas.width, canvas.height)
       for (const quality of limit === 2048 ? [0.85, 0.8, 0.75] : [0.75]) {
+        compressionAttempts++
         const jpeg = 'convertToBlob' in canvas
           ? await canvas.convertToBlob({type: 'image/jpeg', quality})
           : await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
         if (jpeg?.type !== 'image/jpeg') throw new Error('JPEG encoding failed')
         const gallery = await withoutMetadata(jpeg)
-        if (gallery.size <= maxBytes) return gallery
+        if (gallery.size <= maxBytes) {
+          return {jpeg: gallery, compressionAttempts, compressionMs: performance.now() - started}
+        }
       }
       if (limit === 1) throw new Error('JPEG encoding failed')
       if (limit === 2048) limit = 1800

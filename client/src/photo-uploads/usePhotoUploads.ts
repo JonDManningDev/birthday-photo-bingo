@@ -207,7 +207,7 @@ export function usePhotoUploads(gameId: string, session: TeamSession, restoreSes
     setDrafts(current => ({...current, [spaceId]: {name, state: requested ? 'queued' : 'preparing'}}))
     let jpeg: Blob
     try {
-      jpeg = await prepareGalleryPhoto(file, job.cancel.signal)
+      jpeg = (await prepareGalleryPhoto(file, job.cancel.signal)).jpeg
     } catch (error) {
       if (selections.current.get(spaceId) !== job) return
       if (error instanceof Error && error.name === 'HeicDownloadError') {

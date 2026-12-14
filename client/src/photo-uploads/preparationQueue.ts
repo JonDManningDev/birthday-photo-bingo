@@ -1,5 +1,7 @@
 import {convertToJpeg} from './prepare'
 
+type Preparation = Awaited<ReturnType<typeof convertToJpeg>>
+
 let worker: Worker | null | undefined
 let queue = Promise.resolve()
 
@@ -29,8 +31,8 @@ async function prepare(file: File) {
   // Only one job can reach this point at a time. Keep the loaded worker
   // between photos, and release all handlers before the next job.
   try {
-    return await new Promise<Blob>((resolve, reject) => {
-      active.onmessage = ({data}: MessageEvent<Blob | string>) => {
+    return await new Promise<Preparation>((resolve, reject) => {
+      active.onmessage = ({data}: MessageEvent<Preparation | string>) => {
         if (typeof data === 'string') reject(new DOMException('Photo preparation failed', data))
         else resolve(data)
       }
