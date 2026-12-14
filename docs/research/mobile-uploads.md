@@ -12,6 +12,30 @@ The app checks PNG dimensions in the header and follows JPEG markers in 256 KiB 
 
 The browser applies orientation, scales the entire frame without enlarging, paints transparency white and encodes fresh pixels without the source metadata or GPS. At a maximum edge of 2,048 px it tries JPEG quality 85%, 80% and 75%. It then tries 1,800 px and 1,600 px at 75% and continues reducing the edge by 10% as needed. The client removes encoder-added metadata, including color profiles, before measuring the JPEG. The first result at or below 2,097,152 bytes wins. The typical 500 KB–1 MB range is advisory. A small or highly compressible PNG can increase in size.
 
+## iPhone 14 gallery test, December 14, 2026
+
+**Keep the current settings.** All four photos passed server validation on the first encode at 2,048 px on the long edge and 85% JPEG quality. The phone sent 4.48 MiB from 12.45 MiB of input, a 64.0% reduction. The largest upload was 1.26 MiB, comfortably below the 2 MiB limit.
+
+The host took two new photos and selected two earlier photos from the library in Safari on an iPhone 14. A temporary HTTPS page used the converter and server validator from `ad6ec03` over home Wi-Fi. Safari supplied four JPEGs. All four ran in the preparation worker without downloading the HEIC decoder. The PC received exactly the bytes measured on the phone for each prepared JPEG and discarded the images after validation.
+
+| Photo | Picker bytes | Received bytes | JPEG dimensions | Encode attempts |
+| --- | ---: | ---: | ---: | ---: |
+| Camera 1 | 3,151,485 | 1,085,160 | 1,536 × 2,048 | 1 |
+| Camera 2 | 3,196,681 | 1,211,103 | 1,536 × 2,048 | 1 |
+| Library 1 | 3,038,448 | 1,086,940 | 1,536 × 2,048 | 1 |
+| Library 2 | 3,670,572 | 1,318,080 | 2,048 × 1,536 | 1 |
+
+All times are in milliseconds. Preparation ran from the picker returning a file until the gallery JPEG was ready. It includes decoding, resizing, encoding, metadata removal and worker overhead. The upload timer started separately on **Upload** and includes server validation and the response. The total adds preparation and upload, excluding time in the camera, picker and waiting for the guest to tap Upload.
+
+| Photo | Decode | Resize, encode and strip metadata | Preparation | Validation alone | Upload including validation | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Camera 1 | 66 | 88 | 189 | 17 | 152 | 341 |
+| Camera 2 | 67 | 45 | 115 | 16 | 150 | 265 |
+| Library 1 | 1,115 | 41 | 1,157 | 16 | 165 | 1,322 |
+| Library 2 | 82 | 56 | 157 | 18 | 174 | 331 |
+
+Three photos took less than 200 ms to prepare. Decoding accounted for 1,115 ms of Library 1’s 1,157 ms preparation time. The cause of that delay is unknown. This small test did not measure cellular performance, signed storage, game acceptance, scoring or thumbnail generation. The phone’s OS and Safari versions were not recorded for this run.
+
 ## Desktop Chrome walkthrough
 
 Run `npm run test:local:gallery` at the repository root with desktop Chrome, Docker and the local phone gateway prerequisites. The script builds the client and uses a disposable game, Fastify, PostgreSQL, Garage and the worker. It reads the outbound Blob at the browser’s fetch boundary, compares its length with the signed PUT and inspects the JPEG with Sharp.
@@ -54,7 +78,7 @@ The 544-byte rotated HEIC became a 328-byte 64 × 96 JPEG with red above blue. T
 
 ## Physical-phone rehearsal
 
-These checks are pending. Record device, OS and browser versions alongside the results.
+The [iPhone 14 gallery test](#iphone-14-gallery-test-december-14-2026) covers local JPEG preparation and validation. The following end-to-end checks remain pending. Record device, OS and browser versions alongside the results.
 
 | Exercise on iOS Safari and Android Chrome | Evidence to collect |
 | --- | --- |
