@@ -18,6 +18,8 @@ After comparing the codes, use **Take a photo** or **Choose from library** with 
 
 Read the latest measurements on the guest screen before choosing another photo. Preparation covers decoding and all JPEG encoding attempts. Upload timing runs from the request through the host receipt, including validation and storage. Throughput divides prepared bytes by that interval in seconds. Download timing ends when the browser has received the entire response body. Each retry times its own request and excludes time spent waiting for a tap.
 
+Open a thumbnail under **My photos** to view that gallery JPEG in a new tab. Reopen the party link in the same browser during the trial to recover the collection. **Retry thumbnail** regenerates the preview on the host from the saved JPEG without sending the photo again. The host removes both image sizes on normal shutdown.
+
 **Devices this run** counts distinct browser sessions that have connected since startup, including those on the host computer. **Guest connectivity** counts only sessions that contacted the selected listener from outside the host computer. Neither number tracks which tabs are currently open. Reopening in the same browser reuses a secure host-only cookie for up to 24 hours. Stopping the trial invalidates every session. Restarting generates a fresh run code while the printed link stays the same.
 
 Run `npm run test:prototype:network` with Chrome and Git for Windows installed. Set `BINGO_OPENSSL` to an alternative OpenSSL executable if needed. Tests run the real command using isolated temporary directories selected by `NETWORK_PROTOTYPE_DIR`, localhost and a temporary certificate trusted only by the test client.
