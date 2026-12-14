@@ -1,0 +1,65 @@
+# Trusted party link for the network trial
+
+Use this procedure for [#83](https://github.com/JonDManningDev/birthday-photo-bingo/issues/83) with the [standalone launcher](../../scripts/network-prototype/README.md). Run PowerShell from the primary checkout. Keep the same hostname, port and printout through Phase 2.
+
+## Before publishing
+
+1. Confirm permission to publish the random hostname and private LAN IPv4. Check deployed authentication and edge cookie **names and domain scope only** with the owner. Stop if a sensitive cookie reaches the trial subdomain. Repeat if deployment changes.
+2. Select the active physical Wi-Fi or Ethernet adapter. Compare `Get-NetIPConfiguration` with the launcher's `ADDRESS`. Reserve port 443 for the trial if it binds. Choose 24443 before printing if necessary.
+3. Keep `.local/network-prototype` private to the Windows user. Verify its ACL with `Get-Acl`, including inherited rights on child files, and confirm Git ignores it. Follow the launcher settings format. For a new trial use an unused random label such as `[guid]::NewGuid().ToString('N')` under `play.thecrowdedtable.app`.
+4. Check the proposed name and its `_acme-challenge` child in the zone and at both authoritative servers. Stop on a collision, alias or unexpected delegation. Check [CAA](https://letsencrypt.org/docs/caa/) for the name and ancestors through `app`. Resolve lookup errors or any restriction on Let's Encrypt DNS-01 with the owner before issuance. Leave existing records untouched.
+
+## Publish and compare
+
+In Cloudflare's `thecrowdedtable.app` zone, add a single A record named `<label>.play` for the selected private IPv4. Choose **DNS only** and [TTL 1 minute](https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/). Compare these results before and after activation.
+
+```powershell
+$trial = (Resolve-Path .local/network-prototype).Path
+$settings = Get-Content "$trial\settings.env" -Raw | ConvertFrom-StringData
+$name = $settings.HOSTNAME
+$servers = (Resolve-DnsName thecrowdedtable.app -Type NS -DnsOnly).NameHost
+foreach ($server in $servers) {
+    Resolve-DnsName $name -Type A -DnsOnly -Server $server
+}
+Invoke-RestMethod "https://dns.google/resolve?name=$name&type=A" | Select-Object Status,Answer
+Resolve-DnsName $name -Type A -DnsOnly
+```
+
+Expect the selected address from all three paths and 60 seconds on the authoritative record. Recursive TTLs can count down. Allow for cached negative answers. If public DNS works but local answers stay empty or rewritten, record possible filtering and try another compatible network with the owner's approval. Do not disable rebinding protections.
+
+## Issue for the exact name
+
+Use [win-acme v2.4.1 x64](https://github.com/win-acme/win-acme/releases/tag/v2.4.1) under `$trial\issuance\wacs`. Check the archive digest against the official release and verify the executable signature before running. Copy `settings_default.json` to `settings.json` beside the executable. Set `Client.ConfigurationPath` and `Client.LogPath` to absolute private paths under `issuance` and disable `Validation.AllowDnsSubstitution`. Create separate staging and production export folders. Check the subscriber agreement in each directory's `meta.termsOfService` and obtain acceptance before using `--accepttos`.
+
+Use explicit endpoints because the bundled default selects a different CA. Start with staging. These are the planned [manual DNS-01](https://simple-acme.com/reference/plugins/validation/manual) and [PEM export](https://simple-acme.com/reference/plugins/store/pemfiles) options.
+
+```powershell
+$work = "$trial\issuance"
+$staging = 'https://acme-staging-v02.api.letsencrypt.org/'
+$production = 'https://acme-v02.api.letsencrypt.org/'
+$options = @('--source','manual','--host',$name,'--validationmode','dns-01',
+    '--validation','manual','--store','pemfiles','--pemfilesname','party',
+    '--installation','none','--notaskscheduler','--accepttos')
+& "$work\wacs\wacs.exe" @options --baseuri $staging --pemfilespath "$work\staging"
+```
+
+1. At the prompt add just the displayed TXT value at `_acme-challenge.<label>.play`. Verify the exact value using `Resolve-DnsName "_acme-challenge.$name" -Type TXT -DnsOnly -Server $server` for each authority and check a public resolver before continuing. Keep challenge values out of evidence.
+2. After validation, remove just that temporary value and verify its absence. Also clean up on failure. Stop on validation or export failure. Never install a staging root or serve staging PEMs to guests.
+3. Only after staging succeeds, repeat with `--baseuri $production --pemfilespath "$work\production"`. Complete the new challenge and cleanup independently. Keep ACME account data, logs and keys private. No zone token, Windows certificate installation, scheduled task or automatic renewal is required.
+4. With hosting stopped, copy the production `party-chain.pem` (leaf then intermediates) and `party-key.pem` into `$trial` as `chain.pem` and `key.pem`. Verify file access remains limited to the host user. Recheck expiration before each rehearsal.
+
+## Prove a fresh guest connection
+
+Run the [automated checks](../../scripts/network-prototype/README.md) first. Launch with `npm run prototype:network`, confirm the selected listener and DNS result, then print the invitation. Compare the decoded QR with the exact HTTPS origin including any nondefault port. Scan from a fresh phone browser on party Wi-Fi with ordinary trust. Match the current six-character code on both screens, observe guest connectivity and confirm the connection terminates at the selected LAN address. For example, during the exchange inspect `Get-NetTCPConnection -State Established -LocalAddress $settings.ADDRESS -LocalPort $settings.PORT | Select-Object LocalAddress,LocalPort,State`. Exclude other clients during this check.
+
+On a certificate warning, stop and check the hostname, dates and intermediate chain. On a timeout after DNS succeeds, check listener binding, guest isolation and firewall permissions separately. Do not bypass warnings, change trust, forward ports, use HTTP or relay the trial publicly. Record device outcomes separately using the [Phase 1 matrix](../research/network-prototype-phase-1.md). A host browser alone cannot prove phone reachability.
+
+Use **Stop trial** and verify the listeners and disposable media are gone. Retain protected settings, certificate material and invitation for Phase 2. When the address is no longer needed, remove only this trial A record and verify its absence on both authorities and after cache expiry. Keep the hostname reserved for this trial.
+
+## Evidence from December 14, 2026
+
+- The owner confirmed no deployed parent web app or shared authentication or edge cookies and accepted subscriber agreement v1.8. Both ACME directories advertised v1.8. Public DNS returned no A or AAAA at the apex and NXDOMAIN for `www`. No cookie values were collected.
+- The physical Wi-Fi interface was active with a private IPv4 and a gateway. Neither candidate port had a listening socket. Binding and inbound access remain unverified.
+- Both Cloudflare authorities returned NXDOMAIN for the random candidate A and challenge TXT. Google Public DNS returned NXDOMAIN for the candidate A and AAAA, and the default resolver returned NXDOMAIN for A. Public CAA checks found no restriction at the candidate, `play`, apex or `app`.
+- The private settings directory has one inheritable user grant and no inherited grants. The official x64 archive matched its release SHA-256, Authenticode was valid and the local client displayed help.
+- Pending evidence includes zone activation, resolver comparison after publication, staging and production validation and TXT cleanup, ordinary browser trust and the printed phone scan. Keep the trial open until these are recorded.
