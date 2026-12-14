@@ -1,0 +1,86 @@
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.totals span {
+  padding: 0.4rem 0.75rem;
+  background: #e5f2ef;
+  border-radius: 0.45rem;
+}
+
+.results details {
+  border: 1px solid #c8dad8;
+  border-inline-start: 0.3rem solid #0c6d62;
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  margin-block: 0.6rem;
+}
+
+.results details[data-failed=true] {
+  border-inline-start-color: #aa381f;
+  background: #fff6ee;
+}
+
+.results summary {
+  cursor: pointer;
+}
+
+.results summary span {
+  display: block;
+  font-size: 0.95rem;
+  margin-inline-start: 1.15rem;
+}
+
+.results p {
+  margin: 0.25rem 0;
+}
+
+.results dl {
+  margin-bottom: 0;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 40rem) {
+  .results dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  .results dd {
+    margin-bottom: 0;
+    text-align: right;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-block: 1rem;
+}
+
+.actions label {
+  flex: 1 0 min(14rem, 100%);
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.actions select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #576366;
+  border-radius: 0.45rem;
+  padding: 0.75rem 0.4rem;
+  margin-top: 0.3rem;
+}

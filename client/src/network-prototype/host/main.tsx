@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
+import { Results, type Result } from './Results'
 import styles from '../trial.module.css'
 
 type Status = {
   settings: 'configured' | 'missing' | 'invalid' | 'no-adapter'
   runId?: string
   devices?: number
+  results?: Result[]
   remoteDevices?: number
   adapter?: string
   address?: string
@@ -104,7 +106,7 @@ function Dashboard() {
     setState(response?.ok ? 'stopped' : 'error')
   }
 
-  return <main className={styles.trial}>
+  return <main className={styles.trial + ' ' + styles.dashboard}>
     <button onClick={() => setSpanish(!spanish)}>{spanish ? 'English' : 'Español'}</button>
     <h1>{spanish ? 'Prueba de red' : 'Network trial'}</h1>
     {status?.runId && state !== 'stopped' && <div className={styles.connection}>
@@ -125,6 +127,7 @@ function Dashboard() {
     <button disabled={state === 'stopping' || state === 'stopped'} onClick={stop}>
       {spanish ? 'Detener prueba' : 'Stop trial'}
     </button>
+    {status && <Results status={status} spanish={spanish} />}
   </main>
 }
 

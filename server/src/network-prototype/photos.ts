@@ -5,7 +5,7 @@ import type { FastifyInstance, RawServerBase } from 'fastify'
 import sharp from 'sharp'
 import { photoLimits, verifyPhoto } from '../photo-uploads/verify-photo.js'
 
-export type GuestSession = {remote: boolean, photos: Set<string>}
+export type GuestSession = {number: number, remote: boolean, photos: Set<string>}
 
 export function registerPhotos<T extends RawServerBase>(
   guest: FastifyInstance<T>, directory: string, origin: string,

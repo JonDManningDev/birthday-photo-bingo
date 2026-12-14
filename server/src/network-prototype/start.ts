@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { registerResults } from './results.js'
 import { registerPhotos, type GuestSession } from './photos.js'
 
 type Bundle = Map<string, string | Uint8Array>
@@ -46,7 +47,10 @@ async function startGuest(directory: string, bundle: Bundle) {
       || leaf.validFromDate > new Date() || leaf.validToDate <= new Date()) {
       return {status: {...status, certificate: 'invalid', listener: 'off'}}
     }
-    guest = fastify({forceCloseConnections: true, https: {cert, key: await file('key.pem')}})
+    guest = fastify({
+      forceCloseConnections: true, https: {cert, key: await file('key.pem')},
+      ajv: {customOptions: {removeAdditional: false, coerceTypes: false}},
+    })
   } catch {
     return {status: {...status, certificate: 'invalid', listener: 'off'}}
   }
@@ -69,7 +73,7 @@ async function startGuest(directory: string, bundle: Bundle) {
     let session = sessionFor(request.headers.cookie)
     if (!session) {
       const token = randomBytes(32).toString('base64url')
-      session = {remote: false, photos: new Set()}
+      session = {number: sessions.size + 1, remote: false, photos: new Set()}
       sessions.set(token, session)
       counts.devices = sessions.size
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
@@ -80,6 +84,7 @@ async function startGuest(directory: string, bundle: Bundle) {
     }
     return {runId}
   })
+  const results = registerResults(guest, guestUrl.origin, address, sessionFor)
   registerPhotos(guest, directory, guestUrl.origin, sessionFor)
   serve(guest, bundle)
   try {
@@ -88,18 +93,18 @@ async function startGuest(directory: string, bundle: Bundle) {
     await guest.close()
     return {status: {...status, certificate: 'valid', listener: 'bind-failed'}}
   }
-  return {status: {...status, certificate: 'valid', listener: 'ready', runId}, guest, counts}
+  return {status: {...status, certificate: 'valid', listener: 'ready', runId}, guest, counts, results}
 }
 
 export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle }) {
-  const {status, guest, counts} = await startGuest(options.directory, options.guest)
+  const {status, guest, counts, results} = await startGuest(options.directory, options.guest)
   const dashboard = fastify({forceCloseConnections: true})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     if ('http://' + request.headers.host !== origin) return reply.code(403).send()
   })
   serve(dashboard, options.host)
-  dashboard.get('/api/status', async () => ({...status, ...counts}))
+  dashboard.get('/api/status', async () => ({...status, ...counts, results}))
   const stop = async () => {
     await guest?.close()
     await dashboard.close()

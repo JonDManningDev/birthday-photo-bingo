@@ -23,3 +23,21 @@ Open a thumbnail under **My photos** to view that gallery JPEG in a new tab. Reo
 **Devices this run** counts distinct browser sessions that have connected since startup, including those on the host computer. **Guest connectivity** counts only sessions that contacted the selected listener from outside the host computer. Neither number tracks which tabs are currently open. Reopening in the same browser reuses a secure host-only cookie for up to 24 hours. Stopping the trial invalidates every session. Restarting generates a fresh run code while the printed link stays the same.
 
 Run `npm run test:prototype:network` with Chrome and Git for Windows installed. Set `BINGO_OPENSSL` to an alternative OpenSSL executable if needed. Tests run the real command using isolated temporary directories selected by `NETWORK_PROTOTYPE_DIR`, localhost and a temporary certificate trusted only by the test client.
+
+## Read and keep the results
+
+Open **Trial results** on the host. Each device number represents a session within this run. Expand a result for timings. A photo number matches its position in **My photos**. A transfer that fails before a receipt has no number.
+
+- **Connection** shows broad browser and device families, the route (loopback, host computer or remote LAN), page navigation DNS and TCP + TLS timings, and the fresh run check. The latter measures the connection request and reply after page load. Equal positive start and end times are marked cached or reused because the browser cannot distinguish reuse from timer rounding. Missing or hidden values are unavailable. Connection failures appear as retries once a guest connects. A phone that never reaches the server cannot report its own failure.
+- **Verified photos** counts transfers that completed preparation, upload, download and the three-way integrity check. **Thumbnail displayed** is a separate browser check. Check both for each photo. Failed attempts remain in the totals after a retry succeeds. A retry of the same download repeats the original preparation and upload measurements in its details.
+- Wait until the last transfer and thumbnail appear. If the guest warns that results did not reach the dashboard, record the gap and repeat the affected check. Reports describe what the guest browser observed. They cannot authenticate a device model or establish ordinary trust automatically.
+- Set **Browser trust observed by host** from the live rehearsal. Record a certificate warning and stop if one appears. Select ordinary trust only after a fresh remote browser joins with no special setup. The loopback trial always records test-only trust. Use separate runs when trust conditions differ.
+- Choose **Save results** to download the displayed snapshot as JSON. It includes the save time, setup outcomes, trust selection, totals and reports. It excludes addresses, raw user agents, device names, session credentials, private keys, photo identifiers, hashes and images. Keep a separate sanitized note for the network type, device model, camera or library source and any attempts that never reached the host.
+
+## Verify and stop
+
+Run `npm run test:prototype:network` and `npm run verify` from the repository root. The first starts isolated launchers and checks both languages, the printed and displayed QR, setup failures, private HTTPS transfers, corrupt files, retries, restoration, sanitized results, interrupted uploads, shutdown and restart. The second checks types, lint, existing tests and both builds. Local automation cannot establish live phone trust, camera behavior or Wi-Fi reachability.
+
+A bind failure means the listener could not start. If it starts but DNS differs, verify the selected address and resolver before scanning. If both checks pass but there is no remote connection, check Wi-Fi isolation, firewall permission and the phone's DNS and certificate outcome separately.
+
+After saving the results, choose **Stop trial**, wait for **Trial stopped** and the command to exit, then confirm the private trial directory has no new `photos-` folder left. Keep the protected settings and certificate files for reuse. Ctrl+C in the launcher terminal also requests normal shutdown. Closing a browser tab alone leaves the trial running.

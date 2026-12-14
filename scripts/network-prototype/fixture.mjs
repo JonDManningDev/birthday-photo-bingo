@@ -102,5 +102,5 @@ export async function trial(t) {
     await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}})
     await exited
   }
-  return {directory, send, connect, stop, ca, url}
+  return {directory, send, connect, stop, ca, url, origin}
 }

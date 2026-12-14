@@ -27,7 +27,9 @@ function matches(a: Fingerprint, b: Fingerprint) {
   return a.bytes === b.bytes && a.sha256 === b.sha256
 }
 
-export function PhotoTransfer({language, uploaded}: {language: Language, uploaded: (id: string) => void}) {
+export function PhotoTransfer({language, uploaded, record}: {
+  language: Language, uploaded: (id: string) => void, record: (result: object) => void
+}) {
   const es = language === 'es'
   const words = {
     ...uploadCopy[language],
@@ -41,7 +43,7 @@ export function PhotoTransfer({language, uploaded}: {language: Language, uploade
   const [transfer, setTransfer] = useState<Transfer>()
   const pending = transfer?.stage === 'preparing' || transfer?.stage === 'uploading' || transfer?.stage === 'loading'
 
-  async function retrieve(receipt: Receipt, upload: Measurements) {
+  async function retrieve(receipt: Receipt, upload: Measurements, retries: number) {
     setTransfer({stage: 'loading'})
     const start = performance.now()
     try {
@@ -50,17 +52,23 @@ export function PhotoTransfer({language, uploaded}: {language: Language, uploade
       const download = await response.blob()
       const retrievalMs = performance.now() - start
       if (!matches(receipt.stored, await fingerprint(download))) {
-        setTransfer({stage: 'changed', receipt, result: {...upload, retrievalMs, integrity: 'mismatch'}})
+        const result: Measurements = {...upload, retrievalMs, integrity: 'mismatch'}
+        record({stage: 'changed', id: receipt.id, measurements: result, retries})
+        setTransfer({stage: 'changed', receipt, result})
         return
       }
-      setTransfer({stage: 'verified', download, result: {...upload, retrievalMs, integrity: 'verified'}})
+      const result: Measurements = {...upload, retrievalMs, integrity: 'verified'}
+      record({stage: 'verified', id: receipt.id, measurements: result, retries})
+      setTransfer({stage: 'verified', download, result})
     } catch {
       const retrievalMs = performance.now() - start
-      setTransfer({stage: 'unavailable', receipt, result: {...upload, retrievalMs, integrity: 'unverified'}})
+      const result: Measurements = {...upload, retrievalMs, integrity: 'unverified'}
+      record({stage: 'downloadFailed', id: receipt.id, measurements: result, retries})
+      setTransfer({stage: 'unavailable', receipt, result})
     }
   }
 
-  async function upload(jpeg: Blob, preparation: Preparation) {
+  async function upload(jpeg: Blob, preparation: Preparation, retries: number) {
     setTransfer({stage: 'uploading'})
     const {originalBytes, preparedBytes, compressionAttempts, compressionMs} = preparation
     let start = performance.now()
@@ -77,25 +85,30 @@ export function PhotoTransfer({language, uploaded}: {language: Language, uploade
         integrity: 'unverified',
       }
       if (!matches(prepared, receipt.stored)) {
-        setTransfer({stage: 'substituted', jpeg, result: {...result, integrity: 'mismatch'}})
+        result.integrity = 'mismatch'
+        record({stage: 'substituted', id: receipt.id, measurements: result, retries})
+        setTransfer({stage: 'substituted', jpeg, result})
         return
       }
       uploaded(receipt.id)
-      await retrieve(receipt, result)
+      await retrieve(receipt, result, retries)
     } catch {
       const uploadMs = performance.now() - start
-      setTransfer({stage: 'failed', jpeg, result: {
+      const result: Measurements = {
         originalBytes, preparedBytes, compressionAttempts, compressionMs, uploadMs, integrity: 'unverified',
-      }})
+      }
+      record({stage: 'uploadFailed', measurements: result, retries})
+      setTransfer({stage: 'failed', jpeg, result})
     }
   }
 
-  async function prepare(file: File) {
+  async function prepare(file: File, retries = 0) {
     setTransfer({stage: 'preparing'})
     try {
       const {jpeg, compressionAttempts, compressionMs} = await prepareGalleryPhoto(file, new AbortController().signal)
-      await upload(jpeg, {originalBytes: file.size, preparedBytes: jpeg.size, compressionAttempts, compressionMs})
+      await upload(jpeg, {originalBytes: file.size, preparedBytes: jpeg.size, compressionAttempts, compressionMs}, retries)
     } catch (error) {
+      record({stage: 'preparationFailed', retries})
       setTransfer(error instanceof DOMException && error.name === 'HeicDownloadError'
         ? {stage: 'decoder', file} : {stage: 'invalid'})
     }
@@ -107,11 +120,11 @@ export function PhotoTransfer({language, uploaded}: {language: Language, uploade
       : 'Choose a disposable test photo. Only the prepared JPEG will be sent.'}</p>
     <PhotoInputs language={language} setFile={prepare} disabled={pending} />
     <div role="status">{transfer && transfer.stage !== 'verified' && words[transfer.stage]}</div>
-    {transfer?.stage === 'decoder' && <button onClick={() => prepare(transfer.file)}>{words.retryPreparation}</button>}
+    {transfer?.stage === 'decoder' && <button onClick={() => prepare(transfer.file, 1)}>{words.retryPreparation}</button>}
     {(transfer?.stage === 'failed' || transfer?.stage === 'substituted') &&
-      <button onClick={() => upload(transfer.jpeg, transfer.result)}>{words.retry}</button>}
+      <button onClick={() => upload(transfer.jpeg, transfer.result, 1)}>{words.retry}</button>}
     {(transfer?.stage === 'changed' || transfer?.stage === 'unavailable') &&
-      <button onClick={() => retrieve(transfer.receipt, transfer.result)}>{es ? 'Reintentar descarga' : 'Retry download'}</button>}
+      <button onClick={() => retrieve(transfer.receipt, transfer.result, 1)}>{es ? 'Reintentar descarga' : 'Retry download'}</button>}
     {transfer?.stage === 'verified' && <GalleryPhoto language={language} jpeg={transfer.download} />}
     {transfer && 'result' in transfer && <TransferMeasurements language={language} result={transfer.result} />}
   </section>

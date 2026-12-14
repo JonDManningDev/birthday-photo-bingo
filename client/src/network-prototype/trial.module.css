@@ -67,3 +67,26 @@
 .connection p {
   margin: 0.5rem 0;
 }
+
+@media screen and (min-width: 64rem) {
+  .trial.dashboard {
+    max-width: 76rem;
+    display: grid;
+    grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr);
+    column-gap: 2rem;
+    align-items: start;
+  }
+
+  .dashboard > * {
+    grid-column: 1;
+  }
+
+  .dashboard > section:last-child {
+    grid-column: 2;
+    grid-row: 2 / span 6;
+  }
+
+  .dashboard > button {
+    justify-self: start;
+  }
+}
