@@ -11,7 +11,7 @@ Use this procedure for [#83](https://github.com/JonDManningDev/birthday-photo-bi
 
 ## Publish and compare
 
-In Cloudflare's `thecrowdedtable.app` zone, add a single A record named `<label>.play` for the selected private IPv4. Choose **DNS only** and [TTL 1 minute](https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/). Compare these results before and after activation.
+In Cloudflare's `thecrowdedtable.app` zone, add a single A record named `<label>.play` for the selected private IPv4. Choose **DNS only** and [TTL 1 minute](https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/). Before activation check availability against the authorities. Query the public and default resolvers after activation to avoid caching NXDOMAIN before publication.
 
 ```powershell
 $trial = (Resolve-Path .local/network-prototype).Path
@@ -25,13 +25,13 @@ Invoke-RestMethod "https://dns.google/resolve?name=$name&type=A" | Select-Object
 Resolve-DnsName $name -Type A -DnsOnly
 ```
 
-Expect the selected address from all three paths and 60 seconds on the authoritative record. Recursive TTLs can count down. Allow for cached negative answers. If public DNS works but local answers stay empty or rewritten, record possible filtering and try another compatible network with the owner's approval. Do not disable rebinding protections.
+Expect the selected address from all three paths and 60 seconds on the authoritative record. Recursive TTLs can count down. An earlier NXDOMAIN can outlast the new A record TTL. Inspect the SOA TTL in the negative response with `nslookup -debug -type=A "$name."` and retry after expiry. If public DNS works but local answers stay empty or rewritten, record possible filtering and try another compatible network with the owner's approval. Do not disable rebinding protections.
 
 ## Issue for the exact name
 
 Use [win-acme v2.4.1 x64](https://github.com/win-acme/win-acme/releases/tag/v2.4.1) under `$trial\issuance\wacs`. Check the archive digest against the official release and verify the executable signature before running. Copy `settings_default.json` to `settings.json` beside the executable. Set `Client.ConfigurationPath` and `Client.LogPath` to absolute private paths under `issuance` and disable `Validation.AllowDnsSubstitution`. Create separate staging and production export folders. Check the subscriber agreement in each directory's `meta.termsOfService` and obtain acceptance before using `--accepttos`.
 
-Use explicit endpoints because the bundled default selects a different CA. Start with staging. These are the planned [manual DNS-01](https://simple-acme.com/reference/plugins/validation/manual) and [PEM export](https://simple-acme.com/reference/plugins/store/pemfiles) options.
+Use explicit endpoints because the bundled default selects a different CA. Start with staging. Use these [manual DNS-01](https://simple-acme.com/reference/plugins/validation/manual) and [PEM export](https://simple-acme.com/reference/plugins/store/pemfiles) options.
 
 ```powershell
 $work = "$trial\issuance"
@@ -43,7 +43,7 @@ $options = @('--source','manual','--host',$name,'--validationmode','dns-01',
 & "$work\wacs\wacs.exe" @options --baseuri $staging --pemfilespath "$work\staging"
 ```
 
-1. At the prompt add just the displayed TXT value at `_acme-challenge.<label>.play`. Verify the exact value using `Resolve-DnsName "_acme-challenge.$name" -Type TXT -DnsOnly -Server $server` for each authority and check a public resolver before continuing. Keep challenge values out of evidence.
+1. Choose **Create a DNS record** by label. Its option number changed between runs. Add just the displayed TXT value at `_acme-challenge.<label>.play`. Verify the exact value using `Resolve-DnsName "_acme-challenge.$name" -Type TXT -DnsOnly -Server $server` for each authority and check a public resolver before continuing. Keep challenge values out of evidence.
 2. After validation, remove just that temporary value and verify its absence. Also clean up on failure. Stop on validation or export failure. Never install a staging root or serve staging PEMs to guests.
 3. Only after staging succeeds, repeat with `--baseuri $production --pemfilespath "$work\production"`. Complete the new challenge and cleanup independently. Keep ACME account data, logs and keys private. No zone token, Windows certificate installation, scheduled task or automatic renewal is required.
 4. With hosting stopped, copy the production `party-chain.pem` (leaf then intermediates) and `party-key.pem` into `$trial` as `chain.pem` and `key.pem`. Verify file access remains limited to the host user. Recheck expiration before each rehearsal.
@@ -59,7 +59,11 @@ Use **Stop trial** and verify the listeners and disposable media are gone. Retai
 ## Evidence from December 14, 2026
 
 - The owner confirmed no deployed parent web app or shared authentication or edge cookies and accepted subscriber agreement v1.8. Both ACME directories advertised v1.8. Public DNS returned no A or AAAA at the apex and NXDOMAIN for `www`. No cookie values were collected.
-- The physical Wi-Fi interface was active with a private IPv4 and a gateway. Neither candidate port had a listening socket. Binding and inbound access remain unverified.
+- The physical Wi-Fi interface was active with a private IPv4 and a gateway. Neither candidate port had a listening socket. The production launcher later bound TCP 443 on that adapter.
 - Both Cloudflare authorities returned NXDOMAIN for the random candidate A and challenge TXT. Google Public DNS returned NXDOMAIN for the candidate A and AAAA, and the default resolver returned NXDOMAIN for A. Public CAA checks found no restriction at the candidate, `play`, apex or `app`.
-- The private settings directory has one inheritable user grant and no inherited grants. The official x64 archive matched its release SHA-256, Authenticode was valid and the local client displayed help.
-- Pending evidence includes zone activation, resolver comparison after publication, staging and production validation and TXT cleanup, ordinary browser trust and the printed phone scan. Keep the trial open until these are recorded.
+- The private settings directory has one inheritable user grant and no inherited grants. The official x64 archive matched its release SHA-256, Authenticode was valid and the client ran as a limited user. It reported a Windows event logger error on both runs but completed each order with exit code zero.
+- The zone had three existing mail records. The mail names had no web addresses. The owner approved a DNS-only A record at the new name and two temporary DNS-01 challenges. After publication both authorities and Google returned only the selected private IPv4 with TTL 60. The A record remains for the next trial. The original three records are unchanged.
+- Staging then production each returned a valid authorization. For each challenge both authorities and Google returned the expected single TXT value before validation and no TXT after cleanup. Both PEM exports had the exact single DNS name, matching private key and verified chain signatures. Only the production pair was copied to the launcher under the user-only ACL. The Let's Encrypt YR2 leaf expires March 14, 2027 at 19:23:21 UTC.
+- The print-layout QR decoded to the exact HTTPS origin and was retained as `party-qr.png` in the private trial folder. A separate host-side request to `/api/connect` supplied the selected LAN address directly, retained the hostname and normal Node TLS checks, negotiated TLS 1.3, and received HTTP 200 with the dashboard's current run code. This isolated TLS and routing from DNS.
+- Fresh desktop Chrome using default DNS failed before TLS with `ERR_NAME_NOT_RESOLVED`. Windows reported NXDOMAIN and Node lookup returned `ENOTFOUND`. Direct queries to the Wi-Fi IPv4 resolver timed out. All three IPv6 resolvers returned NXDOMAIN. At 14:23 Guatemala time one response still had 906 seconds on the negative SOA, consistent with cached pre-publication NXDOMAIN. Recheck around 14:39 before attributing this to filtering.
+- The launcher stopped, port 443 was released and no trial photos remained. Ordinary browser trust, physical printing, the phone scan and device reachability remain unverified. No trust or network protection settings were changed.
