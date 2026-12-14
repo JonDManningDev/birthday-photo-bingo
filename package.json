@@ -49,7 +49,9 @@
     "test:local:recovery": "npm run build --workspace client && tsx --test scripts/test-gallery-recovery.mjs",
     "test:local:gallery": "npm run build --workspace client && tsx --test scripts/test-gallery.mjs",
     "test:local:gallery-display": "npm run build --workspace client && tsx --test scripts/test-gallery-display.mjs",
-    "test:local:heic": "npm run build --workspace client && tsx --test scripts/test-heic.mjs"
+    "test:local:heic": "npm run build --workspace client && tsx --test scripts/test-heic.mjs",
+    "prototype:network": "tsx scripts/network-prototype/launch.mjs",
+    "test:prototype:network": "node --test scripts/network-prototype/test-launch.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
