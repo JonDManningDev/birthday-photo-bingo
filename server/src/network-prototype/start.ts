@@ -1,4 +1,4 @@
-import { X509Certificate } from 'node:crypto'
+import { randomBytes, X509Certificate } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
@@ -27,7 +27,8 @@ async function startGuest(directory: string, bundle: Bundle) {
     || !/^\d+$/.test(PORT) || port < 1 || port > 65535) {
     return {status: {settings: 'invalid'}}
   }
-  const adapter = Object.entries(networkInterfaces()).find(([, entries]) =>
+  const interfaces = Object.entries(networkInterfaces())
+  const adapter = interfaces.find(([, entries]) =>
     entries?.some(entry => entry.address === address))?.[0]
   if (!adapter) return {status: {settings: 'no-adapter', address, port}}
 
@@ -44,13 +45,39 @@ async function startGuest(directory: string, bundle: Bundle) {
       || leaf.validFromDate > new Date() || leaf.validToDate <= new Date()) {
       return {status: {...status, certificate: 'invalid', listener: 'off'}}
     }
-    guest = fastify({https: {cert, key: await file('key.pem')}})
+    guest = fastify({forceCloseConnections: true, https: {cert, key: await file('key.pem')}})
   } catch {
     return {status: {...status, certificate: 'invalid', listener: 'off'}}
   }
   guest.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     if (request.headers.host !== guestUrl.host) return reply.code(403).send()
+  })
+  const runId = randomBytes(3).toString('hex').toUpperCase()
+  const counts = {devices: 0, remoteDevices: 0}
+  const sessions = new Map<string, {remote: boolean}>()
+  const cookie = '__Host-bingo_trial='
+  function sessionFor(header?: string) {
+    const pair = header?.split(';').map(value => value.trim()).find(value => value.startsWith(cookie))
+    return pair ? sessions.get(pair.slice(cookie.length)) : undefined
+  }
+
+  guest.addHook('onClose', async () => { sessions.clear() })
+  guest.post('/api/connect', async (request, reply) => {
+    if (request.headers.origin !== guestUrl.origin) return reply.code(403).send()
+    let session = sessionFor(request.headers.cookie)
+    if (!session) {
+      const token = randomBytes(32).toString('base64url')
+      session = {remote: false}
+      sessions.set(token, session)
+      counts.devices = sessions.size
+      reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
+    }
+    if (!session.remote && !interfaces.some(([, entries]) => entries?.some(entry => entry.address === request.ip))) {
+      session.remote = true
+      counts.remoteDevices++
+    }
+    return {runId}
   })
   serve(guest, bundle)
   try {
@@ -59,18 +86,18 @@ async function startGuest(directory: string, bundle: Bundle) {
     await guest.close()
     return {status: {...status, certificate: 'valid', listener: 'bind-failed'}}
   }
-  return { status: {...status, certificate: 'valid', listener: 'ready'}, guest }
+  return {status: {...status, certificate: 'valid', listener: 'ready', runId}, guest, counts}
 }
 
 export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle }) {
-  const {status, guest} = await startGuest(options.directory, options.guest)
-  const dashboard = fastify()
+  const {status, guest, counts} = await startGuest(options.directory, options.guest)
+  const dashboard = fastify({forceCloseConnections: true})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     if ('http://' + request.headers.host !== origin) return reply.code(403).send()
   })
   serve(dashboard, options.host)
-  dashboard.get('/api/status', async () => status)
+  dashboard.get('/api/status', async () => ({...status, ...counts}))
   const stop = async () => {
     await guest?.close()
     await dashboard.close()

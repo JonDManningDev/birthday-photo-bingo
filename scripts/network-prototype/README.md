@@ -10,4 +10,8 @@ The dashboard works without configuration. For guest HTTPS place these files und
 
 The dashboard reports the host resolver's IPv4 result and local certificate checks. Browser trust and guest connectivity require the [separate network rehearsal](../../docs/research/network-prototype-phase-1.md). Leave DNS and trust settings unchanged for local automation.
 
+When HTTPS is listening, use **Print** to print just the invitation. Join the party Wi-Fi on the phone, scan the QR and compare the six-character code with the dashboard. If the page opens but cannot connect, check the Wi-Fi and tap **Try again**. Never bypass a certificate warning.
+
+**Devices this run** counts distinct browser sessions that have connected since startup, including those on the host computer. **Guest connectivity** counts only sessions that contacted the selected listener from outside the host computer. Neither number tracks which tabs are currently open. Reopening in the same browser reuses a secure host-only cookie for up to 24 hours. Stopping the trial invalidates every session. Restarting generates a fresh run code while the printed link stays the same.
+
 Run `npm run test:prototype:network` with Chrome and Git for Windows installed. Set `BINGO_OPENSSL` to an alternative OpenSSL executable if needed. Tests run the real command using isolated temporary directories selected by `NETWORK_PROTOTYPE_DIR`, localhost and a temporary certificate trusted only by the test client.

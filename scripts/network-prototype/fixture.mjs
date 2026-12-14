@@ -1,3 +1,5 @@
+import { createHash, X509Certificate } from 'node:crypto'
+import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -50,4 +52,13 @@ export async function configure(directory, hostname = 'localhost') {
   await new Promise(resolve => probe.close(resolve))
   await writeFile(resolve(directory, 'settings.env'), 'ADDRESS=127.0.0.1\nHOSTNAME=' + hostname + '\nPORT=' + port)
   return {url: 'https://' + hostname + ':' + port, port, ca: await readFile(resolve(directory, 'chain.pem'))}
+}
+
+// Trust only this run's generated TLS key in this disposable Chrome process.
+export async function trialBrowser(t, ca) {
+  const key = new X509Certificate(ca).publicKey.export({type: 'spki', format: 'der'})
+  const pin = createHash('sha256').update(key).digest('base64')
+  const browser = await chromium.launch({channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + pin]})
+  t.after(() => browser.close())
+  return browser
 }

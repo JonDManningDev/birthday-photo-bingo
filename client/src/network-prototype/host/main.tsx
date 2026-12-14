@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QRCodeCanvas } from 'qrcode.react'
 import styles from '../trial.module.css'
 
 type Status = {
   settings: 'configured' | 'missing' | 'invalid' | 'no-adapter'
+  runId?: string
+  devices?: number
+  remoteDevices?: number
   adapter?: string
   address?: string
   port?: number
@@ -11,6 +15,18 @@ type Status = {
   dns?: 'match' | 'mismatch' | 'unavailable'
   certificate?: 'valid' | 'invalid'
   listener?: 'ready' | 'bind-failed' | 'off'
+}
+
+function Invitation({url, spanish}: {url: string, spanish: boolean}) {
+  return <section className={styles.invitation}>
+    <h2>{spanish ? 'Enlace de la fiesta' : 'Party link'}</h2>
+    <QRCodeCanvas aria-label={spanish ? 'Código QR del enlace de la fiesta' : 'QR code for the party link'}
+      value={url} marginSize={4} level="M" size={900} style={{width: '100%', height: 'auto'}} />
+    <p>{url}</p>
+    <p lang="en">Join the party Wi-Fi. Scan the code to test your connection.</p>
+    <p lang="es">Conéctate al wifi de la fiesta. Escanea el código para probar tu conexión.</p>
+    <button onClick={() => window.print()}>{spanish ? 'Imprimir' : 'Print'}</button>
+  </section>
 }
 
 function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) {
@@ -54,7 +70,8 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     <dt>HTTPS</dt>
     <dd>{listener[status.listener ?? 'off']}</dd>
     <dt>{text('Guest connectivity', 'Conexión de invitados')}</dt>
-    <dd>{text('Unverified', 'Sin verificar')}</dd>
+    <dd>{status.remoteDevices ? text('Remote sessions', 'Sesiones remotas') + ' · ' + status.remoteDevices
+      : text('Unverified', 'Sin verificar')}</dd>
   </dl>
 }
 
@@ -64,9 +81,22 @@ function Dashboard() {
   const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error'>('running')
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
   useEffect(() => {
-    fetch('/api/status').then(response => response.json()).then(setStatus)
-      .catch(() => setState('error'))
-  }, [])
+    if (state !== 'running') return
+    const controller = new AbortController()
+    let timer: number
+    async function refresh() {
+      try {
+        const response = await fetch('/api/status', {signal: controller.signal})
+        if (!response.ok) throw new Error()
+        setStatus(await response.json())
+        timer = window.setTimeout(refresh, 1500)
+      } catch {
+        if (!controller.signal.aborted) setState('error')
+      }
+    }
+    void refresh()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [state])
 
   async function stop() {
     setState('stopping')
@@ -77,6 +107,13 @@ function Dashboard() {
   return <main className={styles.trial}>
     <button onClick={() => setSpanish(!spanish)}>{spanish ? 'English' : 'Español'}</button>
     <h1>{spanish ? 'Prueba de red' : 'Network trial'}</h1>
+    {status?.runId && state !== 'stopped' && <div className={styles.connection}>
+      {spanish ? 'Código de prueba' : 'Run code'}
+      <strong aria-label={spanish ? 'Código de prueba' : 'Run code'}>{status.runId}</strong>
+      <span aria-live="polite">{spanish ? 'Dispositivos en esta prueba' : 'Devices this run'} · {status.devices}</span>
+    </div>}
+    {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&
+      <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics status={status} spanish={spanish} />}
     <p role="status">
       {!status && state === 'running' && (spanish ? 'Comprobando…' : 'Checking…')}
@@ -84,6 +121,7 @@ function Dashboard() {
       {state === 'stopping' && (spanish ? 'Deteniendo…' : 'Stopping…')}
       {state === 'error' && (spanish ? 'Error de conexión' : 'Connection failed')}
     </p>
+    {state === 'error' && <button onClick={() => setState('running')}>{spanish ? 'Reintentar' : 'Try again'}</button>}
     <button disabled={state === 'stopping' || state === 'stopped'} onClick={stop}>
       {spanish ? 'Detener prueba' : 'Stop trial'}
     </button>
