@@ -5,39 +5,7 @@ import { request } from 'node:https'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import sharp from 'sharp'
-import { configure, launch, trialBrowser, trialDirectory } from './fixture.mjs'
-
-async function trial(t) {
-  const directory = await trialDirectory(t)
-  const {ca, url} = await configure(directory)
-  const {origin, exited} = await launch(t, directory)
-  function send(path, cookie, body) {
-    return new Promise((resolve, reject) => {
-      const headers = {origin: url}
-      if (cookie) headers.cookie = cookie
-      if (body) headers['content-type'] = 'image/jpeg'
-      const method = body || path === '/api/connect' ? 'POST' : 'GET'
-      const req = request(url + path, {ca, method, headers}, response => {
-        const chunks = []
-        response.on('data', chunk => chunks.push(chunk))
-        response.on('end', () => resolve({
-          status: response.statusCode, headers: response.headers, data: Buffer.concat(chunks),
-        }))
-      })
-      req.on('error', reject)
-      req.end(body)
-    })
-  }
-  async function connect() {
-    const {headers} = await send('/api/connect')
-    return headers['set-cookie'][0].split(';')[0]
-  }
-  async function stop() {
-    await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}})
-    await exited
-  }
-  return {directory, send, connect, stop, ca, url}
-}
+import { launch, trial, trialBrowser } from './fixture.mjs'
 
 test('an uploaded JPEG is served unchanged from temporary storage until shutdown', async t => {
   const {directory, send, connect, stop, ca, url} = await trial(t)

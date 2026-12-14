@@ -1,0 +1,22 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 1rem;
+}
+
+.link {
+  display: block;
+  text-align: center;
+  color: #0c5854;
+}
+
+.link img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  background: #eff6f5;
+}

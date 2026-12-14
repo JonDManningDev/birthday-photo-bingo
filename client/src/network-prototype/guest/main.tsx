@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PhotoTransfer } from './PhotoTransfer'
+import { Gallery } from './Gallery'
 import { GalleryPhoto } from './GalleryPhoto'
 import styles from '../trial.module.css'
 
@@ -60,6 +61,7 @@ function Guest() {
     {runId === null && <button onClick={reconnect}>{text('Try again', 'Reintentar')}</button>}
     {runId && <PhotoTransfer language={spanish ? 'es' : 'en'} uploaded={setPhoto} />}
     {photo && <GalleryPhoto key={photo} id={photo} language={spanish ? 'es' : 'en'} />}
+    {runId && <Gallery language={spanish ? 'es' : 'en'} latest={photo} />}
   </main>
 }
 
