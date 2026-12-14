@@ -1,3 +1,13 @@
+import type { Measurements } from './Measurements'
+
+type Report = ReturnType<typeof connectionResult> | ({retries: number} & (
+  | {stage: 'preparationFailed' | 'galleryFailed' | 'galleryRecovered'}
+  | {stage: 'uploadFailed', measurements: Measurements}
+  | {stage: 'substituted' | 'downloadFailed' | 'changed' | 'verified', id: string, measurements: Measurements}
+  | {stage: 'thumbnailFailed' | 'displayed', id: string}
+))
+export type RecordResult = (result: Report) => void
+
 function timing(start?: number, end?: number) {
   if (start === undefined || end === undefined || end < start || !end) return 'unavailable'
   return start === end ? 'cached-or-reused' : end - start
@@ -11,16 +21,8 @@ export function connectionResult(exchangeMs: number, retries: number) {
     : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Other'
   const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   return {
-    stage: 'connection', device, browser, exchangeMs, retries,
+    stage: 'connection' as const, device, browser, exchangeMs, retries,
     dns: timing(nav?.domainLookupStart, nav?.domainLookupEnd),
     connect: timing(nav?.connectStart, nav?.connectEnd),
   }
-}
-
-export async function report(result: object) {
-  const response = await fetch('/api/results', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(result), signal: AbortSignal.timeout(10000),
-  }).catch(() => null)
-  return response?.ok
 }

@@ -5,12 +5,25 @@ import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
-import { registerResults } from './results.js'
-import { registerPhotos, type GuestSession } from './photos.js'
+import { GuestAccessError, registerGuestRoutes } from './routes.js'
+import type { GuestSession } from './service.js'
 
 type Bundle = Map<string, string | Uint8Array>
 
 function serve<T extends RawServerBase>(app: FastifyInstance<T>, bundle: Bundle) {
+  app.setNotFoundHandler((request, reply) => reply.code(404).send({code: 'not_found', requestId: request.id}))
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof GuestAccessError) {
+      return reply.code(error.code === 'session_required' ? 401 : 404).send({code: error.code, requestId: request.id})
+    }
+    if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
+      && error.statusCode >= 400 && error.statusCode < 500) {
+      const status = error.statusCode
+      const code = status === 413 ? 'request_too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
+      return reply.code(status).send({code, requestId: request.id})
+    }
+    return reply.code(503).send({code: 'unavailable', requestId: request.id})
+  })
   for (const [name, content] of bundle) {
     const type = name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : 'text/javascript'
     app.get(name === 'index.html' ? '/' : '/' + name, (_, reply) => reply.type(type).send(content))
@@ -56,8 +69,16 @@ async function startGuest(directory: string, bundle: Bundle) {
   }
   guest.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
-    if (request.headers.host !== guestUrl.host) return reply.code(403).send()
+    if (request.headers.host !== guestUrl.host) return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    if (request.routeOptions.url && request.method === 'POST' && request.headers.origin !== guestUrl.origin) {
+      return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    }
+    const scope = request.headers['x-trial-scope']
+    if (scope && scope !== sessionFor(request.headers.cookie)?.scope) {
+      return reply.code(401).send({code: 'session_required', requestId: request.id})
+    }
   })
+  serve(guest, bundle)
   const runId = randomBytes(3).toString('hex').toUpperCase()
   const counts = {devices: 0, remoteDevices: 0}
   const sessions = new Map<string, GuestSession>()
@@ -69,11 +90,11 @@ async function startGuest(directory: string, bundle: Bundle) {
 
   guest.addHook('onClose', async () => { sessions.clear() })
   guest.post('/api/connect', async (request, reply) => {
-    if (request.headers.origin !== guestUrl.origin) return reply.code(403).send()
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
     if (!session) {
       const token = randomBytes(32).toString('base64url')
-      session = {number: sessions.size + 1, remote: false, photos: new Set()}
+      session = {scope: randomBytes(16).toString('hex'), number: sessions.size + 1, remote: false, photos: new Map(), gallery: []}
       sessions.set(token, session)
       counts.devices = sessions.size
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
@@ -82,11 +103,10 @@ async function startGuest(directory: string, bundle: Bundle) {
       session.remote = true
       counts.remoteDevices++
     }
+    reply.header('X-Trial-Scope', session.scope)
     return {runId}
   })
-  const results = registerResults(guest, guestUrl.origin, address, sessionFor)
-  registerPhotos(guest, directory, guestUrl.origin, sessionFor)
-  serve(guest, bundle)
+  const results = registerGuestRoutes(guest, directory, address, sessionFor)
   try {
     await guest.listen({host: address, port})
   } catch {
@@ -101,7 +121,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   const dashboard = fastify({forceCloseConnections: true})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
-    if ('http://' + request.headers.host !== origin) return reply.code(403).send()
+    if ('http://' + request.headers.host !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
   })
   serve(dashboard, options.host)
   dashboard.get('/api/status', async () => ({...status, ...counts, results}))
@@ -110,7 +130,8 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     await dashboard.close()
   }
   dashboard.post('/api/stop', async (request, reply) => {
-    if (request.headers.origin !== origin) return reply.code(403).send()
+    if (request.headers.origin !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     await guest?.close()
     reply.raw.once('finish', () => dashboard.close())
     return reply.code(204).send()

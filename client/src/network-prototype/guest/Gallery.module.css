@@ -12,7 +12,28 @@
   color: #0c5854;
 }
 
-.link img {
+.tile {
+  display: grid;
+}
+
+.failure,
+.link {
+  grid-area: 1 / 1;
+  align-self: center;
+  text-align: center;
+}
+
+.tile [aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.link span {
+  display: block;
+  min-height: 3em;
+}
+
+.preview,
+.preview img {
   display: block;
   width: 100%;
   aspect-ratio: 1;

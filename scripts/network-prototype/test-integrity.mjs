@@ -29,13 +29,10 @@ test('upload receipt measures the JPEG stored on the host', async t => {
 
 test('a changed or truncated 200 response fails verification until the correct file returns', async t => {
   const {page, directory} = await openTrial(t)
-  const thumbnail = page.waitForResponse('**/api/photos/*/thumbnail')
   let original
   let path
   await page.route('**/api/photos/*', async route => {
-    // Replace the directory entry after thumbnail generation. Windows can
-    // retain a mapping of the original JPEG even after Sharp has finished.
-    assert.equal((await thumbnail).status(), 200)
+    // Replace the directory entry because Sharp can retain a mapping on Windows.
     const id = new URL(route.request().url()).pathname.split('/').pop()
     const files = await readdir(directory, {recursive: true})
     path = join(directory, files.find(name => name.endsWith(id + '.jpg')))
@@ -48,11 +45,22 @@ test('a changed or truncated 200 response fails verification until the correct f
   }, {times: 1})
   await page.getByLabel('Choose from library').setInputFiles('prototype-assets/board-en-preview.png')
   await page.getByText(/Downloaded JPEG differs/).waitFor()
+  assert.equal(await page.getByRole('link').count(), 0)
   await page.getByRole('button', {name: 'Español'}).click()
   await page.getByText(/El JPEG descargado no coincide/).waitFor()
   await writeFile(path, original.subarray(0, 64))
+  const hold = Promise.withResolvers()
+  await page.route('**/api/photos/*', async route => {
+    await hold.promise
+    await route.continue()
+  }, {times: 1})
+  const position = () => page.getByText('Mis fotos').evaluate(el => el.offsetTop)
+  const before = await position()
   const download = page.waitForResponse('**/api/photos/*')
   await page.getByRole('button', {name: 'Reintentar descarga'}).click()
+  await page.getByText(/Descargando/).waitFor()
+  assert.equal(await position(), before)
+  hold.resolve()
   assert.equal((await (await download).body()).length, 64)
   await page.getByText(/El JPEG descargado no coincide/).waitFor()
   await writeFile(path, original)
@@ -65,16 +73,25 @@ test('a changed or truncated 200 response fails verification until the correct f
 
 test('a substituted upload can be stored successfully but only the prepared JPEG verifies', async t => {
   const {page, url} = await openTrial(t)
+  await page.route('**/api/results', route => route.abort())
   const replacement = await sharp('prototype-assets/board-en-preview.png').resize(120).jpeg().toBuffer()
   await page.route('**/api/photos', route => route.continue({postData: replacement}), {times: 1})
   const receipt = page.waitForResponse(url + '/api/photos')
   await page.getByLabel('Choose from library').setInputFiles('prototype-assets/board-en-preview.png')
-  assert.equal((await receipt).status(), 201)
+  const substituted = await receipt
+  assert.equal(substituted.status(), 201)
+  const {id} = await substituted.json()
   await page.getByText(/Stored JPEG differs/).waitFor()
   await page.getByRole('button', {name: 'Español'}).click()
   await page.getByText(/El JPEG guardado no coincide/).waitFor()
   await page.getByRole('button', {name: 'Reintentar subida'}).click()
   await page.getByText(/Integridad verificada/).waitFor()
+  await page.getByRole('link', {name: 'Abrir foto 1'}).waitFor()
+  await page.reload()
+  const photo = page.getByRole('link', {name: 'Open photo 1'})
+  await photo.waitFor()
+  assert.equal(await page.getByRole('listitem').count(), 1)
+  assert.notEqual(await photo.getAttribute('href'), '/api/photos/' + id)
 })
 
 test('a high-detail photo reports actual encoding attempts and separate transfer measurements', async t => {

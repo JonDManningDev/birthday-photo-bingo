@@ -5,6 +5,57 @@ import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import { configure, launch, trialBrowser, trialDirectory } from './fixture.mjs'
 
+test('returning from the camera preserves an active transfer but a new run drops old photos and late work', async t => {
+  const directory = await trialDirectory(t)
+  const {ca, url} = await configure(directory)
+  const {origin, exited} = await launch(t, directory)
+  const page = await (await trialBrowser(t, ca)).newPage({locale: 'en'})
+  page.setDefaultTimeout(6000)
+  await page.goto(url)
+  const camera = page.getByLabel('Take a photo')
+  const select = () => camera.setInputFiles('prototype-assets/board-en-preview.png')
+  const held = Promise.withResolvers()
+  await page.route('**/api/photos', async route => {
+    await held.promise
+    await route.continue()
+  }, {times: 1})
+  await select()
+  await page.getByText('Uploading', {exact: true}).waitFor()
+  const checked = page.waitForResponse('**/api/connect')
+  await page.evaluate(() => globalThis.document.dispatchEvent(new Event('visibilitychange')))
+  await checked
+  held.resolve()
+  await page.getByRole('link', {name: 'Open photo 1'}).waitFor()
+  const delayed = Promise.withResolvers()
+  await page.route('**/api/photos/*', async route => {
+    await delayed.promise
+    await route.abort()
+  }, {times: 1})
+  await select()
+  await page.getByText('Photo uploaded. Downloading…').waitFor()
+  await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}})
+  await exited
+  const restarted = await launch(t, directory)
+  const status = await (await fetch(restarted.origin + '/api/status')).json()
+  await page.evaluate(() => globalThis.dispatchEvent(new Event('online')))
+  await page.getByText(status.runId, {exact: true}).waitFor()
+  await page.getByText('No photos yet.').waitFor()
+  delayed.resolve()
+  assert.equal(await page.getByRole('link').count(), 0)
+  await page.context().clearCookies()
+  const reconnected = page.waitForResponse('**/api/connect')
+  const rejected = page.waitForResponse('**/api/photos')
+  await select()
+  assert.equal((await rejected).status(), 401)
+  await reconnected
+  await page.getByText('No photos yet.').waitFor()
+  await select()
+  await page.getByRole('link', {name: 'Open photo 1'}).waitFor()
+  const after = await (await fetch(restarted.origin + '/api/status')).json()
+  assert.equal(after.devices, 2)
+  assert.ok(!after.results.some(row => row.stage.endsWith('Failed')))
+})
+
 async function decode(qr) {
   const {data, info} = await sharp(await qr.screenshot()).ensureAlpha().raw().toBuffer({resolveWithObject: true})
   const code = jsQR(new Uint8ClampedArray(data), info.width, info.height)

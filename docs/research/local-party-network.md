@@ -1,6 +1,6 @@
 # Local party network feasibility
 
-December 14, 2026. This investigation informed the [registration and certificate decision](../adr/0009-party-link-registration.md). The initial target is existing internet-connected Wi-Fi with a local host computer. DNS and registration service implementation choices remain open pending the prototype. No end-to-end party network trial has run.
+December 14, 2026. This investigation informed the [registration and certificate decision](../adr/0009-party-link-registration.md). The initial target is existing internet-connected Wi-Fi with a local host computer. DNS and registration service implementation choices remain open pending the prototype. The [standalone prototype](../../scripts/network-prototype/README.md) is implemented. See the [party link evidence](../operations/network-party-link.md#evidence-from-december-14-2026) for the current manual DNS, certificate and host-side connection results. The live device trial remains pending.
 
 ## Approved prototype scope
 
@@ -21,7 +21,7 @@ Measure DNS, connection, certificate trust, file sizes, conversion attempts and 
 
 ## Public DNS checks
 
-The distributor identified `thecrowdedtable.app`. Read-only lookups returned `aitana.ns.cloudflare.com` and `kip.ns.cloudflare.com` as its nameservers. The proposed `play.thecrowdedtable.app` returned NXDOMAIN for A and NS. A public CAA query at the parent returned no answer records. Recheck the specific proposed hostname and [inherited issuance policy](https://letsencrypt.org/docs/caa/) before issuance. These results do not establish account settings or permission to modify DNS.
+The distributor identified `thecrowdedtable.app`. Read-only lookups returned `aitana.ns.cloudflare.com` and `kip.ns.cloudflare.com` as its nameservers. Before publication, `play.thecrowdedtable.app` returned NXDOMAIN for A and NS. A public CAA query at the parent returned no answer records. Recheck the specific proposed hostname and [inherited issuance policy](https://letsencrypt.org/docs/caa/) before issuance. These results do not establish account settings or permission to modify DNS.
 
 For a trial in the current zone, a [DNS-only record](https://developers.cloudflare.com/dns/proxy-status/) would leave HTTPS traffic on the LAN. A [60-second TTL](https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/) is a starting point for measuring address changes. Actual reconnection time requires measurement. If the registration service needs a separate zone, Cloudflare supports [delegating a subdomain to another DNS provider](https://developers.cloudflare.com/dns/manage-dns-records/how-to/subdomains-outside-cloudflare/) on all plans.
 
@@ -45,7 +45,7 @@ A public DNS entry reveals its hostname and target private IP to anyone who look
 
 Use a dedicated subdomain for the installation names and limit DNS permissions to that namespace. The registration service would authorize an installation to update only its own address and prove control of its hostname. Keep the domain administrator’s credentials out of the installer. Each computer generates its own certificate key. [DNS-01 delegation](https://letsencrypt.org/docs/challenge-types/) allows validation without exposing the game server to the internet.
 
-Check the existing DNS provider’s delegation and automation capabilities and the certificate authority’s issuance limits before a public rollout. [Let’s Encrypt](https://letsencrypt.org/docs/rate-limits/) currently allows 50 new certificates per registered domain in seven days by default. Different installation subdomains under the same registered domain share this limit. Test enrollment using a staging authority before production issuance. No party DNS records or registration service have been configured.
+Check the existing DNS provider’s delegation and automation capabilities and the certificate authority’s issuance limits before a public rollout. [Let’s Encrypt](https://letsencrypt.org/docs/rate-limits/) currently allows 50 new certificates per registered domain in seven days by default. Different installation subdomains under the same registered domain share this limit. Test enrollment using a staging authority before production issuance. The manual trial has one DNS-only A record. The automated registration service remains unimplemented.
 
 ### Registration and certificate trade-offs
 
@@ -76,7 +76,7 @@ A guest arrives after the internet connection has gone down. Their phone has nev
 
 ## What the rehearsal already proves
 
-The current launcher scripts take a manually selected LAN address and use a private root certificate trusted separately on each phone. That works for development. Installing that root on the laptop does not establish trust on guest devices. The app uses secure session cookies, [secure-context UUIDs](https://developer.mozilla.org/en-US/docs/Web/API/Crypto/randomUUID) and browser storage for recovery.
+The earlier phone gateway scripts take a manually selected LAN address and use a private root certificate trusted separately on each phone. That works for development. Installing that root on the laptop does not establish trust on guest devices. The app uses secure session cookies, [secure-context UUIDs](https://developer.mozilla.org/en-US/docs/Web/API/Crypto/randomUUID) and browser storage for recovery.
 
 Reuse the bilingual invitation controls and the phone probe’s round trip. The probe transfers 33 known bytes, compares the readback and checks that an unauthorized read fails. For the packaged app, report the result back to the launcher for the current network and discard the test data. The existing health endpoint alone cannot establish that a guest phone can reach the computer or transfer bytes.
 

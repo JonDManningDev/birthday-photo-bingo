@@ -17,6 +17,7 @@ In Cloudflare's `thecrowdedtable.app` zone, add a single A record named `<label>
 $trial = (Resolve-Path .local/network-prototype).Path
 $settings = Get-Content "$trial\settings.env" -Raw | ConvertFrom-StringData
 $name = $settings.HOSTNAME
+$port = if ($settings.PORT) { [int]$settings.PORT } else { 443 }
 $servers = (Resolve-DnsName thecrowdedtable.app -Type NS -DnsOnly).NameHost
 foreach ($server in $servers) {
     Resolve-DnsName $name -Type A -DnsOnly -Server $server
@@ -50,7 +51,7 @@ $options = @('--source','manual','--host',$name,'--validationmode','dns-01',
 
 ## Prove a fresh guest connection
 
-Run the [automated checks](../../scripts/network-prototype/README.md) first. Launch with `npm run prototype:network`, confirm the selected listener and DNS result, then print the invitation. Compare the decoded QR with the exact HTTPS origin including any nondefault port. Scan from a fresh phone browser on party Wi-Fi with ordinary trust. Match the current six-character code on both screens, observe guest connectivity and confirm the connection terminates at the selected LAN address. For example, during the exchange inspect `Get-NetTCPConnection -State Established -LocalAddress $settings.ADDRESS -LocalPort $settings.PORT | Select-Object LocalAddress,LocalPort,State`. Exclude other clients during this check.
+Run the [automated checks](../../scripts/network-prototype/README.md) first. Launch with `npm run prototype:network`, confirm the selected listener and DNS result, then print the invitation. Compare the decoded QR with the exact HTTPS origin including any nondefault port. Scan from a fresh phone browser on party Wi-Fi with ordinary trust. Match the current six-character code on both screens, observe guest connectivity and confirm the connection terminates at the selected LAN address. For example, during the exchange inspect `Get-NetTCPConnection -State Established -LocalAddress $settings.ADDRESS -LocalPort $port | Select-Object LocalAddress,LocalPort,State`. Exclude other clients during this check.
 
 On a certificate warning, stop and check the hostname, dates and intermediate chain. On a timeout after DNS succeeds, check listener binding, guest isolation and firewall permissions separately. Do not bypass warnings, change trust, forward ports, use HTTP or relay the trial publicly. Record device outcomes separately using the [Phase 1 matrix](../research/network-prototype-phase-1.md). A host browser alone cannot prove phone reachability.
 

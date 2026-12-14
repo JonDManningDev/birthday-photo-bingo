@@ -14,3 +14,20 @@
   max-height: 55vh;
   object-fit: contain;
 }
+
+.progress {
+  display: grid;
+}
+
+.progress > div {
+  grid-area: 1 / 1;
+}
+
+.placeholder {
+  visibility: hidden;
+}
+
+.skeleton dd {
+  color: transparent;
+  background: #d1e6e4;
+}

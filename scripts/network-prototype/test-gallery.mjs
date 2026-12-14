@@ -10,7 +10,14 @@ test('only the uploader can list photos and retrieve thumbnails during the trial
   const before = await readdir(directory, {recursive: true})
   const owner = await connect()
   const jpeg = await sharp('prototype-assets/board-en-preview.png').resize(640, 480).jpeg().toBuffer()
-  const {id} = JSON.parse((await send('/api/photos', owner, jpeg)).data)
+  const {id, stored} = JSON.parse((await send('/api/photos', owner, jpeg)).data)
+  const verify = '/api/photos/' + id + '/verify'
+  const proof = {prepared: stored, downloaded: stored}
+  assert.equal((await send(verify, await connect(), proof)).status, 404)
+  assert.equal((await send(verify, owner, {...proof, prepared: {...stored, bytes: 1}})).status, 409)
+  assert.equal((await send(verify, owner, {...proof, downloaded: {...stored, sha256: '0'.repeat(64)}})).status, 409)
+  assert.deepEqual(JSON.parse((await send('/api/gallery', owner)).data), [])
+  assert.equal((await send(verify, owner, proof)).status, 204)
   const path = '/api/photos/' + id + '/thumbnail'
   const collection = await send('/api/gallery', owner)
   assert.equal(collection.status, 200)
@@ -27,11 +34,11 @@ test('only the uploader can list photos and retrieve thumbnails during the trial
     const list = await send('/api/gallery', cookie)
     assert.equal(list.status, cookie === other ? 200 : 401)
     if (cookie === other) assert.deepEqual(JSON.parse(list.data), [])
-    else assert.equal(list.data.length, 0)
+    else assert.equal(JSON.parse(list.data).code, 'session_required')
     const read = await send(path, cookie)
     assert.equal(read.status, cookie === other ? 404 : 401)
     assert.equal(read.headers['cache-control'], 'no-store')
-    assert.equal(read.data.length, 0)
+    assert.equal(JSON.parse(read.data).code, cookie === other ? 'not_found' : 'session_required')
   }
   await stop()
   assert.deepEqual(await readdir(directory, {recursive: true}), before)
@@ -95,9 +102,10 @@ test('a guest reopens both photos and follows the first thumbnail back to its ga
 
 test('retry repairs a failed thumbnail from the stored gallery JPEG without resubmission', async t => {
   const {ca, url, directory, send, connect} = await trial(t)
-  const page = await (await trialBrowser(t, ca)).newPage({locale: 'en'})
+  const page = await (await trialBrowser(t, ca)).newPage({locale: 'en', viewport: {width: 320, height: 480}})
   page.setDefaultTimeout(6000)
   await page.goto(url)
+  await page.addStyleTag({content: 'html {font-size: 125%}'})
   let uploads = 0
   page.on('request', req => { if (req.url() === url + '/api/photos') uploads++ })
   // Lose the initial response after the host has finished writing the thumbnail.
@@ -116,7 +124,7 @@ test('retry repairs a failed thumbnail from the stored gallery JPEG without resu
   for (const cookie of [undefined, '__Host-bingo_trial=incorrect', other]) {
     const denied = await send(path, cookie, undefined, 'POST')
     assert.equal(denied.status, cookie === other ? 404 : 401)
-    assert.equal(denied.data.length, 0)
+    assert.equal(JSON.parse(denied.data).code, cookie === other ? 'not_found' : 'session_required')
   }
   // Block the output path so Sharp cannot write a new thumbnail.
   const files = await readdir(directory, {recursive: true})
@@ -129,9 +137,20 @@ test('retry repairs a failed thumbnail from the stored gallery JPEG without resu
   await page.getByRole('button', {name: 'Español'}).click()
   await page.getByText('Miniatura no disponible. Foto guardada.').waitFor()
   await rmdir(output)
+  const height = () => page.getByRole('listitem').evaluate(item => item.offsetHeight)
+  const before = await height()
+  const held = Promise.withResolvers()
+  await page.route('**/api/photos/*/thumbnail', async route => {
+    await held.promise
+    await route.continue()
+  }, {times: 1})
   await page.getByRole('button', {name: 'Reintentar miniatura'}).click()
+  await page.getByText('Reintentando…').waitFor()
+  assert.equal(await height(), before)
+  held.resolve()
   const link = page.getByRole('link', {name: 'Abrir foto 1'})
   await link.waitFor()
+  assert.equal(await height(), before)
   assert.equal(await link.locator('img').evaluate(img => Math.max(img.naturalWidth, img.naturalHeight)), 320)
   const gallery = await send(await link.getAttribute('href'), await original.request().headerValue('cookie'))
   assert.ok(gallery.data.equals(bytes))

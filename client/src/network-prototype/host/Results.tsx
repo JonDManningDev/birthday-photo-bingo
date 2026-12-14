@@ -15,7 +15,7 @@ type Connection = {
 
 export type Result = {number: number, retries: number, photo?: number} & (Connection | {
   stage: 'preparationFailed' | 'uploadFailed' | 'substituted' | 'downloadFailed' | 'changed'
-    | 'verified' | 'thumbnailFailed' | 'displayed'
+    | 'verified' | 'thumbnailFailed' | 'displayed' | 'galleryFailed' | 'galleryRecovered'
   measurements?: Measurements
 })
 
@@ -37,7 +37,7 @@ function ConnectionDetails({row, spanish}: {row: Connection, spanish: boolean}) 
 }
 
 function failed(row: Result) {
-  return row.stage !== 'connection' && row.stage !== 'verified' && row.stage !== 'displayed'
+  return row.stage !== 'connection' && row.stage !== 'verified' && row.stage !== 'displayed' && row.stage !== 'galleryRecovered'
 }
 
 type Setup = {
@@ -64,6 +64,8 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
     verified: text('Integrity verified', 'Integridad verificada'),
     thumbnailFailed: text('Thumbnail failed', 'Falló la miniatura'),
     displayed: text('Thumbnail displayed', 'Miniatura visible'),
+    galleryFailed: text('Gallery failed', 'Falló la galería'),
+    galleryRecovered: text('Gallery recovered', 'Galería recuperada'),
   }
   const retries = results.reduce((total, row) => total + row.retries, 0)
   const failures = results.filter(failed).length + results.reduce((total, row) =>
@@ -114,7 +116,9 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       {row.stage === 'connection' ? <ConnectionDetails row={row} spanish={spanish} />
         : row.measurements ? <TransferMeasurements language={spanish ? 'es' : 'en'} result={row.measurements} />
           : <p>{row.stage === 'preparationFailed' ? text('No JPEG sent.', 'No se envió ningún JPEG.')
-            : text('Separate thumbnail check.', 'Comprobación independiente de la miniatura.')}</p>}
+            : row.stage === 'galleryFailed' || row.stage === 'galleryRecovered'
+              ? text('Loading the photo list.', 'Carga de la lista de fotos.')
+              : text('Separate thumbnail check.', 'Comprobación independiente de la miniatura.')}</p>}
     </details>)}
   </section>
 }

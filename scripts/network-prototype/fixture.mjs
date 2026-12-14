@@ -82,7 +82,7 @@ export async function trial(t) {
     return new Promise((resolve, reject) => {
       const headers = {origin: url}
       if (cookie) headers.cookie = cookie
-      if (body) headers['content-type'] = 'image/jpeg'
+      if (body) headers['content-type'] = Buffer.isBuffer(body) ? 'image/jpeg' : 'application/json'
       const req = request(url + path, {ca, method, headers}, response => {
         const chunks = []
         response.on('data', chunk => chunks.push(chunk))
@@ -91,7 +91,7 @@ export async function trial(t) {
         }))
       })
       req.on('error', reject)
-      req.end(body)
+      req.end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
     })
   }
   async function connect() {

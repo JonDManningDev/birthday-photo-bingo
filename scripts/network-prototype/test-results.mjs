@@ -2,6 +2,28 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { trial, trialBrowser } from './fixture.mjs'
 
+test('the dashboard counts failed gallery requests and each retry only once', async t => {
+  const {ca, url, origin} = await trial(t)
+  const browser = await trialBrowser(t, ca)
+  const host = await browser.newPage({locale: 'en'})
+  host.setDefaultTimeout(5000)
+  await host.goto(origin)
+  const guest = await browser.newPage({locale: 'es'})
+  guest.setDefaultTimeout(5000)
+  await guest.route('**/api/gallery', route => route.abort(), {times: 2})
+  await guest.goto(url)
+  await host.getByText('Gallery failed').waitFor()
+  await guest.getByRole('button', {name: 'Reintentar galería'}).click()
+  await guest.getByRole('button', {name: 'Reintentar galería'}).click()
+  await guest.getByText('Todavía no hay fotos.').waitFor()
+  await host.getByText('Gallery recovered').waitFor()
+  await host.getByRole('button', {name: 'Español'}).click()
+  await host.getByText('Galería recuperada').waitFor()
+  await host.getByText('Fallos · 2').waitFor()
+  await host.getByText('Reintentos · 2').waitFor()
+  await host.getByText('Fotos verificadas · 0').waitFor()
+})
+
 test('host sees a recovered connection without treating test trust as a live rehearsal', async t => {
   const {ca, url, origin} = await trial(t)
   const browser = await trialBrowser(t, ca)
@@ -42,8 +64,8 @@ test('failed attempts and retries stay visible alongside the verified transfer a
   await library.setInputFiles('prototype-assets/board-en-preview.png')
   await guest.getByRole('button', {name: 'Retry upload'}).click()
   await guest.getByRole('button', {name: 'Retry download'}).click()
-  await guest.getByRole('button', {name: 'Retry thumbnail'}).click()
   await guest.getByText(/Integrity verified/).waitFor()
+  await guest.getByRole('button', {name: 'Retry thumbnail'}).click()
   await guest.getByRole('link', {name: 'Open photo 1'}).waitFor()
   const region = host.getByRole('region', {name: 'Trial results'})
   for (const outcome of ['Preparation failed', 'Upload failed', 'Download failed', 'Thumbnail failed',
@@ -85,6 +107,16 @@ test('host can save a sanitized trial record without exporting the private dashb
   assert.equal(await report(guest, {stage: 'connection', retries: 0, browser: cookie.value,
     device: 'Desktop', dns: 'unavailable', connect: 'cached-or-reused', exchangeMs: 0}), 400)
   assert.equal(await report(guest, {stage: 'preparationFailed', retries: 0, filename: 'private.jpg'}), 400)
+  const measurements = {originalBytes: 1200, preparedBytes: stored.bytes, compressionAttempts: 1,
+    compressionMs: 12, uploadMs: 13, integrity: 'verified'}
+  for (const invalid of [
+    {stage: 'verified', id, measurements},
+    {stage: 'verified', id, measurements: {...measurements, retrievalMs: 1, integrity: 'mismatch'}},
+    {stage: 'preparationFailed', id},
+    {stage: 'thumbnailFailed', id, measurements},
+    {stage: 'galleryFailed', browser: 'Chrome'},
+    {stage: 'connection', id, browser: 'Chrome', device: 'Desktop', dns: 1, connect: 1, exchangeMs: 1},
+  ]) assert.equal(await report(guest, {...invalid, retries: 0}), 400)
   await guest.context().clearCookies()
   assert.equal(await report(guest, {stage: 'preparationFailed', retries: 0}), 401)
   assert.equal(await guest.evaluate(async () => (await fetch('/api/results')).status), 404)

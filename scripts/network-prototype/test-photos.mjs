@@ -7,6 +7,35 @@ import { test } from 'node:test'
 import sharp from 'sharp'
 import { launch, trial, trialBrowser } from './fixture.mjs'
 
+test('the trial rejects unexpected bodies and returns opaque request-specific errors', async t => {
+  const {origin, send, connect} = await trial(t)
+  const cookie = await connect()
+  const jpeg = await sharp('prototype-assets/board-en-preview.png').resize(100).jpeg().toBuffer()
+  const {id} = JSON.parse((await send('/api/photos', cookie, jpeg)).data)
+  const path = '/api/photos/' + id + '/thumbnail'
+  const ids = new Set()
+  for (const [response, status, code] of [
+    [await send('/api/gallery'), 401, 'session_required'],
+    [await send(path, await connect()), 404, 'not_found'],
+    [await send('/api/results', cookie, {stage: 'secret'}), 400, 'invalid_request'],
+    [await send('/api/connect', cookie, {secret: true}), 400, 'invalid_request'],
+    [await send(path, cookie, jpeg), 400, 'invalid_request'],
+    [await send('/api/photos', cookie, Buffer.alloc(2097153)), 413, 'request_too_large'],
+  ]) {
+    assert.equal(response.status, status)
+    const error = JSON.parse(response.data)
+    assert.deepEqual(error, {code, requestId: error.requestId})
+    assert.ok(error.requestId && !ids.has(error.requestId))
+    ids.add(error.requestId)
+  }
+  const stop = await fetch(origin + '/api/stop', {
+    method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: '{}',
+  })
+  assert.equal(stop.status, 400)
+  assert.equal((await stop.json()).code, 'invalid_request')
+  assert.equal((await fetch(origin + '/api/status')).status, 200)
+})
+
 test('an uploaded JPEG is served unchanged from temporary storage until shutdown', async t => {
   const {directory, send, connect, stop, ca, url} = await trial(t)
   const before = await readdir(directory, {recursive: true})
@@ -49,7 +78,7 @@ test('only verified guests can submit gallery JPEGs and direct links are private
   for (const cookie of [undefined, '__Host-bingo_trial=incorrect', other]) {
     const read = await send('/api/photos/' + id, cookie)
     assert.equal(read.headers['cache-control'], 'no-store')
-    assert.equal(read.data.length, 0)
+    assert.equal(JSON.parse(read.data).code, cookie === other ? 'not_found' : 'session_required')
     if (cookie === other) assert.equal(read.status, 404)
     else {
       assert.equal(read.status, 401)
