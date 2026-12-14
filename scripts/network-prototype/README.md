@@ -12,6 +12,8 @@ The dashboard reports the host resolver's IPv4 result and local certificate chec
 
 When HTTPS is listening, use **Print** to print just the invitation. Join the party Wi-Fi on the phone, scan the QR and compare the six-character code with the dashboard. If the page opens but cannot connect, check the Wi-Fi and tap **Try again**. Never bypass a certificate warning.
 
+After comparing the codes, use **Take a photo** or **Choose from library** with a disposable image. Selection starts preparation and upload automatically. The browser sends only the prepared JPEG (up to 2 MiB) and shows the copy retrieved from this computer. Retry a failed download without uploading again. Only the same guest session can open the photo link. Stop the trial normally to remove temporary photos. A forced process termination can leave a photos- folder in the private trial directory.
+
 **Devices this run** counts distinct browser sessions that have connected since startup, including those on the host computer. **Guest connectivity** counts only sessions that contacted the selected listener from outside the host computer. Neither number tracks which tabs are currently open. Reopening in the same browser reuses a secure host-only cookie for up to 24 hours. Stopping the trial invalidates every session. Restarting generates a fresh run code while the printed link stays the same.
 
 Run `npm run test:prototype:network` with Chrome and Git for Windows installed. Set `BINGO_OPENSSL` to an alternative OpenSSL executable if needed. Tests run the real command using isolated temporary directories selected by `NETWORK_PROTOTYPE_DIR`, localhost and a temporary certificate trusted only by the test client.

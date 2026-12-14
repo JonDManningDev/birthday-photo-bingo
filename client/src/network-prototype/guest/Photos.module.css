@@ -1,0 +1,16 @@
+.transfer {
+  --button: #eff6f5;
+  --border: #0c5854;
+}
+
+.transfer [role="status"] {
+  margin-top: 1rem;
+  min-height: 1.5em;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+}

@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { registerPhotos, type GuestSession } from './photos.js'
 
 type Bundle = Map<string, string | Uint8Array>
 
@@ -55,7 +56,7 @@ async function startGuest(directory: string, bundle: Bundle) {
   })
   const runId = randomBytes(3).toString('hex').toUpperCase()
   const counts = {devices: 0, remoteDevices: 0}
-  const sessions = new Map<string, {remote: boolean}>()
+  const sessions = new Map<string, GuestSession>()
   const cookie = '__Host-bingo_trial='
   function sessionFor(header?: string) {
     const pair = header?.split(';').map(value => value.trim()).find(value => value.startsWith(cookie))
@@ -68,7 +69,7 @@ async function startGuest(directory: string, bundle: Bundle) {
     let session = sessionFor(request.headers.cookie)
     if (!session) {
       const token = randomBytes(32).toString('base64url')
-      session = {remote: false}
+      session = {remote: false, photos: new Set()}
       sessions.set(token, session)
       counts.devices = sessions.size
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
@@ -79,6 +80,7 @@ async function startGuest(directory: string, bundle: Bundle) {
     }
     return {runId}
   })
+  registerPhotos(guest, directory, guestUrl.origin, sessionFor)
   serve(guest, bundle)
   try {
     await guest.listen({host: address, port})

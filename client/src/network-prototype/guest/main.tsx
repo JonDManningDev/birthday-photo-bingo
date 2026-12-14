@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { PhotoTransfer } from './PhotoTransfer'
+import { GalleryPhoto } from './GalleryPhoto'
 import styles from '../trial.module.css'
 
 function Guest() {
   const [spanish, setSpanish] = useState(navigator.language.startsWith('es'))
   const [runId, setRunId] = useState<string | null>()
+  const [photo, setPhoto] = useState<string>()
   const [attempt, setAttempt] = useState(0)
   const text = (en: string, es: string) => spanish ? es : en
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
 
   function reconnect() {
+    setPhoto(undefined)
     setRunId(undefined)
     setAttempt(value => value + 1)
   }
@@ -54,6 +58,8 @@ function Guest() {
       </>}
     </section>
     {runId === null && <button onClick={reconnect}>{text('Try again', 'Reintentar')}</button>}
+    {runId && <PhotoTransfer language={spanish ? 'es' : 'en'} uploaded={setPhoto} />}
+    {photo && <GalleryPhoto key={photo} id={photo} language={spanish ? 'es' : 'en'} />}
   </main>
 }
 

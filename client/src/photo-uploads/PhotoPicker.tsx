@@ -18,17 +18,7 @@ export function PhotoPicker({language, title, detailHref, back, close, draft, se
       <h2 ref={heading} tabIndex={-1} className={/[^a-z0-9 !?.-]/i.test(title) ? 'accented-label' : undefined}>{title}</h2>
       <button className="tertiary close-action" aria-label={boardCopy[language].close} onClick={close}>×</button>
     </div>
-    <div className={styles.group}>
-      {(['camera', 'library'] as const).map(source => <label key={source} className={styles.picker}>
-        {words[source]}
-        <input type="file" accept="image/*,.heic,.heif" capture={source === 'camera' ? 'environment' : undefined}
-          onChange={event => {
-            const selected = event.target.files?.[0]
-            if (selected) setFile(selected)
-            event.target.value = ''
-          }} />
-      </label>)}
-    </div>
+    <PhotoInputs language={language} setFile={setFile} />
     <div className={styles.group}>
       <p role="status" aria-atomic="true">
         <span>{words.imageStatus(draft?.name)}</span>
@@ -42,4 +32,21 @@ export function PhotoPicker({language, title, detailHref, back, close, draft, se
       <RouteLink className="tertiary" href={detailHref} navigate={back}>{words.back}</RouteLink>
     </div>
   </section>
+}
+
+export function PhotoInputs({language, setFile, disabled}: {
+  language: Language, setFile: (file: File) => void, disabled?: boolean,
+}) {
+  const words = uploadCopy[language]
+  return <div className={styles.group}>
+    {(['camera', 'library'] as const).map(source => <label key={source} className={styles.picker}>
+      {words[source]}
+      <input type="file" disabled={disabled} accept="image/*,.heic,.heif" capture={source === 'camera' ? 'environment' : undefined}
+        onChange={event => {
+          const selected = event.target.files?.[0]
+          if (selected) setFile(selected)
+          event.target.value = ''
+        }} />
+    </label>)}
+  </div>
 }
