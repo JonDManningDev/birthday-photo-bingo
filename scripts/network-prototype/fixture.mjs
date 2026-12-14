@@ -10,10 +10,20 @@ import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { createServer } from 'node:net'
 
+// Test cleanup hooks run in registration order. Let the current launcher
+// finish any Sharp writes and close its files before removing its directory.
+const stopTrial = new WeakMap()
+
 export async function trialDirectory(t) {
   await mkdir('.local', {recursive: true})
   const directory = await mkdtemp(resolve('.local/network-test-'))
-  t.after(() => rm(directory, {recursive: true, force: true}))
+  t.after(async () => {
+    try {
+      await stopTrial.get(t)?.()
+    } finally {
+      await rm(directory, {recursive: true, force: true, maxRetries: 3})
+    }
+  })
   return directory
 }
 
@@ -28,7 +38,7 @@ export async function launch(t, directory) {
   for await (const line of lines) {
     const origin = line.match(/^Dashboard: (http:\/\/127\.0\.0\.1:\d+)$/)?.[1]
     if (!origin) continue
-    t.after(async () => {
+    stopTrial.set(t, async () => {
       if (child.exitCode === null) {
         await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}}).catch(() => {})
         await exited

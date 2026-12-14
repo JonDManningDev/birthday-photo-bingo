@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import sharp from 'sharp'
@@ -29,15 +29,20 @@ test('upload receipt measures the JPEG stored on the host', async t => {
 
 test('a changed or truncated 200 response fails verification until the correct file returns', async t => {
   const {page, directory} = await openTrial(t)
+  const thumbnail = page.waitForResponse('**/api/photos/*/thumbnail')
   let original
   let path
   await page.route('**/api/photos/*', async route => {
+    // Replace the directory entry after thumbnail generation. Windows can
+    // retain a mapping of the original JPEG even after Sharp has finished.
+    assert.equal((await thumbnail).status(), 200)
     const id = new URL(route.request().url()).pathname.split('/').pop()
     const files = await readdir(directory, {recursive: true})
     path = join(directory, files.find(name => name.endsWith(id + '.jpg')))
     original = await readFile(path)
     const changed = Buffer.from(original)
     changed[15] ^= 1 // JFIF density. Still a displayable JPEG of the same length.
+    await rename(path, path + '.original')
     await writeFile(path, changed)
     await route.continue()
   }, {times: 1})
