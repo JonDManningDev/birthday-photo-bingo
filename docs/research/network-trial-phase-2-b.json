@@ -1,11 +1,11 @@
 {
-  "savedAt": "2026-12-15T19:35:25.812Z",
+  "savedAt": "2026-12-15T19:39:36.887Z",
   "settings": "configured",
   "dns": "match",
   "certificate": "valid",
   "listener": "ready",
-  "trust": "unconfirmed",
-  "verified": 2,
+  "trust": "ordinary",
+  "verified": 4,
   "failures": 0,
   "retries": 0,
   "results": [
@@ -192,6 +192,106 @@
       "number": 1,
       "network": "lan",
       "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 160,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 1993032,
+        "preparedBytes": 740239,
+        "compressionAttempts": 1,
+        "compressionMs": 116,
+        "uploadMs": 130,
+        "bytesPerSecond": 5694146.153846154,
+        "integrity": "verified",
+        "retrievalMs": 114
+      },
+      "retries": 0,
+      "photo": 2,
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 179,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 21,
+      "number": 3,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 2655491,
+        "preparedBytes": 970439,
+        "compressionAttempts": 1,
+        "compressionMs": 366,
+        "uploadMs": 145,
+        "bytesPerSecond": 6692682.75862069,
+        "integrity": "verified",
+        "retrievalMs": 190
+      },
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 129,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 105,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 21,
+      "number": 3,
+      "network": "lan",
+      "move": 3
     }
   ],
   "moves": [
@@ -220,7 +320,7 @@
           ]
         }
       ],
-      "trust": "unconfirmed",
+      "trust": "ordinary",
       "returningObservation": "unknown",
       "freshObservation": "unknown",
       "returningUpperBound": false,
@@ -253,7 +353,7 @@
           ]
         }
       ],
-      "trust": "unconfirmed",
+      "trust": "ordinary",
       "returningObservation": "unknown",
       "freshObservation": "unknown",
       "returningUpperBound": false,
@@ -511,11 +611,11 @@
           ]
         }
       ],
-      "trust": "unconfirmed",
-      "returningObservation": "unknown",
-      "freshObservation": "unknown",
-      "returningUpperBound": false,
-      "freshUpperBound": false,
+      "trust": "ordinary",
+      "returningObservation": "late",
+      "freshObservation": "late",
+      "returningUpperBound": true,
+      "freshUpperBound": true,
       "slowerMs": null,
       "rating": "repeat"
     }
