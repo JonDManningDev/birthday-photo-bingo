@@ -64,13 +64,12 @@ function createTrial(directory: string) {
 
 async function startGuest(trial: ReturnType<typeof createTrial>,
   directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string},
-  stillAvailable: () => Promise<boolean>) {
-  const file = (name: string) => readFile(join(directory, name), 'utf8')
+  signal: AbortSignal, stillAvailable: () => Promise<boolean>) {
+  const file = (name: string) => readFile(join(directory, name), {encoding: 'utf8', signal})
   const {address, adapter} = chosen
   const {port} = config
   const guestUrl = new URL(config.guestUrl)
   const hostname = guestUrl.hostname
-  const interfaces = Object.entries(networkInterfaces())
   const status = {...config, address, adapter}
   let guest
   try {
@@ -92,7 +91,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   const sockets = new Set<Duplex>()
   let retiring = false
   guest.server.on('connection', socket => {
-    if (retiring) return socket.destroy()
+    if (retiring || signal.aborted) return socket.destroy()
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
   })
@@ -114,6 +113,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   serve(guest, bundle)
   const {runId, sessions, sessionFor, cookie} = trial
   const remote = new Set<GuestSession>()
+  const listenerId = randomBytes(16).toString('hex')
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
@@ -123,13 +123,20 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
       sessions.set(token, session)
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
     }
-    if (!address.startsWith('127.') && !interfaces.some(([, entries]) => entries?.some(entry => entry.address === request.ip))) {
-      remote.add(session)
+    const peer = request.ip
+    const local = peer.startsWith('127.') || peer === address
+      || Object.values(networkInterfaces()).some(entries => entries?.some(entry => entry.address === peer))
+    if (!local) {
+      const connected = session
+      reply.raw.once('finish', () => {
+        if (!retiring && reply.statusCode === 200) remote.add(connected)
+      })
     }
     reply.header('X-Trial-Scope', session.scope)
+    reply.header('X-Trial-Listener', listenerId)
     return {runId}
   })
-  registerGuestRoutes(guest, trial, address, remote)
+  registerGuestRoutes(guest, trial, address, remote, listenerId)
   try {
     await guest.ready()
     // Certificate I/O and route setup can outlast the connection we checked.
@@ -137,6 +144,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
       await guest.close()
       return
     }
+    signal.throwIfAborted()
     await guest.listen({host: address, port})
   } catch {
     await guest.close()
@@ -196,7 +204,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   async function activate(config: Configuration, chosen: Network) {
     selected = chosen
     dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address)
-    listener = await startGuest(trial, options.directory, options.guest, config, chosen, async () => {
+    listener = await startGuest(trial, options.directory, options.guest, config, chosen, shutdown.signal, async () => {
       const fresh = await scanNetworks()
       if (stopping) return false
       if (available(fresh, chosen)) return true
@@ -217,7 +225,10 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     networks = fresh
     changed = Boolean(chosen && !available(fresh, chosen))
     if (!chosen || changed) {
-      if (selected && !available(fresh, selected)) await retire()
+      if (selected && !available(fresh, selected)) {
+        recovery = fresh.length ? 'changed' : 'disconnected'
+        await retire()
+      }
       return
     }
     await retire()

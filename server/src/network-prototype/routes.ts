@@ -18,7 +18,7 @@ export function registerGuestRoutes<T extends RawServerBase>(
     photos: ReturnType<typeof createPhotoService>
     results: Result[]
   },
-  address: string, remote: Set<GuestSession>,
+  address: string, remote: Set<GuestSession>, listenerId: string,
 ) {
   function requireSession(request: {headers: {cookie?: string | undefined}}) {
     const session = sessionFor(request.headers.cookie)
@@ -83,6 +83,9 @@ export function registerGuestRoutes<T extends RawServerBase>(
     const session = requireSession(request)
     const network = address.startsWith('127.') ? 'loopback' : remote.has(session) ? 'lan' : 'host'
     const {id, ...record} = request.body
+    if (record.stage === 'connection' && request.headers['x-trial-listener'] !== listenerId) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
     const photo = id === undefined ? undefined : ownedPhoto(session, id)
     if (record.stage === 'verified' && (!photo?.position || record.measurements.preparedBytes !== photo.stored.bytes)) {
       return reply.code(409).send({code: 'integrity_mismatch', requestId: request.id})

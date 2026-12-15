@@ -10,21 +10,16 @@ export type Trial = {
 }
 
 export function useTrial() {
-  const [trial, setTrial] = useState<Trial | null>()
+  const [trial, setTrial] = useState<Trial>()
+  const [connection, setConnection] = useState<'checking' | 'connected' | 'failed'>('checking')
+  const check = useRef<() => void>(() => {})
   const [missing, setMissing] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const retries = useRef(0)
-
-  function reconnect() {
-    setTrial(undefined)
-    setAttempt(value => value + 1)
-  }
-
   useEffect(() => {
     const lifetime = new AbortController()
     let active: Trial | undefined
     let work = new AbortController()
-    let checking = false
+    let checking: AbortController | undefined
+    let retries = 0
 
     function clear() {
       work.abort()
@@ -43,7 +38,8 @@ export function useTrial() {
         signal.throwIfAborted()
         if (response.status === 401) {
           clear()
-          reconnect()
+          setTrial(undefined)
+          void connect()
           signal.throwIfAborted()
         }
         return response
@@ -61,44 +57,52 @@ export function useTrial() {
     }
 
     async function connect() {
-      if (checking) return
-      checking = true
+      checking?.abort()
+      checking = new AbortController()
+      const {signal} = checking
+      setConnection('checking')
       try {
         const started = performance.now()
         const response = await fetch('/api/connect', {
-          method: 'POST', cache: 'no-store', signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)]),
+          method: 'POST', cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         })
         const scope = response.headers.get('X-Trial-Scope')
-        if (!response.ok || !scope) throw new Error()
+        const listener = response.headers.get('X-Trial-Listener')
+        if (!response.ok || !scope || !listener) throw new Error()
         const {runId} = await response.json()
-        if (lifetime.signal.aborted) return
-        if (active?.scope === scope && active.runId === runId) {
-          setTrial({...active})
-          return
-        }
-        clear()
-        active = start(runId, scope)
-        setTrial(active)
-        active.record(connectionResult(performance.now() - started, retries.current))
-        retries.current = 0
-      } catch {
-        if (!lifetime.signal.aborted) {
+        if (signal.aborted) return
+        // The first reply can arrive after a move, even without an online event.
+        // Echo its listener on the existing report before restoring the page.
+        const receipt = await fetch('/api/results', {
+          method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+          headers: {'Content-Type': 'application/json', 'X-Trial-Scope': scope, 'X-Trial-Listener': listener},
+          body: JSON.stringify(connectionResult(performance.now() - started, retries)),
+        }).catch(() => null)
+        if (signal.aborted) return
+        if (receipt?.status === 409 || receipt?.status === 401 || (!receipt && active)) throw new Error()
+        if (active?.scope !== scope || active.runId !== runId) {
           clear()
-          retries.current++
-          setTrial(null)
+          active = start(runId, scope)
         }
-      } finally {
-        checking = false
+        setTrial({...active})
+        setConnection('connected')
+        if (!receipt?.ok) setMissing(true)
+        retries = 0
+      } catch {
+        if (signal.aborted) return
+        retries++
+        setConnection('failed')
       }
     }
 
+    check.current = connect
     void connect()
     const options = {signal: lifetime.signal}
     window.addEventListener('pageshow', event => { if (event.persisted) void connect() }, options)
     window.addEventListener('online', connect, options)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void connect() }, options)
-    return () => { lifetime.abort(); work.abort() }
-  }, [attempt])
+    return () => { lifetime.abort(); checking?.abort(); work.abort() }
+  }, [])
 
-  return {trial, missing, reconnect}
+  return {trial, connection, missing, reconnect: () => check.current()}
 }
