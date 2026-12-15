@@ -8,7 +8,7 @@ import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
 import { Move } from './move.js'
 import { monitorDns } from './dns.js'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
-import { scanNetworks } from './networks.js'
+import { createNetworkScanner } from './networks.js'
 import { createPhotoService, type GuestSession } from './service.js'
 import type { Result } from './types.js'
 
@@ -64,7 +64,8 @@ function createTrial(directory: string) {
 }
 
 async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
-  directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}, signal: AbortSignal) {
+  directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string},
+  signal: AbortSignal, stillAvailable: () => Promise<boolean>) {
   const file = (name: string) => readFile(join(directory, name), {encoding: 'utf8', signal})
   const {address, adapter} = chosen
   const {port} = config
@@ -146,6 +147,11 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
   registerGuestRoutes(guest, trial, address, remote, listenerId, move.order)
   try {
     await guest.ready()
+    // Certificate I/O and route setup can outlast the connection we checked.
+    if (!await stillAvailable()) {
+      await guest.close()
+      return
+    }
     signal.throwIfAborted()
     await guest.listen({host: address, port})
   } catch {
@@ -157,15 +163,19 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
 
 export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle, loopback: boolean }) {
   const config = await configuration(options.directory)
-  let networks = config.settings === 'configured' ? await scanNetworks(options).catch(() => []) : []
+  const shutdown = new AbortController()
+  const scanNetworks = createNetworkScanner(options, shutdown.signal)
+  let networks = config.settings === 'configured' ? await scanNetworks() : []
   let changed = false
   const trial = createTrial(options.directory)
-  let selected: (typeof networks)[number] | undefined
+  type Network = (typeof networks)[number]
+  let selected: Network | undefined
+  let approved: Network | undefined
+  let recovery: 'disconnected' | 'changed' | 'restored' | 'address' | undefined
   let listener: Awaited<ReturnType<typeof startGuest>> | undefined
   let started = false
   let pending: Promise<void> | undefined
   let stopping = false
-  const shutdown = new AbortController()
   const dashboard = fastify({forceCloseConnections: true, ajv: {customOptions: {removeAdditional: false, coerceTypes: false}}})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
@@ -182,7 +192,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     const metric = Math.min(...networks.map(network => network.metric ?? Infinity))
     const preferred = networks.filter(network => network.metric === metric)
     const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
-    return {...config, ...listener?.status, changed, selection: selected?.id, runId: started ? trial.runId : undefined,
+    return {...config, ...listener?.status, changed, recovery, selection: selected?.id, runId: started ? trial.runId : undefined,
       devices: trial.sessions.size, remoteDevices: pending ? 0 : listener?.remote?.size ?? 0, results: trial.results,
       moves, ...dns?.status,
       networkReady: !pending && !!listener?.guest?.server.listening && listener.status.certificate === 'valid' && !!dns?.matches,
@@ -197,34 +207,88 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     listener = undefined
     await guest?.close()
   }
-  async function select(config: Configuration, chosen?: (typeof networks)[number]) {
-    const start = performance.now()
-    const fresh = await scanNetworks(options, shutdown.signal).catch(() => [])
-    if (stopping) return
-    networks = fresh
-    const available = (choice: (typeof networks)[number]) => fresh.some(current =>
-      current.guid === choice.guid && current.adapter === choice.adapter
+  function available(fresh: Network[], choice: Network) {
+    return fresh.some(current => current.guid === choice.guid && current.adapter === choice.adapter
       && current.address === choice.address && current.profile === choice.profile)
-    changed = Boolean(chosen && !available(chosen))
-    if (!chosen || changed) {
-      if (selected && !available(selected)) await retire()
-      return
-    }
-    await retire()
-    if (stopping) return
+  }
+  async function activate(config: Configuration, chosen: Network, start: number, trigger: 'confirmation' | 'automatic') {
     selected = chosen
     const profile = chosen.profile || chosen.id
     const alias = aliases.get(profile) ?? ('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[aliases.size] ?? 'N' + (aliases.size + 1))
     aliases.set(profile, alias)
-    const move = new Move(start, moves.length + 1, alias)
+    const move = new Move(start, moves.length + 1, alias, trigger)
     moves.push(move)
     dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address, move)
-    listener = await startGuest(trial, move, options.directory, options.guest, config, chosen, shutdown.signal)
+    listener = await startGuest(trial, move, options.directory, options.guest, config, chosen, shutdown.signal, async () => {
+      const fresh = await scanNetworks()
+      if (stopping) return false
+      if (available(fresh, chosen)) return true
+      networks = fresh
+      changed = true
+      recovery = fresh.length ? 'changed' : 'disconnected'
+      return false
+    })
+    if (!listener) return retire()
     move.listener = listener.status.listener
     move.certificate = listener.status.certificate
     if (listener.guest) move.listenerMs = move.elapsed()
     started ||= !!listener.guest
+    if (listener.guest) approved = chosen
   }
+  async function select(config: Configuration, chosen?: Network) {
+    // A manual action supersedes the in-flight scan and takes its own snapshot.
+    const start = performance.now()
+    await scanning
+    const fresh = await scanNetworks()
+    if (stopping) return
+    networks = fresh
+    changed = Boolean(chosen && !available(fresh, chosen))
+    if (!chosen || changed) {
+      if (selected && !available(fresh, selected)) {
+        recovery = fresh.length ? 'changed' : 'disconnected'
+        await retire()
+      }
+      return
+    }
+    await retire()
+    if (stopping) return
+    approved = undefined
+    recovery = undefined
+    await activate(config, chosen, start, 'confirmation')
+  }
+
+  async function recover(config: Configuration, fresh: Network[], previous: Network) {
+    const start = performance.now()
+    const matches = fresh.filter(network => previous.profile?.trim() && previous.guid?.trim()
+      && network.guid === previous.guid && network.profile === previous.profile)
+    const reason = fresh.length ? 'changed' : 'disconnected'
+    // Leave the host's proposal intact during review. Confirm always takes a fresh snapshot.
+    if (!selected && matches.length !== 1 && recovery === reason) return
+    networks = fresh
+    changed = false
+    recovery = reason
+    await retire()
+    const destination = matches[0]
+    if (stopping || !destination || matches.length !== 1) return
+    recovery = destination.address === previous.address ? 'restored' : 'address'
+    await activate(config, destination, start, 'automatic')
+  }
+  let scanning: Promise<Network[]> | undefined
+  const timer = setInterval(async () => {
+    if (config.settings !== 'configured' || stopping || pending || scanning || !approved) return
+    const previous = approved
+    scanning = scanNetworks()
+    const fresh = await scanning
+    scanning = undefined
+    if (stopping || pending) return
+    if (selected && available(fresh, selected)) return
+    pending = recover(config, fresh, previous)
+    try {
+      await pending
+    } finally {
+      pending = undefined
+    }
+  }, options.loopback ? 500 : 2000)
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
     schema: {body: {type: 'object', additionalProperties: false, properties: {id: {type: 'string'}}}},
   }, async (request, reply) => {
@@ -244,6 +308,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   async function closeGuest() {
     stopping = true
     shutdown.abort()
+    clearInterval(timer)
     dns?.stop()
     await pending
     await retire()

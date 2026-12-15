@@ -78,9 +78,19 @@ test('only a fresh remote connection verifies the current listener across consec
   const verified = host.getByRole('status').filter({hasText: 'Guest connection verified'})
   await verified.waitFor()
   assert.equal((await status()).remoteDevices, 1)
+  const wifi = {adapter: 'Wi-Fi', guid: 'wifi', address: '127.0.0.1',
+    interfaceType: 71, connected: true, physical: true, metric: 12}
+  await setNetworks(directory, [])
+  await host.getByText(/Network disconnected/).waitFor()
+  assert.equal((await status()).remoteDevices, 0)
+  await setNetworks(directory, [{...wifi, profile: 'A'}])
+  await host.getByText(/Network reconnected/).waitFor()
+  await host.getByText('Network ready', {exact: true}).waitFor()
+  await host.getByText('Unverified', {exact: true}).waitFor()
+  await reconnect()
+  await verified.waitFor()
   for (const profile of ['B', 'A']) {
-    await setNetworks(directory, [{adapter: 'Wi-Fi', guid: 'wifi', profile, address: '127.0.0.1',
-      interfaceType: 71, connected: true, physical: true, metric: 12}])
+    await setNetworks(directory, [{...wifi, profile}])
     await host.getByRole('button', {name: 'Change network'}).click()
     await host.getByRole('button', {name: 'Confirm network'}).click()
     await host.getByRole('button', {name: 'Change network'}).waitFor()

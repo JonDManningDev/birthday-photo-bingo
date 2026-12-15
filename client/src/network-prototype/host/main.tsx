@@ -8,6 +8,7 @@ import styles from '../trial.module.css'
 type Status = DnsStatus & {
   networks: {id: string, adapter: string, address: string, recommended: boolean}[]
   changed: boolean
+  recovery?: 'disconnected' | 'changed' | 'restored' | 'address'
   selection?: string
   settings: 'configured' | 'missing' | 'invalid'
   runId?: string
@@ -127,7 +128,15 @@ function Dashboard() {
     try {
       const response = await fetch('/api/network/confirm', {method: 'POST',
         headers: {...selectionHeaders, 'content-type': 'application/json'}, body: JSON.stringify({id})})
-      if (response.status === 409) return
+      if (response.status === 409) {
+        // The launcher may have noticed a change while this dashboard was idle.
+        // Refresh the proposals without replaying a confirmation.
+        const current = await fetch('/api/status')
+        if (!current.ok) throw new Error()
+        setStatus(await current.json())
+        setReviewing(review)
+        return
+      }
       if (!response.ok) throw new Error()
       const next: Status = await response.json()
       setSelection(next.networks.find(network => network.address === next.address)?.id)
@@ -157,6 +166,29 @@ function Dashboard() {
     return spanish ? 'Confirma la red antes de dar acceso a los invitados.' : 'Confirm the network before opening guest access.'
   }
 
+  function networkMessage() {
+    if (action === 'scan') return guidance()
+    if (status?.listener === 'bind-failed' || status?.certificate === 'invalid') {
+      const changed = status.recovery === 'address' ? (spanish ? 'Cambió la dirección. ' : 'Address changed. ') : ''
+      return changed + guidance() + (spanish ? ' Elige Cambiar red.' : ' Choose Change network.')
+    }
+    if (status?.recovery === 'disconnected') return spanish
+      ? 'Red desconectada. Acceso de invitados en pausa. Vuelve a conectar la red o elige Cambiar red.'
+      : 'Network disconnected. Guest access paused. Reconnect or choose Change network.'
+    if (status?.recovery === 'changed') return spanish
+      ? 'La red cambió o no se reconoce. Acceso de invitados en pausa. Elige Cambiar red y confirma.'
+      : 'Network changed or unrecognized. Guest access paused. Choose Change network and confirm.'
+    if (status?.listener !== 'ready') return spanish
+      ? 'Acceso de invitados en pausa. Cambia de red para continuar.'
+      : 'Guest access paused. Change network to continue.'
+    if (status.recovery === 'address') return spanish
+      ? 'Cambió la dirección. Actualiza manualmente el registro A si aún muestra la dirección anterior.'
+      : 'Address changed. Manually update the A record if it still shows the old address.'
+    if (status.recovery === 'restored') return spanish
+      ? 'Red reconectada. Vuelve a probar el enlace con un teléfono.'
+      : 'Network reconnected. Test the link again with a phone.'
+  }
+
   async function recheck(action: 'recheck' | 'dns-saved') {
     if (busy || state !== 'running') return
     setAction(action)
@@ -176,8 +208,7 @@ function Dashboard() {
     <h1>{spanish ? 'Prueba de red' : 'Network trial'}</h1>
     {status?.runId && !reviewing && state !== 'stopped' && <div>
       <button aria-disabled={busy} onClick={() => checkNetwork()}>{spanish ? 'Cambiar red' : 'Change network'}</button>
-      <p role="status">{action === 'scan' ? guidance() : status.listener !== 'ready' &&
-        (spanish ? 'Acceso de invitados en pausa. Cambia de red para continuar.' : 'Guest access paused. Change network to continue.')}</p>
+      <p role="status">{networkMessage()}</p>
     </div>}
     {status?.settings === 'configured' && (!status.runId || reviewing) && state !== 'stopped' &&
       <section className={styles.network}>

@@ -20,7 +20,7 @@ export class Move {
   readonly retryIntervalMs = 5000
   readonly checks: Check[] = []
 
-  constructor(start: number, readonly order: number, readonly alias: string) {
+  constructor(start: number, readonly order: number, readonly alias: string, readonly trigger: 'confirmation' | 'automatic') {
     this.#start = start
   }
 

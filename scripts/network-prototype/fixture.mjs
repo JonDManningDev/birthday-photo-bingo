@@ -92,10 +92,10 @@ export async function trialBrowser(t, ca) {
   return browser
 }
 
-export async function trial(t) {
+export async function trial(t, options) {
   const directory = await trialDirectory(t)
   const {ca, url} = await configure(directory)
-  const {origin, exited} = await launch(t, directory)
+  const {origin, exited} = await launch(t, directory, options)
   const send = trialRequests(url, ca)
   async function connect() {
     const {headers} = await send('/api/connect')
