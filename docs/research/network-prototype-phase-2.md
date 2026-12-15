@@ -2,12 +2,20 @@
 
 [Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) follows [Phase 1](network-prototype-phase-1.md) and the [amended specification #85](https://github.com/JonDManningDev/birthday-photo-bingo/issues/85). **Automated timing in both directions, cold start and final cleanup remain pending. Hold Phase 3.** The [manual rehearsal](#historical-manual-rehearsal) established trusted paper access, session continuity, privacy and photo integrity. Its timings cannot grade either move.
 
+## Automated rehearsal preflight
+
+The reviewed build at `e49fcee` passed all 80 checks in `npm.cmd run test:prototype:network`. `npm.cmd run verify` passed type checks, lint, all 97 project tests and both builds.
+
+Before normal shutdown, all three manual steps and 24 reports matched the [saved evidence](network-trial-phase-2-b.json), including four verified uploads. **Stop trial** returned HTTP 204. The process exited, both listeners closed and the single temporary folder containing eight media files disappeared. The protected settings, certificate chain, key and retained QR image kept their original sizes and modification times.
+
+The reviewed launcher started on B using the existing protected directory. The loopback dashboard returned HTTP 200 and recommended the sole eligible adapter, Ethernet, with the same address as the last manual step. At launch guest HTTPS was off, no network was confirmed, and there were no steps, guests or reports. No protected token file was present. Live record verification, the setup leg and both measurements remain pending.
+
 ## Prepare the automated rehearsal
 
 - A and B are separate internet-connected home routers on the same ISP. They may share upstream DNS. Record which dashboard alias represents each router and adapter in this run. Aliases can change with connection order. Use Wi-Fi on A and Ethernet on B for the Windows host, and each router’s Wi-Fi for the iPhone 14. Recheck internet access and distinct private IPv4 addresses. The same address permits a continuity check only.
-- On the build containing the complete automated measurement workflow, run `npm.cmd run test:prototype:network` and `npm.cmd run verify` from the root before the live rehearsal. Record the revision, focused results, type checks, lint, tests and builds. Preserve the old trial’s results before stopping it normally. Verify listener release and temporary media cleanup.
+- If the implementation changes, repeat the focused suite and project checks from the repository root before resuming the live rehearsal.
 - Follow [temporary Cloudflare setup](../../scripts/network-prototype/README.md#temporary-cloudflare-access-on-this-windows-development-installation) on this Windows development installation only. A short-lived token with DNS editing limited to the trial zone still permits changes to unrelated records in that zone. Use `npm.cmd run prototype:cloudflare` under the launcher’s Windows account. Enter the token only at the hidden setup prompt for current-user protection.
-- Launch with `npm.cmd run prototype:network` using the original protected directory. Keep the hostname, port, certificate, paper invitation, resolvers, caches and security settings unchanged. Before any live edit, use **Check access** and verify the intended zone, original record, exact hostname, current address, single A record, **DNS only** and TTL 60 seconds. A successful read alone cannot establish write permission.
+- For a new launch, run `npm.cmd run prototype:network` using the original protected directory. Keep the hostname, port, certificate, paper invitation, resolvers, caches and security settings unchanged. Before any live edit, use **Check access** and verify the intended zone, original record, exact hostname, current address, single A record, **DNS only** and TTL 60 seconds. A successful read alone cannot establish write permission.
 
 ## Route and controls
 
