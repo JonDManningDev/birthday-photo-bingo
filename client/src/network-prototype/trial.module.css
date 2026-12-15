@@ -62,6 +62,11 @@
   font-weight: bold;
   margin: 0 0 0.8rem;
 }
+.verification small {
+  display: block;
+  font-weight: normal;
+}
+
 .invitation {
   max-width: 28rem;
   margin: auto;
@@ -84,6 +89,23 @@
   border-radius: 0.75rem;
   margin: 1rem 0;
   padding: 1rem;
+}
+
+.guestStatus {
+  display: grid;
+}
+
+.guestStatus > div {
+  grid-area: 1 / 1;
+}
+
+.guestStatus > [hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.guestStatus strong {
+  min-height: 1lh;
 }
 
 .connection strong {

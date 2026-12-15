@@ -68,8 +68,16 @@ function Diagnostics({ status, spanish, confirming }: { status: Status, spanish:
     <dt>HTTPS</dt>
     <dd>{confirming ? checking : listener[status.listener ?? 'off']}</dd>
     <dt>{text('Guest connectivity', 'Conexión de invitados')}</dt>
-    <dd>{!confirming && status.remoteDevices ? text('Remote sessions', 'Sesiones remotas') + ' · ' + status.remoteDevices
-      : text('Unverified', 'Sin verificar')}</dd>
+    <dd role="status" className={styles.verification}>
+      {!confirming && status.remoteDevices ? <>
+        <span>{text('Guest connection verified', 'Conexión de invitados verificada')}</span>
+        <small>{text('Remote sessions', 'Sesiones remotas')} · {status.remoteDevices}</small>
+      </> : <>
+        <span>{text('Unverified', 'Sin verificar')}</span>
+        <small>{text('You can continue. Check the link from a phone on the party Wi-Fi.',
+          'Puedes continuar. Prueba el enlace desde un teléfono en el wifi de la fiesta.')}</small>
+      </>}
+    </dd>
   </dl>
 }
 

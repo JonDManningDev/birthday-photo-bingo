@@ -69,7 +69,6 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   const {port} = config
   const guestUrl = new URL(config.guestUrl)
   const hostname = guestUrl.hostname
-  const interfaces = Object.entries(networkInterfaces())
   const status = {...config, address, adapter}
   let guest
   try {
@@ -113,6 +112,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   serve(guest, bundle)
   const {runId, sessions, sessionFor, cookie} = trial
   const remote = new Set<GuestSession>()
+  const listenerId = randomBytes(16).toString('hex')
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
@@ -122,13 +122,20 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
       sessions.set(token, session)
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
     }
-    if (!address.startsWith('127.') && !interfaces.some(([, entries]) => entries?.some(entry => entry.address === request.ip))) {
-      remote.add(session)
+    const peer = request.ip
+    const local = peer.startsWith('127.') || peer === address
+      || Object.values(networkInterfaces()).some(entries => entries?.some(entry => entry.address === peer))
+    if (!local) {
+      const connected = session
+      reply.raw.once('finish', () => {
+        if (!retiring && reply.statusCode === 200) remote.add(connected)
+      })
     }
     reply.header('X-Trial-Scope', session.scope)
+    reply.header('X-Trial-Listener', listenerId)
     return {runId}
   })
-  registerGuestRoutes(guest, trial, address, remote)
+  registerGuestRoutes(guest, trial, address, remote, listenerId)
   try {
     await guest.listen({host: address, port})
   } catch {
