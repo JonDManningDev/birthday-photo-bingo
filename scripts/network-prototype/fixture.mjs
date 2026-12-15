@@ -92,10 +92,10 @@ export async function trialBrowser(t, ca) {
   return browser
 }
 
-export async function trial(t) {
+export async function trial(t, options) {
   const directory = await trialDirectory(t)
   const {ca, url} = await configure(directory)
-  const {origin, exited} = await launch(t, directory)
+  const {origin, exited} = await launch(t, directory, options)
   function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET', address) {
     return new Promise((resolve, reject) => {
       const headers = {origin: url}
