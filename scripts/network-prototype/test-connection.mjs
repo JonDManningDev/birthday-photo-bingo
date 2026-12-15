@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { configure, launch, trialBrowser, trialDirectory } from './fixture.mjs'
+import { configure, launch, setNetworks, trialBrowser, trialDirectory } from './fixture.mjs'
+import { get } from 'node:https'
 
 test('returning from the camera preserves an active transfer but a new run drops old photos and late work', async t => {
   const directory = await trialDirectory(t)
@@ -62,6 +63,42 @@ async function decode(qr) {
   assert.ok(code, 'The displayed QR must be readable')
   return code.data
 }
+
+test('only physical routes compete and the host can override the preferred route without changing the invitation', async t => {
+  const directory = await trialDirectory(t)
+  const {url, ca} = await configure(directory)
+  const wifi = {adapter: 'Wi-Fi', guid: 'wireless', profile: 'home', address: '127.0.0.1',
+    connected: true, physical: true, interfaceType: 71, metric: 30}
+  await setNetworks(directory, [
+    {...wifi, adapter: 'VPN', address: '127.0.0.3', interfaceType: 53, metric: 1},
+    {...wifi, adapter: 'Virtual', address: '127.0.0.4', physical: false, metric: 2},
+    {...wifi, adapter: 'Duplicate Wi-Fi', guid: 'duplicate', address: '127.0.0.4', metric: 3},
+    {...wifi, adapter: 'Offline', connected: false, metric: 3},
+    wifi,
+    {...wifi, adapter: 'Ethernet', guid: 'wired', address: '127.0.0.2', interfaceType: 6, metric: 5},
+  ])
+  const {origin} = await launch(t, directory, {confirm: false})
+  const browser = await trialBrowser(t, ca)
+  const host = await browser.newPage({locale: 'es', viewport: {width: 320, height: 620}})
+  host.setDefaultTimeout(5000)
+  await host.goto(origin)
+  await host.addStyleTag({content: 'html { font-size: 125% }'})
+  const preferred = host.getByRole('radio', {name: /Ethernet.*127\.0\.0\.2/})
+  assert.ok(await preferred.isChecked())
+  assert.equal(await host.getByRole('radio').count(), 2)
+  await host.getByText('Recomendada').waitFor()
+  await host.getByRole('radio', {name: /Wi-Fi/}).check()
+  await host.getByRole('button', {name: 'Confirmar red'}).click()
+  assert.equal(await decode(host.getByRole('img', {name: 'Código QR del enlace de la fiesta'})), url)
+  const reach = address => new Promise((resolve, reject) => {
+    get(url, {ca, agent: false, family: 4, lookup: (_name, _options, callback) => callback(null, address, 4)}, response => {
+      response.resume()
+      resolve(response.statusCode)
+    }).on('error', reject)
+  })
+  assert.equal(await reach('127.0.0.1'), 200)
+  await assert.rejects(reach('127.0.0.2'))
+})
 
 test('screen and print show only the stable HTTPS party URL in the QR', async t => {
   const directory = await trialDirectory(t)

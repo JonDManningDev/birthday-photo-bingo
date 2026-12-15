@@ -17,9 +17,39 @@
   cursor: pointer;
 }
 
-.trial button:disabled {
+.trial button:disabled,
+.trial button[aria-disabled="true"] {
   background: #576366;
   cursor: default;
+}
+
+.network label {
+  display: block;
+  background: #eff6f5;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+}
+
+.network input {
+  accent-color: #0c5854;
+  margin-right: 0.5rem;
+}
+
+.network strong {
+  display: block;
+  color: #0c5854;
+}
+
+.network p {
+  min-height: 6lh;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .trial dl {

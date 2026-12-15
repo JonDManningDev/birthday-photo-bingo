@@ -16,6 +16,7 @@ async function bundle(view) {
 
 const trial = await startNetworkPrototype({
   directory: resolve(process.env.NETWORK_PROTOTYPE_DIR ?? '.local/network-prototype'),
+  loopback: process.env.NETWORK_PROTOTYPE_LOOPBACK === '1',
   host: await bundle('host'),
   guest: await bundle('guest'),
 })

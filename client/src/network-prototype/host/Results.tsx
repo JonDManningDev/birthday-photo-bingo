@@ -51,8 +51,9 @@ type Setup = {
 
 export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
   const {settings, dns, certificate, listener, results = []} = status
-  const loopback = status.address === '127.0.0.1'
-  const [trust, setTrust] = useState(loopback ? 'test-only' : 'unconfirmed')
+  const loopback = status.address?.startsWith('127.')
+  const [observation, setTrust] = useState('unconfirmed')
+  const trust = loopback ? 'test-only' : observation
   const text = (en: string, es: string) => spanish ? es : en
   const labels = {
     connection: text('Connection', 'Conexión'),

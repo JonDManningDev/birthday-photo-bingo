@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Results, type Result } from './Results'
 import styles from '../trial.module.css'
 
 type Status = {
-  settings: 'configured' | 'missing' | 'invalid' | 'no-adapter'
+  networks: {id: string, adapter: string, address: string, recommended: boolean}[]
+  changed: boolean
+  settings: 'configured' | 'missing' | 'invalid'
   runId?: string
   devices?: number
   results?: Result[]
@@ -35,8 +37,7 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
   const text = (en: string, es: string) => spanish ? es : en
   const settings = {
     missing: text('Missing settings.env', 'Falta settings.env'),
-    invalid: text('Check ADDRESS, HOSTNAME and PORT in settings.env', 'Revisa ADDRESS, HOSTNAME y PORT en settings.env'),
-    'no-adapter': text('No adapter with that address', 'Ningún adaptador tiene esa dirección'),
+    invalid: text('Check HOSTNAME and PORT in settings.env', 'Revisa HOSTNAME y PORT en settings.env'),
     configured: text('Configured', 'Configurado'),
   }
   const dns = {
@@ -80,17 +81,29 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
 function Dashboard() {
   const [spanish, setSpanish] = useState(navigator.language.startsWith('es'))
   const [status, setStatus] = useState<Status>()
+  const [selection, setSelection] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const focusRun = useRef(false)
+  const code = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (status?.runId && focusRun.current) {
+      code.current?.focus()
+      focusRun.current = false
+    }
+  }, [status?.runId])
   const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error'>('running')
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
   useEffect(() => {
-    if (state !== 'running') return
+    if (state !== 'running' || busy) return
     const controller = new AbortController()
     let timer: number
     async function refresh() {
       try {
         const response = await fetch('/api/status', {signal: controller.signal})
         if (!response.ok) throw new Error()
-        setStatus(await response.json())
+        const next = await response.json()
+        if (controller.signal.aborted) return
+        setStatus(next)
         timer = window.setTimeout(refresh, 1500)
       } catch {
         if (!controller.signal.aborted) setState('error')
@@ -98,7 +111,42 @@ function Dashboard() {
     }
     void refresh()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [state])
+  }, [state, busy])
+
+  const recommended = status?.networks.find(network => network.recommended)
+  const chosen = status?.networks.find(network => network.id === selection)?.id ?? recommended?.id
+  async function checkNetwork(id?: string) {
+    if (busy || state !== 'running') return
+    setBusy(true)
+    try {
+      const response = await fetch('/api/network/confirm', {method: 'POST',
+        headers: {'content-type': 'application/json'}, body: JSON.stringify({id})})
+      if (!response.ok) throw new Error()
+      const next: Status = await response.json()
+      focusRun.current = Boolean(next.runId)
+      setStatus(next)
+    } catch {
+      setState(current => current === 'running' ? 'error' : current)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function guidance() {
+    if (busy) return spanish ? 'Comprobando red…' : 'Checking network…'
+    if (!status?.networks.length) return spanish
+      ? 'Conéctate al wifi o a Ethernet con una dirección IPv4 privada y vuelve a buscar.'
+      : 'Connect to Wi-Fi or Ethernet with a private IPv4 address, then scan again.'
+    if (status.changed) return spanish ? 'Cambió la red. Revisa la selección.' : 'Network changed. Review your selection.'
+    if (status.listener === 'bind-failed') return spanish
+      ? 'Libera el puerto o revisa la dirección y confirma la red de nuevo.'
+      : 'Free the port or check the address, then confirm the network again.'
+    if (status.certificate === 'invalid') return spanish
+      ? 'Restaura el certificado válido y su clave antes de volver a confirmar.'
+      : 'Restore the valid certificate and its key before confirming again.'
+    if (!recommended) return spanish ? 'Hay varias opciones. Elige la red de la fiesta.' : 'Several options. Choose the party network.'
+    return spanish ? 'Confirma la red antes de dar acceso a los invitados.' : 'Confirm the network before opening guest access.'
+  }
 
   async function stop() {
     setState('stopping')
@@ -109,9 +157,25 @@ function Dashboard() {
   return <main className={styles.trial + ' ' + styles.dashboard}>
     <button onClick={() => setSpanish(!spanish)}>{spanish ? 'English' : 'Español'}</button>
     <h1>{spanish ? 'Prueba de red' : 'Network trial'}</h1>
+    {status?.settings === 'configured' && status.listener !== 'ready' && state !== 'stopped' &&
+      <section className={styles.network}>
+        <h2>{spanish ? 'Red de la fiesta' : 'Party network'}</h2>
+        {status.networks.map(({id, adapter, address, recommended}) => <label key={id}>
+          <input type="radio" name="network" checked={id === chosen} disabled={busy} onChange={() => setSelection(id)} />
+          {adapter} · {address}
+          {recommended && <strong>{spanish ? 'Recomendada' : 'Recommended'}</strong>}
+        </label>)}
+        <div className={styles.actions}>
+          <button aria-disabled={!chosen || busy} onClick={() => chosen && checkNetwork(chosen)}>
+            {spanish ? 'Confirmar red' : 'Confirm network'}
+          </button>
+          <button aria-disabled={busy} onClick={() => checkNetwork()}>{spanish ? 'Buscar redes' : 'Scan networks'}</button>
+        </div>
+        <p role="status">{guidance()}</p>
+      </section>}
     {status?.runId && state !== 'stopped' && <div className={styles.connection}>
       {spanish ? 'Código de prueba' : 'Run code'}
-      <strong aria-label={spanish ? 'Código de prueba' : 'Run code'}>{status.runId}</strong>
+      <strong ref={code} tabIndex={-1} aria-label={spanish ? 'Código de prueba' : 'Run code'}>{status.runId}</strong>
       <span aria-live="polite">{spanish ? 'Dispositivos en esta prueba' : 'Devices this run'} · {status.devices}</span>
     </div>}
     {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&

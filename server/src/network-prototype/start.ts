@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
+import { scanNetworks } from './networks.js'
 import type { GuestSession } from './service.js'
 
 type Bundle = Map<string, string | Uint8Array>
@@ -30,24 +31,28 @@ function serve<T extends RawServerBase>(app: FastifyInstance<T>, bundle: Bundle)
   }
 }
 
-async function startGuest(directory: string, bundle: Bundle) {
-  const file = (name: string) => readFile(join(directory, name), 'utf8')
-  const settings = await file('settings.env').then(parseEnv).catch(() => null)
-  if (!settings) return { status: { settings: 'missing' } }
-  const { ADDRESS: address, HOSTNAME: hostname, PORT = '443' } = settings
+async function configuration(directory: string) {
+  const settings = await readFile(join(directory, 'settings.env'), 'utf8').then(parseEnv).catch(() => null)
+  if (!settings) return {settings: 'missing'} as const
+  const { HOSTNAME: hostname, PORT = '443' } = settings
   const port = Number(PORT)
-  const privateAddress = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.0\.0\.1$)/
   const dnsName = /^(?:localhost|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/i
-  if (!address || !privateAddress.test(address) || !hostname || hostname.length > 253 || !dnsName.test(hostname)
+  if (!hostname || hostname.length > 253 || !dnsName.test(hostname)
     || !/^\d+$/.test(PORT) || port < 1 || port > 65535) {
-    return {status: {settings: 'invalid'}}
+    return {settings: 'invalid'} as const
   }
-  const interfaces = Object.entries(networkInterfaces())
-  const adapter = interfaces.find(([, entries]) =>
-    entries?.some(entry => entry.address === address))?.[0]
-  if (!adapter) return {status: {settings: 'no-adapter', address, port}}
+  return {settings: 'configured', port, guestUrl: new URL('https://' + hostname + ':' + port).origin} as const
+}
 
-  const guestUrl = new URL('https://' + hostname + ':' + port)
+type Configuration = Extract<Awaited<ReturnType<typeof configuration>>, {settings: 'configured'}>
+
+async function startGuest(directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}) {
+  const file = (name: string) => readFile(join(directory, name), 'utf8')
+  const {address, adapter} = chosen
+  const {port} = config
+  const guestUrl = new URL(config.guestUrl)
+  const hostname = guestUrl.hostname
+  const interfaces = Object.entries(networkInterfaces())
   const dns = await lookup(hostname, {family: 4, all: true})
     .then(records => records.every(record => record.address === address) ? 'match' : 'mismatch')
     .catch(() => 'unavailable')
@@ -116,29 +121,73 @@ async function startGuest(directory: string, bundle: Bundle) {
   return {status: {...status, certificate: 'valid', listener: 'ready', runId}, guest, counts, results}
 }
 
-export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle }) {
-  const {status, guest, counts, results} = await startGuest(options.directory, options.guest)
-  const dashboard = fastify({forceCloseConnections: true})
+export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle, loopback: boolean }) {
+  const config = await configuration(options.directory)
+  let networks = config.settings === 'configured' ? await scanNetworks(options).catch(() => []) : []
+  let changed = false
+  let trial: Awaited<ReturnType<typeof startGuest>> | undefined
+  let pending: Promise<void> | undefined
+  let stopping = false
+  const dashboard = fastify({forceCloseConnections: true, ajv: {customOptions: {removeAdditional: false, coerceTypes: false}}})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
-    if ('http://' + request.headers.host !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    if ('http://' + request.headers.host !== origin
+      || ((request.method === 'POST' || request.headers.origin !== undefined) && request.headers.origin !== origin)) {
+      return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    }
   })
   serve(dashboard, options.host)
-  dashboard.get('/api/status', async () => ({...status, ...counts, results}))
+  function status() {
+    const metric = Math.min(...networks.map(network => network.metric ?? Infinity))
+    const preferred = networks.filter(network => network.metric === metric)
+    const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
+    return {...config, ...trial?.status, ...trial?.counts, results: trial?.results, changed,
+      networks: networks.map(({id, adapter, address}) => ({id, adapter, address, recommended: id === recommendation?.id}))}
+  }
+  dashboard.get('/api/status', async () => status())
+  async function select(config: Configuration, chosen?: (typeof networks)[number]) {
+    const fresh = await scanNetworks(options).catch(() => [])
+    if (stopping) return
+    if (!chosen || !fresh.some(current => current.guid === chosen.guid && current.adapter === chosen.adapter
+      && current.address === chosen.address && current.profile === chosen.profile)) {
+      networks = fresh
+      changed = Boolean(chosen)
+      trial = undefined
+      return
+    }
+    changed = false
+    trial = await startGuest(options.directory, options.guest, config, chosen)
+  }
+  dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
+    schema: {body: {type: 'object', additionalProperties: false, properties: {id: {type: 'string'}}}},
+  }, async (request, reply) => {
+    const chosen = networks.find(network => network.id === request.body.id)
+    if ((request.body.id !== undefined && !chosen) || config.settings !== 'configured' || pending || stopping || trial?.guest) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
+    pending = select(config, chosen)
+    try {
+      await pending
+      return status()
+    } finally {
+      pending = undefined
+    }
+  })
+  async function closeGuest() {
+    stopping = true
+    await pending
+    await trial?.guest?.close()
+  }
   const stop = async () => {
-    await guest?.close()
+    await closeGuest()
     await dashboard.close()
   }
   dashboard.post('/api/stop', async (request, reply) => {
-    if (request.headers.origin !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
-    await guest?.close()
+    await closeGuest()
     reply.raw.once('finish', () => dashboard.close())
     return reply.code(204).send()
   })
-  const origin = await dashboard.listen({host: '127.0.0.1', port: 0}).catch(async error => {
-    await guest?.close()
-    throw error
-  })
+  const origin = await dashboard.listen({host: '127.0.0.1', port: 0})
   return {origin, stop}
 }

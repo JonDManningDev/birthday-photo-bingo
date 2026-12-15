@@ -4,9 +4,11 @@ From the repository root after `npm ci`, run `npm run prototype:network`. Use `n
 
 The dashboard works without configuration. For guest HTTPS place these files under the Git-ignored `.local/network-prototype/` directory, protected for the Windows user running the trial.
 
-- `settings.env` with one line per setting. Set `ADDRESS` to the selected adapter's private IPv4 address and `HOSTNAME` to the exact DNS name without a scheme or port. Omit `PORT` for 443. If binding fails, try `PORT=24443` before printing the invitation. Keep the chosen port fixed.
+- `settings.env` with one line per setting. Set `HOSTNAME` to the exact DNS name without a scheme or port. Omit `PORT` for 443. Keep the chosen port fixed. The launcher ignores any old `ADDRESS` setting.
 - `chain.pem` containing the leaf and intermediate certificates in order.
 - `key.pem` containing the matching private key.
+
+On each launch, review the physical Wi-Fi or Ethernet adapter and private IPv4 address shown on the local dashboard. Windows' preferred physical default route is recommended when unambiguous. Choose an adapter yourself if routes tie. Select **Confirm network** to recheck the selection and open guest HTTPS on that address. If an adapter is missing, check the connection and choose **Scan networks**. If binding fails, free the port. If certificate checks fail, restore the valid chain and matching key. Confirm again after correcting the problem. Guest access stays off until confirmation succeeds.
 
 The dashboard reports the host resolver's IPv4 result and local certificate checks. Browser trust and guest connectivity require the [separate network rehearsal](../../docs/research/network-prototype-phase-1.md). Leave DNS and trust settings unchanged for local automation.
 

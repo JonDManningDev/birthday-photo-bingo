@@ -27,10 +27,18 @@ export async function trialDirectory(t) {
   return directory
 }
 
-export async function launch(t, directory) {
+export function setNetworks(directory, networks) {
+  return writeFile(resolve(directory, 'loopback.json'), JSON.stringify(networks))
+}
+
+export async function launch(t, directory, {confirm = true, env = {}} = {}) {
+  if (!existsSync(resolve(directory, 'loopback.json'))) {
+    await setNetworks(directory, [{adapter: 'Wi-Fi', address: '127.0.0.1', guid: 'wifi', profile: 'A',
+      interfaceType: 71, physical: true, connected: true, metric: 12}])
+  }
   const npm = process.env.npm_execpath ?? resolve(process.execPath, '../node_modules/npm/bin/npm-cli.js')
   const child = spawn(process.execPath, [npm, 'run', 'prototype:network', '--', '--no-open'], {
-    env: {...process.env, NETWORK_PROTOTYPE_DIR: directory},
+    env: {...process.env, ...env, NETWORK_PROTOTYPE_DIR: directory, NETWORK_PROTOTYPE_LOOPBACK: '1'},
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = once(child, 'exit')
@@ -44,6 +52,16 @@ export async function launch(t, directory) {
         await exited
       }
     })
+    if (confirm) {
+      const status = await (await fetch(origin + '/api/status')).json()
+      if (status.settings === 'configured') {
+        const response = await fetch(origin + '/api/network/confirm', {
+          method: 'POST', headers: {origin, 'content-type': 'application/json'},
+          body: JSON.stringify({id: status.networks[0].id}),
+        })
+        assert.equal(response.status, 200)
+      }
+    }
     return {origin, exited}
   }
   assert.fail('Launch exited without a dashboard')
