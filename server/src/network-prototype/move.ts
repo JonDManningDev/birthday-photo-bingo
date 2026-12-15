@@ -7,6 +7,14 @@ type Check = {
   superseded?: boolean
 }
 
+export type DnsUpdate = {
+  kind: 'update' | 'restore'
+  dispatchMs: number | null
+  responseMs: number | null
+  reply?: 'accepted' | 'denied' | 'uncertain'
+  outcome: 'pending' | 'applied' | 'unchanged' | 'conflict' | 'unknown'
+}
+
 export class Move {
   #start: number
   listener: 'off' | 'bind-failed' | 'ready' = 'off'
@@ -19,6 +27,7 @@ export class Move {
   authoritativeMs: number | null = null
   readonly retryIntervalMs = 5000
   readonly checks: Check[] = []
+  readonly updates: DnsUpdate[] = []
 
   constructor(start: number, readonly order: number, readonly alias: string, readonly trigger: 'confirmation' | 'automatic',
     readonly testOnly: boolean) {

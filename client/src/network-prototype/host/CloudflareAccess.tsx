@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import styles from '../trial.module.css'
 
-type Access = {state: 'readable', address: string} | {
+type Access = {state: 'readable', address: string, review: string | null, restore?: boolean} | {
   state: 'unavailable' | 'unexpected' | 'expired' | 'no-expiry' | 'unauthorized' | 'unreadable' | 'missing'
 }
 
-export function CloudflareAccess({spanish}: {spanish: boolean}) {
+export function CloudflareAccess({spanish, destination, selection, disabled}: {
+  spanish: boolean, destination: string | undefined, selection: string | undefined, disabled: boolean
+}) {
   const [access, setAccess] = useState<Access>()
+  const [outcome, setOutcome] = useState<'pending' | 'applied' | 'unknown' | 'unchanged' | 'conflict' | 'blocked'>()
+  const [denied, setDenied] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   useEffect(() => {
     if (access) return
     const controller = new AbortController()
@@ -15,7 +20,7 @@ export function CloudflareAccess({spanish}: {spanish: boolean}) {
         const response = await fetch('/api/cloudflare/check', {method: 'POST', signal: controller.signal})
         if (!response.ok) throw new Error()
         const result = await response.json()
-        if (!controller.signal.aborted) setAccess(result)
+        if (!controller.signal.aborted) setAccess({...result, review: response.headers.get('x-dns-review')})
       } catch {
         if (!controller.signal.aborted) setAccess({state: 'unavailable'})
       }
@@ -24,6 +29,23 @@ export function CloudflareAccess({spanish}: {spanish: boolean}) {
     return () => controller.abort()
   }, [access])
   const text = (en: string, es: string) => spanish ? es : en
+  const review = access?.state === 'readable' && !disabled && !outcome && access.review
+  async function update(kind: 'update' | 'restore') {
+    if (!review || !selection) return
+    setRestoring(kind === 'restore')
+    setOutcome('pending')
+    setDenied(false)
+    try {
+      const response = await fetch('/api/cloudflare/' + kind, {
+        method: 'POST', headers: {'x-dns-review': review, 'x-network-selection': selection},
+      })
+      const result = await response.json()
+      setDenied(result.reply === 'denied')
+      setOutcome(response.ok ? result.outcome : response.status === 409 ? 'blocked' : 'unknown')
+    } catch {
+      setOutcome('unknown')
+    }
+  }
   const messages = {
     readable: text('Record readable · ' + (access?.state === 'readable' ? access.address : '—') + '. Write permission unverified.',
       'Registro accesible · ' + (access?.state === 'readable' ? access.address : '—') + '. Permiso de edición sin verificar.'),
@@ -40,15 +62,41 @@ export function CloudflareAccess({spanish}: {spanish: boolean}) {
   }
   return <section>
     <h2>{text('Cloudflare access', 'Acceso a Cloudflare')}</h2>
-    <button aria-disabled={!access} onClick={() => setAccess(undefined)}>
+    <button aria-disabled={!access || outcome === 'pending'} onClick={() => {
+      if (outcome !== 'pending') { setOutcome(undefined); setAccess(undefined) }
+    }}>
       {text('Check access', 'Comprobar acceso')}
     </button>
     <div className={styles.guestStatus} role="status">
       <div hidden={!!access}>{text('Checking access…', 'Comprobando acceso…')}
         <div aria-hidden="true" className={styles.skeleton} style={{height: '2lh'}} /></div>
       {Object.entries(messages).map(([key, message]) =>
-        <div key={key} hidden={access?.state !== key}>{message}</div>)}
+        <div key={key} hidden={access?.state !== key || outcome === 'applied'}>{message}</div>)}
+      <div hidden={outcome !== 'applied'}>{text('Verified address', 'Dirección verificada')} · {destination}</div>
     </div>
+    <p>{text('DNS only · A · TTL 60 s', 'Solo DNS · A · TTL 60 s')} · {access?.state === 'readable' ? access.address : '—'} → {destination ?? '—'}</p>
+    <button aria-disabled={!review} onClick={() => update('update')}>
+      {text('Update DNS and measure', 'Actualizar DNS y medir')}
+    </button>
+    {access?.state === 'readable' && access.restore && <div>
+      <p>{text('Restore the last verified address without timing?', '¿Restaurar la última dirección verificada sin medir?')}</p>
+      <button aria-disabled={!review} onClick={() => update('restore')}>
+        {text('Confirm DNS restoration', 'Confirmar restauración de DNS')}
+      </button>
+    </div>}
+    <p role="status" style={{minHeight: '3lh'}}>
+      {denied && outcome && text('Edit denied. ', 'Edición denegada. ')}
+      {outcome === 'pending' && text('Verifying DNS update…', 'Verificando actualización de DNS…')}
+      {outcome === 'applied' && (restoring ? text('Restoration verified.', 'Restauración verificada.')
+        : text('DNS update verified.', 'Actualización de DNS verificada.'))}
+      {outcome === 'unchanged' && text('DNS unchanged. Check access.', 'DNS sin cambios. Comprueba el acceso.')}
+      {outcome === 'conflict' && text('Record changed. Review Cloudflare.', 'Cambió el registro. Revisa Cloudflare.')}
+      {outcome === 'blocked' && text('Update blocked. Review the network and check access again.',
+        'Actualización bloqueada. Revisa la red y comprueba el acceso de nuevo.')}
+      {outcome === 'unknown' && text('Unknown result. Check access.', 'Resultado desconocido. Comprueba el acceso.')}
+      {!outcome && access?.state === 'readable' && access.address === destination
+        && text('Address unchanged. No timing needed.', 'Dirección sin cambios. Sin medición.')}
+    </p>
     <small>{text('Setup command', 'Comando de configuración')} · <code>npm run prototype:cloudflare</code></small>
   </section>
 }

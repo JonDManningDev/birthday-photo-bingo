@@ -31,8 +31,8 @@ export function PartyDns({hostname, address, status, spanish, recheck}: {
       <span>{status.checkingDns ? checking : status.networkReady ? text('Network ready', 'Red lista') : pending}</span>
     </h2>
     {hostname !== 'localhost' && <p>{text(
-      `Edit the existing A record for ${hostname} in Cloudflare without deleting it. Set the address to ${address}. Keep DNS only and a TTL of 60 seconds.`,
-      `Edita el registro A existente de ${hostname} en Cloudflare sin eliminarlo. Usa la dirección ${address}. Conserva Solo DNS y un TTL de 60 segundos.`,
+      `Manual fallback only. Edit the existing A record for ${hostname} in Cloudflare without deleting it. Set the address to ${address}. Keep DNS only and a TTL of 60 seconds.`,
+      `Solo para el procedimiento manual. Edita el registro A existente de ${hostname} en Cloudflare sin eliminarlo. Usa la dirección ${address}. Conserva Solo DNS y un TTL de 60 segundos.`,
     )}</p>}
     <button aria-disabled={saved} onClick={() => !saved && recheck('dns-saved')}>
       {saved ? text('DNS save marked', 'Guardado de DNS marcado') : text('Mark DNS saved', 'Marcar DNS guardado')}

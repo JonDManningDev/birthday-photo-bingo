@@ -34,6 +34,14 @@ After verifying the final DNS state, revoke the temporary token in Cloudflare un
 
 Run `node --test scripts/network-prototype/test-cloudflare.mjs` on Windows for isolated setup, browser, protection, recovery, removal and restart checks. These use a simulated provider and disposable credentials. They never require live DNS access.
 
+### Update or restore the trial address
+
+After confirming the destination, review the current record and selected address on the loopback dashboard. Choose **Update DNS and measure** once. An unchanged address needs no write. The launcher checks the protected record and active network again and sends a [partial update](https://developers.cloudflare.com/api/dns/records/methods/edit/) with only the new address. Avoid simultaneous edits in Cloudflare. The provider read and write are separate requests.
+
+The launcher reads the record again even after a lost reply. A verified address confirms the record content, independently of propagation and phone access. If unchanged or unknown, use **Check access** to reconcile before deciding whether to repeat. An unexpected change blocks updates. Inspect the original record, its address and settings before continuing. No lookup, reload or network change retries the write.
+
+For untimed recovery during this run, return to the previous network and confirm its original address. Check access again. When the record still points to the attempted destination and HTTPS is ready on the previous address, choose **Confirm DNS restoration**. Use **Update DNS and measure** for a timed return instead. In exported `moves[].updates`, `dispatchMs` is the offset from move start and `responseMs` the elapsed time from dispatch to a successful provider reply. Lost replies leave that time null. Restorations have kind `restore` and both times null.
+
 ### Updating an existing party link
 
 For the authorized trial, edit **only the existing A record** in Cloudflare. Match the name and private IPv4 shown on the dashboard. Keep **DNS only** and the **60-second TTL**. Keep the record in place, the same hostname, port, certificate and invitation. The resolver checks below work independently of Cloudflare API access. See the [party link procedure](../../docs/operations/network-party-link.md) for initial setup.

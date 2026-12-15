@@ -34,9 +34,10 @@ function dpapi(operation: 'Protect' | 'Unprotect', input: Buffer, signal?: Abort
   })
 }
 
-async function get<T>(token: string, path: string, signal: AbortSignal) {
+async function request<T>(token: string, path: string, signal: AbortSignal, address?: string) {
   const response = await fetch('https://api.cloudflare.com/client/v4/' + path, {
-    headers: {authorization: 'Bearer ' + token}, redirect: 'error', signal,
+    headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'}, redirect: 'error', signal,
+    ...(address && {method: 'PATCH', body: JSON.stringify({content: address})}),
   })
   if ([400, 401, 403].includes(response.status)) throw new AccessError('unauthorized')
   if (response.status === 404) throw new AccessError('unexpected')
@@ -49,12 +50,12 @@ async function get<T>(token: string, path: string, signal: AbortSignal) {
 async function inspect(credentials: Credentials, signal: AbortSignal) {
   const {zone, hostname, token} = credentials
   if (!identifier.test(zone) || !token) throw new AccessError('unauthorized')
-  const {result} = await get<{status?: string, expires_on?: string}>(token, 'user/tokens/verify', signal)
+  const {result} = await request<{status?: string, expires_on?: string}>(token, 'user/tokens/verify', signal)
   const expires = Date.parse(result?.expires_on ?? '')
   if (result?.status === 'expired' || expires <= Date.now()) throw new AccessError('expired')
   if (result?.status !== 'active') throw new AccessError('unauthorized')
   if (!Number.isFinite(expires)) throw new AccessError('no-expiry')
-  const records = await get<Record<string, unknown>[]>(token, 'zones/' + zone + '/dns_records?type=A&name=' + hostname, signal)
+  const records = await request<Record<string, unknown>[]>(token, 'zones/' + zone + '/dns_records?type=A&name=' + hostname, signal)
   const record = records.result?.[0]
   if (records.result_info?.total_count !== 1 || !Array.isArray(records.result) || records.result.length !== 1
     || typeof record?.id !== 'string' || !identifier.test(record.id)
@@ -90,15 +91,27 @@ export async function checkCloudflare(directory: string, hostname: string, signa
     const bytes = await readFile(join(directory, 'cloudflare.dpapi'))
     credentials = JSON.parse((await dpapi('Unprotect', bytes, signal)).toString())
   } catch (error) {
-    return {state: error instanceof Error && 'code' in error && error.code === 'ENOENT' ? 'missing' : 'unreadable'}
+    return {state: error instanceof Error && 'code' in error && error.code === 'ENOENT' ? 'missing' : 'unreadable'} as const
   }
   try {
-    if (credentials.hostname !== hostname) return {state: 'unexpected'}
-    if (credentials.expires <= Date.now()) return {state: 'expired'}
+    if (credentials.hostname !== hostname) return {state: 'unexpected'} as const
+    if (credentials.expires <= Date.now()) return {state: 'expired'} as const
     const record = await inspect(credentials, AbortSignal.any([signal, AbortSignal.timeout(8000)]))
-    if (record.id !== credentials.id) return {state: 'unexpected'}
-    return {state: 'readable', address: record.address}
+    if (record.id !== credentials.id) return {state: 'unexpected'} as const
+    const {zone, token, id} = credentials
+    return {
+      state: 'readable', address: record.address, pin: zone + '/' + id, expires: record.expires,
+      async change(address: string) {
+        const timeout = AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        try {
+          await request(token, 'zones/' + zone + '/dns_records/' + id, timeout, address)
+          return 'accepted' as const
+        } catch (error) {
+          return error instanceof AccessError && error.state === 'unauthorized' ? 'denied' as const : 'uncertain' as const
+        }
+      },
+    } as const
   } catch (error) {
-    return {state: error instanceof AccessError ? error.state : 'unavailable'}
+    return {state: error instanceof AccessError ? error.state : 'unavailable'} as const
   }
 }

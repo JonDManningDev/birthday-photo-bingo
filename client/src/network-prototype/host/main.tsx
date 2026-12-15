@@ -190,8 +190,8 @@ function Dashboard() {
       ? 'Acceso de invitados en pausa. Cambia de red para continuar.'
       : 'Guest access paused. Change network to continue.'
     if (status.recovery === 'address') return spanish
-      ? 'Cambió la dirección. Actualiza manualmente el registro A si aún muestra la dirección anterior.'
-      : 'Address changed. Manually update the A record if it still shows the old address.'
+      ? 'Cambió la dirección. Revisa el registro A antes de actualizar el DNS.'
+      : 'Address changed. Review the A record before updating DNS.'
     if (status.recovery === 'restored') return spanish
       ? 'Red reconectada. Vuelve a probar el enlace con un teléfono.'
       : 'Network reconnected. Test the link again with a phone.'
@@ -246,7 +246,8 @@ function Dashboard() {
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics
       status={status} spanish={spanish} confirming={hideEvidence} />}
-    {status?.guestUrl && state !== 'stopped' && <CloudflareAccess spanish={spanish} />}
+    {status?.guestUrl && state !== 'stopped' && <CloudflareAccess key={status.selection} selection={status.selection} spanish={spanish}
+      destination={status.address} disabled={reviewing || busy || state !== 'running' || status.listener !== 'ready'} />}
     {status?.guestUrl && status.address && state !== 'stopped' &&
       <div className={hideEvidence ? styles.skeleton : undefined} aria-hidden={hideEvidence} inert={hideEvidence}>
         <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address}

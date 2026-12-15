@@ -110,8 +110,20 @@ export function registerDashboardRoutes(dashboard: FastifyInstance, service: Awa
   dashboard.get('/api/status', () => service.readStatus())
   dashboard.post('/api/cloudflare/check', {schema: {querystring: noQuery}}, async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
-    return service.checkAccess()
+    const result = await service.checkAccess()
+    if (!('review' in result)) return result
+    const {review, ...access} = result
+    reply.header('x-dns-review', review)
+    return access
   })
+  for (const kind of ['update', 'restore'] as const) {
+    dashboard.post('/api/cloudflare/' + kind, {schema: {querystring: noQuery}}, async (request, reply) => {
+      if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+      const result = await service.updateDns(request.headers['x-dns-review']?.toString(),
+        request.headers['x-network-selection']?.toString(), kind)
+      return result ?? reply.code(409).send({code: 'unavailable', requestId: request.id})
+    })
+  }
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {schema: networkConfirmation}, async (request, reply) => {
     const status = await service.confirm(request.body.id, request.headers['x-network-selection']?.toString())
     return status ?? reply.code(409).send({code: 'unavailable', requestId: request.id})

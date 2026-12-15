@@ -1,4 +1,5 @@
-import { Move } from '../move.js'
+import { randomUUID } from 'node:crypto'
+import { Move, type DnsUpdate } from '../move.js'
 import { checkCloudflare } from './cloudflare.js'
 import { monitorDns } from '../dns.js'
 import { createNetworkScanner } from '../networks.js'
@@ -195,9 +196,66 @@ export async function createDashboardService(
     trial.sessions.clear()
     await trial.photos.close()
   }
-  function checkAccess() {
-    if (config.settings !== 'configured') return {state: 'unexpected'}
-    return checkCloudflare(options.directory, new URL(config.guestUrl).hostname, shutdown.signal)
+  const hostname = config.settings === 'configured' ? new URL(config.guestUrl).hostname : undefined
+  let review: {id: string, selection: string, address: string, pin: string, restore: boolean} | undefined
+  let restoration: {from: string, to: string, pin: string} | undefined
+  let expected: {pin: string, address: string, uncertain?: string} | undefined
+  let writing = false
+  async function checkAccess() {
+    if (!hostname) return {state: 'unexpected'}
+    const choice = selected
+    const before = expected
+    if (writing) return {state: 'unavailable'}
+    const current = await checkCloudflare(options.directory, hostname, shutdown.signal)
+    if (writing || choice !== selected || before !== expected) return {state: 'unavailable'}
+    review = undefined
+    if (current.state !== 'readable') return {state: current.state}
+    const {address, pin} = current
+    // A lost response leaves precisely two possibilities. A later access
+    // check must resolve them before another review can authorize a change.
+    if (expected && (expected.pin !== pin || (expected.address !== address && expected.uncertain !== address))) {
+      return {state: 'unexpected'}
+    }
+    expected = {address, pin}
+    if (!choice || !listener?.guest || choice.address === address
+      || (options.loopback && !hostname.endsWith('.test'))) return {state: 'readable', address}
+    const restore = restoration?.from === address && restoration.to === choice.address && restoration.pin === pin
+    review = {id: randomUUID(), selection: choice.id, address, pin, restore}
+    return {state: 'readable', address, review: review.id, ...(restore && {restore})}
   }
-  return {readStatus, confirm, recheck, closeGuest, checkAccess}
+  async function updateDns(id: string | undefined, selection: string | undefined, kind: DnsUpdate['kind']) {
+    const prior = review
+    const choice = selected
+    const move = moves.at(-1)
+    if (!hostname || !move || writing || !prior || prior.id !== id || !choice || prior.selection !== choice.id) return
+    if (selection !== prior.selection || (kind === 'restore' && !prior.restore)) return
+    review = undefined
+    writing = true
+    try {
+      const current = await checkCloudflare(options.directory, hostname, shutdown.signal)
+      if (current.state !== 'readable' || current.pin !== prior.pin || current.address !== prior.address) return
+      await verifyNetwork()
+      if (selected !== choice || pending || stopping || !listener?.guest?.listening()
+        || listener.status.certificate !== 'valid' || Date.now() >= Math.min(listener.expires, current.expires)) return
+      const attempt: DnsUpdate = {kind, dispatchMs: kind === 'update' ? move.elapsed() : null, responseMs: null, outcome: 'pending'}
+      move.updates.push(attempt)
+      const response = current.change(choice.address)
+      attempt.reply = await response
+      if (attempt.reply === 'accepted' && attempt.dispatchMs !== null) attempt.responseMs = move.elapsed() - attempt.dispatchMs
+      const after = await checkCloudflare(options.directory, hostname, shutdown.signal)
+      if (after.state !== 'readable') attempt.outcome = after.state === 'unexpected' ? 'conflict' : 'unknown'
+      else if (after.pin !== prior.pin) attempt.outcome = 'conflict'
+      else if (after.address === choice.address) attempt.outcome = 'applied'
+      else attempt.outcome = after.address === prior.address ? 'unchanged' : 'conflict'
+      if (attempt.outcome === 'applied' || attempt.outcome === 'unknown') {
+        restoration = {from: choice.address, to: prior.address, pin: prior.pin}
+        expected = attempt.outcome === 'applied' ? {pin: prior.pin, address: choice.address}
+          : {pin: prior.pin, address: prior.address, uncertain: choice.address}
+      }
+      return {outcome: attempt.outcome, reply: attempt.reply}
+    } finally {
+      writing = false
+    }
+  }
+  return {readStatus, confirm, recheck, closeGuest, checkAccess, updateDns}
 }
