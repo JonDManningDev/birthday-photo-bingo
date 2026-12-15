@@ -56,3 +56,7 @@ Run `npm run test:prototype:network` and `npm run verify` from the repository ro
 A bind failure means the listener could not start. If it starts but DNS differs, verify the selected address and resolver before scanning. If both checks pass but there is no remote connection, check Wi-Fi isolation, firewall permission and the phone's DNS and certificate outcome separately.
 
 After saving the results, choose **Stop trial**, wait for **Trial stopped** and the command to exit, then confirm the private trial directory has no new `photos-` folder left. Keep the protected settings and certificate files for reuse. Ctrl+C in the launcher terminal also requests normal shutdown. Closing a browser tab alone leaves the trial running.
+
+You can stop while changing networks, waiting for DNS or correcting a port conflict. Stop cancels the change and clears the dashboard, sessions and temporary media, including unconfirmed transfers. Save any results you need first.
+
+After travel, run `npm run prototype:network` again. Check the current adapter and address and choose **Confirm network** even on a familiar network. The launcher checks the selection and certificate again before serving guests. Update the existing DNS record if the address changed. Scan the same invitation, compare the new run code and expect an empty gallery. Earlier photo links no longer work.

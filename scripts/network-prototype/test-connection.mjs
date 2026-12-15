@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { configure, launch, setNetworks, trialBrowser, trialDirectory } from './fixture.mjs'
+import { configure, launch, setNetworks, trial, trialBrowser, trialDirectory } from './fixture.mjs'
 import { get } from 'node:https'
 
 test('returning from the camera preserves an active transfer but a new run drops old photos and late work', async t => {
@@ -63,6 +65,75 @@ async function decode(qr) {
   assert.ok(code, 'The displayed QR must be readable')
   return code.data
 }
+
+test('Stop preserves the invitation but old cookies and both photo links expire across cold starts', async t => {
+  const {directory, ca, origin, url, connect, send, exited} = await trial(t)
+  const host = await (await trialBrowser(t, ca)).newPage({locale: 'en'})
+  host.setDefaultTimeout(5000)
+  await host.goto(origin)
+  const run = host.getByLabel('Run code')
+  const codes = new Set([await run.innerText()])
+  assert.equal(await decode(host.getByRole('img')), url)
+  const initialFiles = await readdir(directory, {recursive: true})
+  const protectedFiles = ['settings.env', 'key.pem', 'chain.pem']
+  const contents = await Promise.all(protectedFiles.map(file => readFile(join(directory, file))))
+  const cookie = await connect()
+  const jpeg = await sharp('prototype-assets/board-en-preview.png').resize(640).jpeg().toBuffer()
+  const {id, stored} = JSON.parse((await send('/api/photos', cookie, jpeg)).data)
+  const photo = '/api/photos/' + id
+  const paths = [photo, photo + '/thumbnail']
+  assert.equal((await send(photo + '/verify', cookie, {prepared: stored, downloaded: stored})).status, 204)
+  for (const path of paths) assert.equal((await send(path, cookie)).status, 200)
+  assert.deepEqual(JSON.parse((await send('/api/gallery', cookie)).data), [id])
+  // Leave another upload awaiting verification at shutdown.
+  assert.equal((await send('/api/photos', cookie, jpeg)).status, 201)
+  assert.ok((await readdir(directory, {recursive: true})).length > initialFiles.length)
+  async function stop(exited) {
+    await host.getByRole('button', {name: 'Stop trial'}).click()
+    await host.getByText('Trial stopped').waitFor()
+    assert.equal((await exited)[0], 0)
+    assert.equal(await host.getByText('Waiting for guest reports…').count(), 0)
+    assert.deepEqual(await readdir(directory, {recursive: true}), initialFiles)
+    for (const [index, file] of protectedFiles.entries()) {
+      assert.ok(contents[index].equals(await readFile(join(directory, file))), file + ' changed')
+    }
+  }
+  await stop(exited)
+
+  for (const address of ['127.0.0.1', '127.0.0.2']) {
+    if (address === '127.0.0.2') {
+      await setNetworks(directory, [{adapter: 'Wi-Fi', address, guid: 'wifi', profile: 'B',
+        interfaceType: 71, physical: true, connected: true, metric: 12}])
+    }
+    const next = await launch(t, directory, {confirm: false})
+    await host.goto(next.origin)
+    await host.getByRole('radio', {name: 'Wi-Fi · ' + address, checked: true}).waitFor()
+    const request = (path, token) => send(path, token, undefined, undefined, address)
+    await assert.rejects(request('/'))
+    if (address === '127.0.0.2') await assert.rejects(send('/'))
+    await host.getByRole('button', {name: 'Confirm network'}).click()
+    const code = await run.innerText()
+    assert.ok(!codes.has(code))
+    codes.add(code)
+    assert.equal(await decode(host.getByRole('img')), url)
+    await host.getByText('Devices this run · 0').waitFor()
+    assert.equal((await request('/api/gallery', cookie)).status, 401)
+    const connection = await request('/api/connect', cookie)
+    assert.equal(JSON.parse(connection.data).runId, code)
+    const fresh = connection.headers['set-cookie'][0].split(';')[0]
+    assert.ok(fresh !== cookie)
+    assert.deepEqual(JSON.parse((await request('/api/gallery', fresh)).data), [])
+    for (const path of paths) {
+      for (const [token, expected] of [[cookie, 401], [fresh, 404]]) {
+        const response = await request(path, token)
+        assert.equal(response.status, expected)
+        assert.equal(response.headers['cache-control'], 'no-store')
+        assert.equal(JSON.parse(response.data).code, expected === 401 ? 'session_required' : 'not_found')
+      }
+    }
+    await stop(next.exited)
+  }
+})
 
 test('only physical routes compete and the host can override the preferred route without changing the invitation', async t => {
   const directory = await trialDirectory(t)

@@ -63,8 +63,8 @@ function createTrial(directory: string) {
 }
 
 async function startGuest(trial: ReturnType<typeof createTrial>,
-  directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}) {
-  const file = (name: string) => readFile(join(directory, name), 'utf8')
+  directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}, signal: AbortSignal) {
+  const file = (name: string) => readFile(join(directory, name), {encoding: 'utf8', signal})
   const {address, adapter} = chosen
   const {port} = config
   const guestUrl = new URL(config.guestUrl)
@@ -90,7 +90,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   const sockets = new Set<Duplex>()
   let retiring = false
   guest.server.on('connection', socket => {
-    if (retiring) return socket.destroy()
+    if (retiring || signal.aborted) return socket.destroy()
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
   })
@@ -137,6 +137,8 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   })
   registerGuestRoutes(guest, trial, address, remote, listenerId)
   try {
+    await guest.ready()
+    signal.throwIfAborted()
     await guest.listen({host: address, port})
   } catch {
     await guest.close()
@@ -155,6 +157,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   let started = false
   let pending: Promise<void> | undefined
   let stopping = false
+  const shutdown = new AbortController()
   const dashboard = fastify({forceCloseConnections: true, ajv: {customOptions: {removeAdditional: false, coerceTypes: false}}})
   dashboard.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
@@ -185,7 +188,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     await guest?.close()
   }
   async function select(config: Configuration, chosen?: (typeof networks)[number]) {
-    const fresh = await scanNetworks(options).catch(() => [])
+    const fresh = await scanNetworks(options, shutdown.signal).catch(() => [])
     if (stopping) return
     networks = fresh
     const available = (choice: (typeof networks)[number]) => fresh.some(current =>
@@ -200,7 +203,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     if (stopping) return
     selected = chosen
     dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address)
-    listener = await startGuest(trial, options.directory, options.guest, config, chosen)
+    listener = await startGuest(trial, options.directory, options.guest, config, chosen, shutdown.signal)
     started ||= !!listener.guest
   }
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
@@ -221,6 +224,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   })
   async function closeGuest() {
     stopping = true
+    shutdown.abort()
     dns?.stop()
     await pending
     await retire()
