@@ -1,0 +1,523 @@
+{
+  "savedAt": "2026-12-15T19:35:25.812Z",
+  "settings": "configured",
+  "dns": "match",
+  "certificate": "valid",
+  "listener": "ready",
+  "trust": "unconfirmed",
+  "verified": 2,
+  "failures": 0,
+  "retries": 0,
+  "results": [
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 143,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 16,
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 3334789,
+        "preparedBytes": 1211831,
+        "compressionAttempts": 1,
+        "compressionMs": 154,
+        "uploadMs": 233,
+        "bytesPerSecond": 5200991.416309013,
+        "integrity": "verified",
+        "retrievalMs": 227
+      },
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 85,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 182,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 87,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 25,
+      "number": 2,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 2381706,
+        "preparedBytes": 945708,
+        "compressionAttempts": 1,
+        "compressionMs": 376,
+        "uploadMs": 195,
+        "bytesPerSecond": 4849784.615384615,
+        "integrity": "verified",
+        "retrievalMs": 174
+      },
+      "retries": 0,
+      "photo": 1,
+      "number": 2,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 2,
+      "network": "lan",
+      "move": 1
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 117,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 2
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan",
+      "move": 2
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 105,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 121,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 21,
+      "number": 3,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 160,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 245,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 3
+    }
+  ],
+  "moves": [
+    {
+      "order": 1,
+      "alias": "A",
+      "trigger": "confirmation",
+      "testOnly": false,
+      "listener": "ready",
+      "certificate": "valid",
+      "returningMs": null,
+      "freshMs": null,
+      "listenerMs": 418.8146999999881,
+      "manualSaveMs": null,
+      "hostMs": null,
+      "authoritativeMs": null,
+      "retryIntervalMs": 5000,
+      "checks": [
+        {
+          "trigger": "startup",
+          "startedMs": 279.2182999999495,
+          "host": "match",
+          "authorities": [
+            "match",
+            "match"
+          ]
+        }
+      ],
+      "trust": "unconfirmed",
+      "returningObservation": "unknown",
+      "freshObservation": "unknown",
+      "returningUpperBound": false,
+      "freshUpperBound": false,
+      "slowerMs": null,
+      "rating": "repeat"
+    },
+    {
+      "order": 2,
+      "alias": "B",
+      "trigger": "confirmation",
+      "testOnly": false,
+      "listener": "ready",
+      "certificate": "valid",
+      "returningMs": null,
+      "freshMs": null,
+      "listenerMs": 201.2658999999985,
+      "manualSaveMs": null,
+      "hostMs": null,
+      "authoritativeMs": null,
+      "retryIntervalMs": 5000,
+      "checks": [
+        {
+          "trigger": "startup",
+          "startedMs": 79.53369999979623,
+          "host": "match",
+          "authorities": [
+            "match",
+            "match"
+          ]
+        }
+      ],
+      "trust": "unconfirmed",
+      "returningObservation": "unknown",
+      "freshObservation": "unknown",
+      "returningUpperBound": false,
+      "freshUpperBound": false,
+      "slowerMs": null,
+      "rating": "repeat"
+    },
+    {
+      "order": 3,
+      "alias": "C",
+      "trigger": "confirmation",
+      "testOnly": false,
+      "listener": "ready",
+      "certificate": "valid",
+      "returningMs": 29086.257999999914,
+      "freshMs": 45384.892400000244,
+      "listenerMs": 236.0262000001967,
+      "manualSaveMs": 274183.5249000001,
+      "hostMs": 55.64440000010654,
+      "authoritativeMs": 150.5783999999985,
+      "retryIntervalMs": 5000,
+      "checks": [
+        {
+          "trigger": "startup",
+          "startedMs": 119.375,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 5457.706000000238,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 10609.216500000097,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 15762.063400000334,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 20912.954300000332,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 26065.28630000027,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 31207.388400000054,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 36352.436300000176,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 41496.40379999997,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 46638.0336000002,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 51799.94519999996,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 56940.75900000008,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 62082.873399999924,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 67231.79290000023,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 72381.1444000001,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 77532.68130000029,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 82686.30030000024,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 87833.4728000001,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 92978.5262000002,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 98129.05019999994,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 103274.39300000016,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 108434.7426,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 113590.69739999995,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 118757.45570000028,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "automatic",
+          "startedMs": 123897.89870000025,
+          "host": "mismatch",
+          "authorities": [
+            "mismatch",
+            "mismatch"
+          ]
+        },
+        {
+          "trigger": "save",
+          "startedMs": 274183.5466,
+          "host": "match",
+          "authorities": [
+            "match",
+            "match"
+          ]
+        }
+      ],
+      "trust": "unconfirmed",
+      "returningObservation": "unknown",
+      "freshObservation": "unknown",
+      "returningUpperBound": false,
+      "freshUpperBound": false,
+      "slowerMs": null,
+      "rating": "repeat"
+    }
+  ]
+}

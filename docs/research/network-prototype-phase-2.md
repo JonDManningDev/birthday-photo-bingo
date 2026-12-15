@@ -1,6 +1,6 @@
 # Phase 2 — one printed invitation on two networks
 
-[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Network B reached. Both timed moves and cold start pending. Hold Phase 3.**
+[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Outbound times recorded. Timing assessment, return and cold start pending. Hold Phase 3.**
 
 ## Prepare
 
@@ -36,13 +36,21 @@ The [network A snapshot](network-trial-phase-2-a.json) uses the dashboard status
 
 The operator saw the dashboard detect the change and pause guest access. Windows joined B, where DHCP assigned the same private IPv4 address as on A. After confirmation, the dashboard recorded step 2 on B. HTTPS was listening, the certificate check passed and both authoritative servers and the host resolver matched. Regular Safari session 1 reconnected remotely. Ordinary browser trust and a fresh private session on B remain unconfirmed.
 
-The record already matched, so there was no DNS edit or save mark. Propagation and guest reconnection times are unknown. Repeat A → B with different host addresses to measure the change.
+The record already matched, so there was no DNS edit or save mark. Propagation and guest reconnection times are unknown. The host next tried Ethernet on B to obtain a different address.
+
+## Step 3 — Ethernet on router B
+
+The host switched from Wi-Fi to Ethernet on router B, obtaining a different address. The dashboard assigned alias C to this connection. The [intermediate snapshot](network-trial-phase-2-b.json) retains all nine initial reports. Regular Safari session 1 reconnected and displayed the earlier thumbnail. The operator confirmed both run codes matched, the original photo remained accessible and the fresh private gallery was empty. The new session was 3. Earlier private session 2 did not supply the fresh result.
+
+The first 25 DNS rounds showed the old address. Automatic checks paused after the last round started 123.898 seconds from confirmation. The save mark triggered the next round 150.286 seconds later. The host and both authorities matched on this first post-mark round. These observations measure time from the manual mark. The interval from the actual DNS edit to the mark is unknown.
+
+No failures or retries appeared in the reports. The dashboard cannot show attempts that never reached it. Ordinary trust, prompt marking and the timing of each first attempt still need operator confirmation. The snapshot leaves both attempt observations unknown and the rating pending.
 
 ## Evidence and decision
 
 | Move | Listener / save from confirmation | Authorities / host from mark | Returning / fresh from mark | Slower / decision |
 | --- | --- | --- | --- | --- |
-| A → B | Pending | Pending | Pending | Pending |
+| A address → Ethernet on B (step 3/C) | 0.236 s / 274.184 s | 0.151 s / 0.056 s | 29.086 s / 45.385 s | 45.385 s observed, assessment pending |
 | B → A | Pending | Pending | Pending | Pending |
 
 Keep [sanitized notes](../../scripts/network-prototype/README.md#timing-a-move) with phone observations, step order, check intervals, attempt offsets, operator delays, failures, blocked checks and next actions. Omit identifiers, names, addresses, codes, credentials, links, images and keys. Missing times stay unknown. Late starts give upper bounds. Repeat inconclusive moves, including delayed marks.
