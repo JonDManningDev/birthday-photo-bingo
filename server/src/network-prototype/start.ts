@@ -216,7 +216,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     const profile = chosen.profile || chosen.id
     const alias = aliases.get(profile) ?? ('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[aliases.size] ?? 'N' + (aliases.size + 1))
     aliases.set(profile, alias)
-    const move = new Move(start, moves.length + 1, alias, trigger)
+    const move = new Move(start, moves.length + 1, alias, trigger, options.loopback)
     moves.push(move)
     dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address, move)
     listener = await startGuest(trial, move, options.directory, options.guest, config, chosen, shutdown.signal, async () => {

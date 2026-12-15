@@ -1,17 +1,7 @@
+import type { Move } from './MoveResults'
 import styles from './PartyDns.module.css'
 
 type Result = 'match' | 'mismatch' | 'missing' | 'unavailable'
-export type Move = {
-  order: number
-  alias: string
-  freshMs: number | null
-  returningMs: number | null
-  listenerMs: number | null
-  manualSaveMs: number | null
-  hostMs: number | null
-  authoritativeMs: number | null
-}
-
 export type DnsStatus = {
   moves: Move[]
   dns?: Result

@@ -1,4 +1,4 @@
-import type { Move } from './PartyDns'
+import { MoveResults, summarize, type Move, type Observations } from './MoveResults'
 import { useState } from 'react'
 import { TransferMeasurements, type Measurements } from '../guest/Measurements'
 import styles from './Results.module.css'
@@ -53,9 +53,9 @@ type Setup = {
 
 export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
   const {settings, dns, certificate, listener, results = []} = status
-  const loopback = status.address?.startsWith('127.')
-  const [observation, setTrust] = useState('unconfirmed')
-  const trust = loopback ? 'test-only' : observation
+  const [observations, setObservations] = useState<Record<number, Observations>>({})
+  const moves = status.moves.map(move => summarize(move, observations[move.order]))
+  const trust = moves.at(-1)?.trust ?? 'unconfirmed'
   const text = (en: string, es: string) => spanish ? es : en
   const labels = {
     connection: text('Connection', 'Conexión'),
@@ -78,7 +78,7 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
   function save() {
     const evidence = {
       savedAt: new Date().toISOString(), settings, dns, certificate, listener, trust,
-      verified, failures, retries, results, moves: status.moves.map(move => ({...move, rating: 'repeat'})),
+      verified, failures, retries, results, moves,
     }
     const file = new Blob([JSON.stringify(evidence, null, 2)], {type: 'application/json'})
     const link = document.createElement('a')
@@ -95,31 +95,10 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       <span>{text('Failures', 'Fallos')} · {failures}</span>
       <span>{text('Retries', 'Reintentos')} · {retries}</span>
     </div>
-    {status.moves.map(move => <section key={move.order}>
-      <h3>{text('Network', 'Red')} {move.alias} · {move.order}</h3>
-      <dl>
-        {[
-          [text('Listener startup', 'Inicio de HTTPS'), move.listenerMs],
-          [text('Manual DNS save', 'Guardado manual de DNS'), move.manualSaveMs],
-          [text('All authorities', 'Todos los servidores autoritativos'), move.authoritativeMs],
-          [text('Host lookup', 'Consulta del equipo'), move.hostMs],
-          [text('Returning browser', 'Navegador que regresa'), move.returningMs],
-          [text('Fresh browser', 'Navegador nuevo'), move.freshMs],
-        ].map(([label, value]) => <div key={label}>
-          <dt>{label}</dt><dd>{typeof value === 'number' ? Math.ceil(value) + ' ms' : text('Unmeasured', 'Sin medición')}</dd>
-        </div>)}
-      </dl>
-    </section>)}
+    {moves.map(move => <MoveResults key={move.order} move={move} spanish={spanish}
+      remote={results.some(row => row.move === move.order && row.stage === 'connection' && row.network === 'lan')}
+      observe={update => setObservations(prev => ({...prev, [move.order]: {...prev[move.order], ...update}}))} />)}
     <div className={styles.actions}>
-      <label>{text('Browser trust observed by host', 'Confianza del navegador observada por el anfitrión')}
-        <select disabled={loopback} value={trust} onChange={event => setTrust(event.target.value)}>
-          <option value="unconfirmed">{text('Unconfirmed', 'Sin confirmar')}</option>
-          <option value="test-only">{text('Test trust only', 'Solo para pruebas')}</option>
-          <option value="warning">{text('Certificate warning', 'Advertencia de certificado')}</option>
-          {results.some(row => row.stage === 'connection' && row.network === 'lan') &&
-            <option value="ordinary">{text('No warning or special setup', 'Sin advertencia ni configuración especial')}</option>}
-        </select>
-      </label>
       <button onClick={save}>{text('Save results', 'Guardar resultados')}</button>
     </div>
     {listener === 'ready' && !results.length && <p>{text('Waiting for guest reports…', 'Esperando resultados de invitados…')}</p>}
@@ -127,7 +106,7 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       <summary>
         <strong>{labels[row.stage]}</strong>
         <span>{text('Device', 'Dispositivo')} {row.number}
-          {' · ' + text('Network', 'Red') + ' ' + row.move}
+          {' · ' + text('Step', 'Paso') + ' ' + row.move}
           {row.photo && ' · ' + text('Photo', 'Foto') + ' ' + row.photo}
           {row.retries > 0 && ' · ' + text('Retry', 'Reintento') + ' × ' + row.retries}
         </span>
