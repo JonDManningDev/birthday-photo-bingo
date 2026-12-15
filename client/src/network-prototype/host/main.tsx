@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Results, type Result } from './Results'
+import { PartyDns, type DnsStatus } from './PartyDns'
 import styles from '../trial.module.css'
 
-type Status = {
+type Status = DnsStatus & {
   settings: 'configured' | 'missing' | 'invalid' | 'no-adapter'
   runId?: string
   devices?: number
@@ -14,7 +15,6 @@ type Status = {
   address?: string
   port?: number
   guestUrl?: string
-  dns?: 'match' | 'mismatch' | 'unavailable'
   certificate?: 'valid' | 'invalid'
   listener?: 'ready' | 'bind-failed' | 'off'
 }
@@ -39,11 +39,6 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     'no-adapter': text('No adapter with that address', 'Ningún adaptador tiene esa dirección'),
     configured: text('Configured', 'Configurado'),
   }
-  const dns = {
-    match: text('Matches the selected address', 'Coincide con la dirección seleccionada'),
-    mismatch: text('Resolves to another address', 'Apunta a otra dirección'),
-    unavailable: text('Lookup failed', 'Falló la consulta'),
-  }
   const certificate = {
     valid: text('Name and dates valid', 'Nombre y fechas válidos'),
     invalid: text('Check certificate, name, dates and key', 'Revisa el certificado, nombre, fechas y clave'),
@@ -65,8 +60,6 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     <dd>{status.port ?? '—'}</dd>
     <dt>{text('Party link', 'Enlace de la fiesta')}</dt>
     <dd>{status.guestUrl ?? '—'}</dd>
-    <dt>DNS</dt>
-    <dd>{status.dns ? dns[status.dns] : unchecked}</dd>
     <dt>{text('Certificate', 'Certificado')}</dt>
     <dd>{status.certificate ? certificate[status.certificate] : unchecked}</dd>
     <dt>HTTPS</dt>
@@ -80,10 +73,11 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
 function Dashboard() {
   const [spanish, setSpanish] = useState(navigator.language.startsWith('es'))
   const [status, setStatus] = useState<Status>()
+  const [busy, setBusy] = useState(false)
   const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error'>('running')
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
   useEffect(() => {
-    if (state !== 'running') return
+    if (state !== 'running' || busy) return
     const controller = new AbortController()
     let timer: number
     async function refresh() {
@@ -98,7 +92,14 @@ function Dashboard() {
     }
     void refresh()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [state])
+  }, [state, busy])
+
+  async function recheck() {
+    setBusy(true)
+    const response = await fetch('/api/recheck', {method: 'POST'}).catch(() => null)
+    if (!response?.ok) setState('error')
+    setBusy(false)
+  }
 
   async function stop() {
     setState('stopping')
@@ -117,6 +118,9 @@ function Dashboard() {
     {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics status={status} spanish={spanish} />}
+    {status?.guestUrl && status.address && state !== 'stopped' &&
+      <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address} status={status} spanish={spanish}
+        recheck={recheck} />}
     <p role="status">
       {!status && state === 'running' && (spanish ? 'Comprobando…' : 'Checking…')}
       {state === 'stopped' && (spanish ? 'Prueba detenida' : 'Trial stopped')}

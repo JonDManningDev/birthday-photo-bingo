@@ -27,10 +27,10 @@ export async function trialDirectory(t) {
   return directory
 }
 
-export async function launch(t, directory) {
+export async function launch(t, directory, {env = {}} = {}) {
   const npm = process.env.npm_execpath ?? resolve(process.execPath, '../node_modules/npm/bin/npm-cli.js')
   const child = spawn(process.execPath, [npm, 'run', 'prototype:network', '--', '--no-open'], {
-    env: {...process.env, NETWORK_PROTOTYPE_DIR: directory},
+    env: {...process.env, ...env, NETWORK_PROTOTYPE_DIR: directory},
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = once(child, 'exit')

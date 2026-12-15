@@ -1,10 +1,10 @@
 import { randomBytes, X509Certificate } from 'node:crypto'
-import { lookup } from 'node:dns/promises'
 import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { monitorDns } from './dns.js'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
 import type { GuestSession } from './service.js'
 
@@ -48,10 +48,7 @@ async function startGuest(directory: string, bundle: Bundle) {
   if (!adapter) return {status: {settings: 'no-adapter', address, port}}
 
   const guestUrl = new URL('https://' + hostname + ':' + port)
-  const dns = await lookup(hostname, {family: 4, all: true})
-    .then(records => records.every(record => record.address === address) ? 'match' : 'mismatch')
-    .catch(() => 'unavailable')
-  const status = { settings: 'configured', address, adapter, port, guestUrl: guestUrl.origin, dns }
+  const status = { settings: 'configured', address, adapter, port, guestUrl: guestUrl.origin }
   let guest
   try {
     const cert = await file('chain.pem')
@@ -124,7 +121,19 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     if ('http://' + request.headers.host !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
   })
   serve(dashboard, options.host)
-  dashboard.get('/api/status', async () => ({...status, ...counts, results}))
+  const dns = 'guestUrl' in status ? monitorDns(new URL(status.guestUrl).hostname, status.address) : undefined
+  dashboard.addHook('onClose', async () => dns?.stop())
+  dashboard.get('/api/status', async () => ({
+    ...status, ...counts, results, ...dns?.status,
+    networkReady: !!guest?.server.listening && 'certificate' in status && status.certificate === 'valid' && dns?.matches,
+  }))
+  dashboard.post('/api/recheck', async (request, reply) => {
+    if (request.headers.origin !== origin) return reply.code(403).send({code: 'forbidden', requestId: request.id})
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    if (!dns) return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    dns.recheck()
+    return reply.code(204).send()
+  })
   const stop = async () => {
     await guest?.close()
     await dashboard.close()

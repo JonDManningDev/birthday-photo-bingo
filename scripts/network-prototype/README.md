@@ -8,7 +8,13 @@ The dashboard works without configuration. For guest HTTPS place these files und
 - `chain.pem` containing the leaf and intermediate certificates in order.
 - `key.pem` containing the matching private key.
 
-The dashboard reports the host resolver's IPv4 result and local certificate checks. Browser trust and guest connectivity require the [separate network rehearsal](../../docs/research/network-prototype-phase-1.md). Leave DNS and trust settings unchanged for local automation.
+### Updating an existing party link
+
+For the authorized trial, edit **only the existing A record** in Cloudflare. Match the name and private IPv4 shown on the dashboard. Keep **DNS only** and the **60-second TTL**. Keep the record in place, the same hostname, port, certificate and invitation. The launcher makes read-only DNS queries and does not need Cloudflare credentials. See the [party link procedure](../../docs/operations/network-party-link.md) for initial setup.
+
+The dashboard compares the host computer’s IPv4 lookup with answers requested directly from the zone’s authoritative servers. Each round allows four seconds for replies. While answers are missing, stale or unavailable, the launcher waits five seconds between rounds and stops after 25 checks. **Recheck** starts a new series immediately, even after automatic checks pause. Leave caches and network protections in place.
+
+**Network ready** requires the selected HTTPS listener, local certificate checks and a matching host lookup. Missing or different authoritative answers keep the update pending until corrected. An unavailable authoritative check alone does not block readiness, and cannot clear a known conflict. Browser trust and guest connectivity require the [separate network rehearsal](../../docs/research/network-prototype-phase-1.md). Leave DNS and trust settings unchanged for local automation. The DNS scenarios use a disposable launcher process with simulated answers for a reserved test name.
 
 When HTTPS is listening, use **Print** to print just the invitation. Join the party Wi-Fi on the phone, scan the QR and compare the six-character code with the dashboard. If the page opens but cannot connect, check the Wi-Fi and tap **Try again**. Never bypass a certificate warning.
 
