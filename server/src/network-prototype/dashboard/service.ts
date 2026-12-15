@@ -247,8 +247,8 @@ export async function createDashboardService(
       if (attempt.dispatchMs !== null) {
         const probe = trial.probe.dispatch(move, attempt.dispatchMs)
         if (probe) attempt.probe = probe
-        dns?.recheck('dispatch')
       }
+      dns?.recheck(kind === 'restore' ? 'restore' : 'dispatch')
       attempt.reply = await response
       if (attempt.reply === 'accepted' && attempt.dispatchMs !== null) attempt.responseMs = move.elapsed() - attempt.dispatchMs
       const after = await checkCloudflare(options.directory, hostname, shutdown.signal)
@@ -256,6 +256,7 @@ export async function createDashboardService(
       else if (after.pin !== prior.pin) attempt.outcome = 'conflict'
       else if (after.address === choice.address) attempt.outcome = 'applied'
       else attempt.outcome = after.address === prior.address ? 'unchanged' : 'conflict'
+      if (attempt.probe && attempt.outcome !== 'applied') trial.probe.releaseUnverified(attempt.probe)
       if (attempt.outcome === 'applied' || attempt.outcome === 'unknown') {
         restoration = {from: choice.address, to: prior.address, pin: prior.pin}
         expected = attempt.outcome === 'applied' ? {pin: prior.pin, address: choice.address}

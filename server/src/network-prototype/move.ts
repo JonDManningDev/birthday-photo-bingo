@@ -1,8 +1,8 @@
-import type { ProbeEvidence } from './probe.js'
+import type { DnsTrigger, ProbeEvidence } from './types.js'
 
 type Answer = 'match' | 'mismatch' | 'missing' | 'unavailable'
 type Check = {
-  trigger: 'startup' | 'automatic' | 'manual' | 'dispatch'
+  trigger: DnsTrigger
   startedMs: number
   intervalMs: number | null
   host?: Answer

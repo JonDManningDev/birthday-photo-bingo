@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Results, type Result } from './Results'
+import type { ProbeState } from './MoveResults'
 import { PartyDns, type DnsStatus } from './PartyDns'
 import { CloudflareAccess } from './CloudflareAccess'
 import styles from '../trial.module.css'
 
 type Status = DnsStatus & {
-  probe?: {number: number, state: string}
+  probe?: {number: number, state: ProbeState}
   networks: {id: string, adapter: string, address: string, recommended: boolean}[]
   changed: boolean
   recovery?: 'disconnected' | 'changed' | 'restored' | 'address'

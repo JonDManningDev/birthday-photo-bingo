@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, dnsPublisher, launch, trialBrowser, trialDirectory, trialRequests } from './fixture.mjs'
+import { configure, dnsPublisher, launch, setPageHidden, trialBrowser, trialDirectory, trialRequests } from './fixture.mjs'
 
 import { env, provider, record, setup as setupProvider, windows } from './provider-fixture.mjs'
 
@@ -98,16 +98,12 @@ test('Spanish phone reports offline attempts, delayed replies and foreground gap
   await guest.getByText('Reintentando la conexión…').waitFor()
   await failed.promise
   held.resolve()
-  const visibility = hidden => guest.evaluate(value => {
-    Object.defineProperty(globalThis.document, 'hidden', {configurable: true, value})
-    globalThis.document.dispatchEvent(new Event('visibilitychange'))
-  }, hidden)
-  await visibility(true)
+  await setPageHidden(guest, true)
   const paused = (await status()).probe.events.length
   await new Promise(resolve => setTimeout(resolve, 1500))
   assert.equal((await status()).probe.events.length, paused)
   const resumed = guest.waitForResponse(ack)
-  await visibility(false)
+  await setPageHidden(guest, false)
   await resumed
   const {events} = (await status()).probe
   for (const kind of ['timeout', 'failed', 'hidden', 'visible']) assert.ok(events.some(event => event.kind === kind), kind)
@@ -139,14 +135,15 @@ test('only the armed session can acknowledge its latest challenge on the dispatc
       return {scope: connected.headers.get('x-trial-scope'), listener: connected.headers.get('x-trial-listener'),
         runId: (await connected.json()).runId, test: globalThis.crypto.randomUUID()}
     })
-    function send(action, data = {}) {
-      return page.evaluate(async ({action, response, data}) => {
+    function send(action, data = {}, marker) {
+      return page.evaluate(async ({action, response, data, marker}) => {
         const {scope, listener, runId, test} = response
         const result = await fetch('/api/probe/' + action, {method: 'POST',
-          headers: {'content-type': 'application/json', 'x-trial-scope': scope, 'x-trial-listener': listener},
+          headers: {'content-type': 'application/json', 'x-trial-scope': scope, 'x-trial-listener': listener,
+            ...(marker && {'x-probe-marker': marker})},
           body: JSON.stringify({runId, test, ...data})})
         return {status: result.status, body: result.status === 204 ? null : await result.json()}
-      }, {action, response, data})
+      }, {action, response, data, marker})
     }
     return {send, ...response}
   }
@@ -160,9 +157,11 @@ test('only the armed session can acknowledge its latest challenge on the dispatc
   assert.equal((await first.send('arm')).status, 204)
   assert.equal((await second.send('arm')).status, 409)
   const attempt = sequence => ({sequence, offset: sequence - 1, events: [{kind: 'attempt', atMs: sequence * 1000}]})
+  let marker
   async function challenge(sequence) {
-    const {body, status} = await first.send('challenge', attempt(sequence))
+    const {body, status} = await first.send('challenge', attempt(sequence), marker)
     assert.equal(status, 200)
+    marker = body.marker
     return {sequence, nonce: body.nonce}
   }
   const receipt = next => first.send('acknowledge', next)
@@ -191,6 +190,28 @@ test('only the armed session can acknowledge its latest challenge on the dispatc
   assert.deepEqual(moves[1].updates[0].probe, probe)
 })
 
+test('the same phone recovers a lost destination reply without changing T4', windows, async t => {
+  const {guest, click, move, dispatch, status} = await setup(t)
+  await click('Begin connection test')
+  await guest.waitForResponse('**/api/probe/acknowledge')
+  await move()
+  const network = await guest.context().newCDPSession(guest)
+  await network.send('Fetch.enable', {patterns: [{urlPattern: '*/api/probe/acknowledge', requestStage: 'Response'}]})
+  let verified
+  network.on('Fetch.requestPaused', async ({requestId}) => {
+    const {body} = await network.send('Fetch.getResponseBody', {requestId})
+    if (!verified && JSON.parse(Buffer.from(body, 'base64').toString()).destination) {
+      verified = (await status()).probe
+      await network.send('Fetch.failRequest', {requestId, errorReason: 'ConnectionClosed'})
+    } else await network.send('Fetch.continueRequest', {requestId})
+  })
+  await dispatch()
+  await guest.getByText('Retrying the party link…').waitFor()
+  assert.ok(verified.acknowledgedMs > 0)
+  await guest.getByText('Destination verified.').waitFor()
+  assert.deepEqual((await status()).probe, verified)
+})
+
 test('a late destination reply cannot signal success after the listener has been retired', {...windows, timeout: 20000}, async t => {
   const {guest, click, move, dispatch} = await setup(t)
   await click('Begin connection test')
@@ -210,6 +231,49 @@ test('a late destination reply cannot signal success after the listener has been
   await network.send('Fetch.continueRequest', {requestId})
   await guest.getByText('Reconnect on the phone and try again.').waitFor()
   assert.equal(await guest.getByText('Destination verified.').isVisible(), false)
+})
+
+test('a lost arm reply is reconciled without starting another test', async t => {
+  const {guest, click, status} = await setup(t, false)
+  const network = await guest.context().newCDPSession(guest)
+  await network.send('Fetch.enable', {patterns: [{urlPattern: '*/api/probe/arm', requestStage: 'Response'}]})
+  let dropped = false
+  network.on('Fetch.requestPaused', async ({requestId, responseStatusCode}) => {
+    if (!dropped && responseStatusCode === 204) {
+      dropped = true
+      await network.send('Fetch.failRequest', {requestId, errorReason: 'ConnectionClosed'})
+    } else await network.send('Fetch.continueRequest', {requestId})
+  })
+  await click('Begin connection test')
+  await guest.getByText(/Test armed/).waitFor()
+  assert.ok(dropped)
+  assert.equal((await status()).probe.number, 1)
+  await click('Cancel test')
+  await guest.getByText('Test cancelled.').waitFor()
+})
+
+test('losing the session during a probe clears private photos and revalidates the run', async t => {
+  const {guest, click} = await setup(t, false)
+  await guest.getByLabel('Take a photo').setInputFiles('prototype-assets/board-en-preview.png')
+  const photo = guest.getByRole('link', {name: 'Open photo 1'})
+  await photo.waitFor()
+  const release = Promise.withResolvers()
+  await guest.route('**/api/connect', async route => {
+    await release.promise
+    await route.continue()
+  })
+  await click('Begin connection test')
+  await guest.waitForResponse('**/api/probe/acknowledge')
+  await guest.context().clearCookies()
+  const lost = await guest.waitForResponse('**/api/probe/challenge')
+  assert.equal(lost.status(), 401)
+  await guest.getByText('Connecting…').waitFor()
+  assert.equal(await guest.getByRole('heading', {name: 'Connected'}).count(), 0)
+  assert.equal(await guest.locator('strong').textContent(), '')
+  assert.equal(await photo.count(), 0)
+  release.resolve()
+  await guest.getByText('No photos yet.').waitFor()
+  assert.equal(await photo.count(), 0)
 })
 
 test('a suspended page stops after the bounded test window and can start again', async t => {

@@ -1,21 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Move } from './move.js'
 import type { GuestSession } from './service.js'
+import type { Attempt, History, Probe, ProbeEvidence, Receipt } from './types.js'
 
-export type Probe = {test: string, runId: string}
-export type Attempt = Probe & {sequence: number}
-export type Receipt = Attempt & {nonce: string}
-
-type Sample = {kind: 'attempt' | 'failed' | 'timeout' | 'hidden' | 'visible', atMs: number}
-export type History = {offset: number, events: Sample[]}
-export type ProbeEvidence = {
-  number: number
-  acknowledgedMs: number | null
-  interruption?: 'suspended' | 'gap' | 'missing'
-  firstBuffered?: number
-  state: 'armed' | 'verified' | 'cancelled' | 'expired' | 'superseded'
-  events: (Sample & {intervalMs?: number, missed?: number, receivedMs?: number})[]
-}
 type Armed = {
   owner: GuestSession
   test: string
@@ -24,7 +11,7 @@ type Armed = {
   sequence: number
   previous?: number
   evidence: ProbeEvidence
-  dispatch?: {move: Move, atMs: number}
+  dispatch?: {move: Move, atMs: number, marker: string}
   challenge?: {move: Move, nonce: string, destination: boolean, expires: number}
 }
 
@@ -54,7 +41,10 @@ export class ConnectionProbe {
   }
 
   arm(owner: GuestSession, test: string, baseline: Move) {
-    if (this.status?.state === 'armed') return false
+    if (this.status?.state === 'armed') {
+      const active = this.#armed
+      return active?.owner === owner && active.test === test && active.baseline === baseline
+    }
     this.#armed = {owner, test, baseline, expires: performance.now() + 900000, sequence: 0,
       evidence: {state: 'armed', number: ++this.#number, events: [], acknowledgedMs: null}}
     return true
@@ -63,9 +53,19 @@ export class ConnectionProbe {
   dispatch(move: Move, atMs: number) {
     const active = this.#armed
     if (!active || active.baseline === move || active.dispatch || this.status?.state !== 'armed') return
-    active.dispatch = {move, atMs}
+    active.dispatch = {move, atMs, marker: randomUUID()}
     active.evidence.firstBuffered = active.evidence.events.length
     return active.evidence
+  }
+
+  releaseUnverified(evidence: ProbeEvidence) {
+    const active = this.#armed
+    if (active?.evidence !== evidence || this.status?.state !== 'armed') return
+    // Leave the failed write with its original samples. The same phone
+    // continues reporting at the existing offset until a fresh dispatch.
+    active.evidence = {...evidence, events: evidence.events.slice()}
+    delete active.dispatch
+    delete active.challenge
   }
 
   cancel(owner: GuestSession, history: Probe & History) {
@@ -83,34 +83,43 @@ export class ConnectionProbe {
     }
   }
 
-  challenge(owner: GuestSession, attempt: Attempt & History, move: Move, arrivalMs: number) {
+  challenge(owner: GuestSession, attempt: Attempt & History, move: Move, arrivalMs: number, marker?: string) {
     const active = this.#armed
     if (active?.owner === owner && active.test === attempt.test && active.evidence.state === 'cancelled') return null
     const sample = attempt.events.at(-1)
-    if (!active || active.owner !== owner || active.test !== attempt.test || this.status?.state !== 'armed'
+    if (!active || active.owner !== owner || active.test !== attempt.test
       || sample?.kind !== 'attempt' || attempt.offset + attempt.events.length <= active.evidence.events.length
       || (active.previous !== undefined && sample.atMs <= active.previous)
-      || active.sequence >= attempt.sequence || !append(active, attempt)) return
+      || active.sequence >= attempt.sequence) return
+    const dispatch = active.dispatch
+    // A request already in flight at T0 can arrive after dispatch. Only a
+    // subsequent round trip can echo this dispatch's marker.
+    const current = dispatch?.move === move && arrivalMs > dispatch.atMs
+    const destination = current && marker === dispatch.marker
+    if (this.status?.state === 'verified') {
+      // Recover a lost reply on this listener with a fresh challenge,
+      // keeping the completed observation and its samples immutable.
+      if (!destination) return
+    } else {
+      if (active.evidence.state !== 'armed' || !append(active, attempt)) return
+      const latest = active.evidence.events.at(-1)
+      if (current && latest?.kind === 'attempt') latest.receivedMs = arrivalMs - dispatch.atMs
+    }
     active.sequence = attempt.sequence
     const nonce = randomUUID()
-    const dispatch = active.dispatch
-    const destination = dispatch?.move === move && arrivalMs > dispatch.atMs
-    const latest = active.evidence.events.at(-1)
-    // Only the final attempt in a batch reached this listener. A host
-    // receipt offset lets us locate buffered samples relative to dispatch
-    // without comparing wall clocks or including setup in the measurement.
-    if (destination && latest?.kind === 'attempt') latest.receivedMs = arrivalMs - dispatch.atMs
     active.challenge = {move, nonce, destination, expires: performance.now() + 3000}
-    return nonce
+    return {nonce, marker: current ? dispatch.marker : undefined}
   }
 
   acknowledge(owner: GuestSession, {test, sequence, nonce}: Receipt, move: Move, arrivalMs: number) {
     const active = this.#armed
     const challenge = active?.challenge
     if (!active || active.owner !== owner || active.test !== test || active.sequence !== sequence
-      || this.status?.state !== 'armed' || !challenge || challenge.nonce !== nonce
+      || !challenge || challenge.nonce !== nonce
       || challenge.move !== move || challenge.expires <= performance.now()) return
     delete active.challenge
+    if (this.status?.state === 'verified') return true
+    if (active.evidence.state !== 'armed') return
     if (challenge.destination && active.dispatch) {
       active.evidence.state = 'verified'
       active.evidence.acknowledgedMs = arrivalMs - active.dispatch.atMs

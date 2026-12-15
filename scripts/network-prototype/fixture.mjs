@@ -31,6 +31,23 @@ export const home = {adapter: 'Wi-Fi', guid: 'wifi', address: '127.0.0.1', profi
   connected: true, physical: true, metric: 8}
 export const venue = {...home, adapter: 'Ethernet', guid: 'wire', interfaceType: 6, address: '127.0.0.2', profile: 'Private venue'}
 
+export async function moveToNetwork(directory, page, network) {
+  await setNetworks(directory, [home, venue])
+  await page.getByRole('button', {name: 'Change network'}).click()
+  await page.getByRole('radio', {name: new RegExp(network.adapter)}).check()
+  const checked = page.waitForResponse('**/api/cloudflare/check')
+  await page.getByRole('button', {name: 'Confirm network'}).click()
+  await checked
+  await page.getByText(/Record readable/).waitFor()
+}
+
+export function setPageHidden(guest, hidden) {
+  return guest.evaluate(value => {
+    Object.defineProperty(globalThis.document, 'hidden', {configurable: true, value})
+    globalThis.document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+}
+
 export function dnsPublisher(directory) {
   const match = [home.address]
   return changes => writeFile(resolve(directory, 'dns.json'), JSON.stringify({host: match, a: match, b: match, ...changes}))

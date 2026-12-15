@@ -3,18 +3,22 @@ import type { Trial } from './session'
 export type ProbeState = 'idle' | 'starting' | 'armed' | 'retrying' | 'verified' | 'failed' | 'cancelled' | 'expired'
 
 export async function runProbe(trial: Trial, signal: AbortSignal, update: (state: ProbeState) => void) {
-  const {runId, scope, listener} = trial
+  const {runId, listener} = trial
   const test = crypto.randomUUID()
+  let marker: string | undefined
   function post(path: string, timeout: AbortSignal, data: object = {}) {
-    return fetch('/api/probe/' + path, {
+    return trial.request('/api/probe/' + path, {
       method: 'POST', cache: 'no-store', signal: timeout,
-      headers: {'Content-Type': 'application/json', 'X-Trial-Scope': scope, 'X-Trial-Listener': listener},
+      headers: {'Content-Type': 'application/json', 'X-Trial-Listener': listener,
+        ...(path === 'challenge' && marker && {'X-Probe-Marker': marker})},
       body: JSON.stringify({test, runId, ...data}),
     })
   }
 
   update('starting')
-  const arm = await post('arm', AbortSignal.any([signal, AbortSignal.timeout(3000)])).catch(() => null)
+  const arm = () => post('arm', AbortSignal.any([signal, AbortSignal.timeout(3000)])).catch(() => null)
+  let response = await arm()
+  if (!response && !signal.aborted) response = await arm()
   const events: {kind: string, atMs: number}[] = []
   let offset = 0
   function cancel() {
@@ -24,7 +28,9 @@ export async function runProbe(trial: Trial, signal: AbortSignal, update: (state
     void cancel()
     return
   }
-  if (arm?.status !== 204) {
+  if (response?.status !== 204) {
+    if (!response) await cancel()
+    if (signal.aborted) return
     update('failed')
     return
   }
@@ -74,7 +80,7 @@ export async function runProbe(trial: Trial, signal: AbortSignal, update: (state
           update('cancelled')
           return
         }
-        if ([401, 403, 409].includes(response.status)) {
+        if ([403, 409].includes(response.status)) {
           update('failed')
           return
         }
@@ -84,6 +90,7 @@ export async function runProbe(trial: Trial, signal: AbortSignal, update: (state
         if (challenge.test !== test || challenge.runId !== runId || challenge.sequence !== sequence || !challenge.nonce) {
           throw new Error()
         }
+        marker = challenge.marker
         offset += count
         events.splice(0, count)
         const receipt = await post('acknowledge', attempt, {sequence, nonce: challenge.nonce})

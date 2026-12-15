@@ -4,7 +4,7 @@ import { writeFile, readFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, dnsPublisher, home, launch, setNetworks, trialBrowser, trialDirectory, trialRequests, venue } from './fixture.mjs'
+import { configure, dnsPublisher, home, launch, moveToNetwork, setPageHidden, trialBrowser, trialDirectory, trialRequests, venue } from './fixture.mjs'
 import { checkPrivate, env, provider, record, setup, windows } from './provider-fixture.mjs'
 
 async function dashboard(t) {
@@ -43,13 +43,7 @@ async function dashboard(t) {
   await guest.getByText('No photos yet.').waitFor()
   const click = name => host.getByRole('button', {name, exact: true}).click()
   async function move(network) {
-    await setNetworks(directory, [home, venue])
-    await click('Change network')
-    await host.getByRole('radio', {name: new RegExp(network.adapter)}).check()
-    const checked = host.waitForResponse('**/api/cloudflare/check')
-    await click('Confirm network')
-    await checked
-    await host.getByText(/Record readable/).waitFor()
+    await moveToNetwork(directory, host, network)
     target = network.address
   }
   async function save(name = 'Save results') {
@@ -74,10 +68,13 @@ test('dispatch samples DNS and accepts only the armed phone while the provider r
   const next = [venue.address]
   await publish({host: next, a: next, b: next, delay: 1400})
   const release = Promise.withResolvers()
+  const held = Promise.withResolvers()
   await guest.route('**/api/probe/challenge', async route => {
+    held.resolve()
     await release.promise
     await route.continue()
   })
+  await held.promise
   await click('Update DNS and measure')
   await host.getByText(/Verifying DNS update/).waitFor()
   const deadline = Date.now() + 5000
@@ -88,7 +85,10 @@ test('dispatch samples DNS and accepts only the armed phone while the provider r
   const other = await send('/api/connect', undefined, undefined, 'POST', venue.address)
   assert.equal(other.status, 200)
   assert.equal((await status()).probe.acknowledgedMs, null)
+  const firstReply = guest.waitForResponse('**/api/probe/acknowledge')
   release.resolve()
+  assert.equal((await (await firstReply).json()).destination, false)
+  assert.equal((await status()).probe.acknowledgedMs, null)
   await guest.getByText('Destination verified.').waitFor()
   const [attempt] = (await status()).moves[1].updates
   assert.equal(attempt.outcome, 'pending')
@@ -108,22 +108,44 @@ test('dispatch samples DNS and accepts only the armed phone while the provider r
   assert.ok(await host.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth))
 })
 
+test('a denied write leaves the phone armed for an explicit retry on the same listener', windows, async t => {
+  const {host, guest, click, move, save, status, change} = await dashboard(t)
+  await guest.getByRole('button', {name: 'Begin connection test'}).click()
+  await guest.waitForResponse('**/api/probe/acknowledge')
+  await change(home, {deny: true})
+  await move(venue)
+  await click('Update DNS and measure')
+  await host.getByText(/Edit denied/).waitFor()
+  const denied = (await status()).moves[1].updates[0]
+  assert.equal(denied.outcome, 'unchanged')
+  await guest.waitForResponse('**/api/probe/acknowledge')
+  const response = await guest.waitForResponse('**/api/probe/acknowledge')
+  assert.equal((await response.json()).destination, false)
+  await change(home)
+  await click('Check access')
+  await host.getByText(/Record readable/).waitFor()
+  await click('Update DNS and measure')
+  await guest.getByText('Destination verified.').waitFor()
+  await host.getByText('Excellent', {exact: true}).waitFor()
+  const [first, retry] = (await save()).moves[1].updates
+  assert.deepEqual(first.probe, denied.probe)
+  assert.equal(first.probe.acknowledgedMs, null)
+  assert.equal(retry.rating, 'excellent')
+  assert.ok(retry.probe.acknowledgedMs > 0)
+})
+
 test('only timed suspension invalidates a move and a repeat preserves both sets of samples', windows, async t => {
   const {host, guest, click, move, save, change} = await dashboard(t)
-  const visibility = hidden => guest.evaluate(value => {
-    Object.defineProperty(globalThis.document, 'hidden', {configurable: true, value})
-    globalThis.document.dispatchEvent(new Event('visibilitychange'))
-  }, hidden)
   async function arm() {
     await guest.getByRole('button', {name: 'Begin connection test'}).click()
     await guest.waitForResponse('**/api/probe/acknowledge')
-    await visibility(true)
+    await setPageHidden(guest, true)
   }
   await arm()
   await move(venue)
   await click('Update DNS and measure')
   await host.getByText(/DNS update verified/).waitFor()
-  await visibility(false)
+  await setPageHidden(guest, false)
   await guest.getByText('Destination verified.').waitFor()
   await host.getByText(/Phone page hidden/).waitFor()
   const outbound = (await save()).moves[1].updates[0]
@@ -133,7 +155,7 @@ test('only timed suspension invalidates a move and a repeat preserves both sets 
   await arm()
   await change(venue, {lost: true})
   await move(home)
-  await visibility(false)
+  await setPageHidden(guest, false)
   await guest.waitForResponse('**/api/probe/acknowledge')
   await click('Español')
   await click('Actualizar DNS y medir')

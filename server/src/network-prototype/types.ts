@@ -1,5 +1,22 @@
 import type { GuestSession } from './service.js'
 
+export type DnsTrigger = 'startup' | 'automatic' | 'manual' | 'dispatch' | 'restore'
+
+export type Probe = {test: string, runId: string}
+export type Attempt = Probe & {sequence: number}
+export type Receipt = Attempt & {nonce: string}
+
+type Sample = {kind: 'attempt' | 'failed' | 'timeout' | 'hidden' | 'visible', atMs: number}
+export type History = {offset: number, events: Sample[]}
+export type ProbeEvidence = {
+  number: number
+  acknowledgedMs: number | null
+  interruption?: 'suspended' | 'gap' | 'missing'
+  firstBuffered?: number
+  state: 'armed' | 'verified' | 'cancelled' | 'expired' | 'superseded'
+  events: (Sample & {intervalMs?: number, missed?: number, receivedMs?: number})[]
+}
+
 type Timing = number | 'unavailable' | 'cached-or-reused'
 type Measurements = {
   originalBytes: number, preparedBytes: number, compressionAttempts: number, compressionMs: number,

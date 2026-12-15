@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import styles from '../trial.module.css'
 
-type Access = {state: 'readable', address: string, review: string | null, restore?: boolean} | {
+type Access = {state: 'readable', review: string | null} | {
   state: 'unavailable' | 'unexpected' | 'expired' | 'no-expiry' | 'unauthorized' | 'unreadable' | 'missing'
 }
 
@@ -9,6 +9,7 @@ export function CloudflareAccess({spanish, destination, selection, disabled}: {
   spanish: boolean, destination: string | undefined, selection: string | undefined, disabled: boolean
 }) {
   const [access, setAccess] = useState<Access>()
+  const [lastRead, setLastRead] = useState<{address: string, restore?: boolean}>()
   const [outcome, setOutcome] = useState<'pending' | 'applied' | 'unknown' | 'unchanged' | 'conflict' | 'blocked'>()
   const [denied, setDenied] = useState(false)
   const [restoring, setRestoring] = useState(false)
@@ -20,7 +21,9 @@ export function CloudflareAccess({spanish, destination, selection, disabled}: {
         const response = await fetch('/api/cloudflare/check', {method: 'POST', signal: controller.signal})
         if (!response.ok) throw new Error()
         const result = await response.json()
-        if (!controller.signal.aborted) setAccess({...result, review: response.headers.get('x-dns-review')})
+        if (controller.signal.aborted) return
+        if (result.state === 'readable') setLastRead({address: result.address, restore: result.restore})
+        setAccess({state: result.state, review: response.headers.get('x-dns-review')})
       } catch {
         if (!controller.signal.aborted) setAccess({state: 'unavailable'})
       }
@@ -47,8 +50,8 @@ export function CloudflareAccess({spanish, destination, selection, disabled}: {
     }
   }
   const messages = {
-    readable: text('Record readable · ' + (access?.state === 'readable' ? access.address : '—') + '. Write permission unverified.',
-      'Registro accesible · ' + (access?.state === 'readable' ? access.address : '—') + '. Permiso de edición sin verificar.'),
+    readable: text('Record readable · ' + (lastRead?.address ?? '—') + '. Write permission unverified.',
+      'Registro accesible · ' + (lastRead?.address ?? '—') + '. Permiso de edición sin verificar.'),
     missing: text('No token saved. Run setup on this computer.', 'Falta el token. Configúralo en este equipo.'),
     unreadable: text('Cannot read the token. Use the original Windows account or repeat setup.',
       'No se puede leer el token. Usa la cuenta original de Windows o repite la configuración.'),
@@ -74,11 +77,11 @@ export function CloudflareAccess({spanish, destination, selection, disabled}: {
         <div key={key} hidden={access?.state !== key || outcome === 'applied'}>{message}</div>)}
       <div hidden={outcome !== 'applied'}>{text('Verified address', 'Dirección verificada')} · {destination}</div>
     </div>
-    <p>{text('DNS only · A · TTL 60 s', 'Solo DNS · A · TTL 60 s')} · {access?.state === 'readable' ? access.address : '—'} → {destination ?? '—'}</p>
+    <p>{text('Last read · DNS only · A · TTL 60 s', 'Última consulta · Solo DNS · A · TTL 60 s')} · {lastRead?.address ?? '—'} → {destination ?? '—'}</p>
     <button aria-disabled={!review} onClick={() => update('update')}>
       {text('Update DNS and measure', 'Actualizar DNS y medir')}
     </button>
-    {access?.state === 'readable' && access.restore && <div>
+    {lastRead?.restore && <div>
       <p>{text('Restore the last verified address without timing?', '¿Restaurar la última dirección verificada sin medir?')}</p>
       <button aria-disabled={!review} onClick={() => update('restore')}>
         {text('Confirm DNS restoration', 'Confirmar restauración de DNS')}
@@ -94,7 +97,7 @@ export function CloudflareAccess({spanish, destination, selection, disabled}: {
       {outcome === 'blocked' && text('Update blocked. Review the network and check access again.',
         'Actualización bloqueada. Revisa la red y comprueba el acceso de nuevo.')}
       {outcome === 'unknown' && text('Unknown result. Check access.', 'Resultado desconocido. Comprueba el acceso.')}
-      {!outcome && access?.state === 'readable' && access.address === destination
+      {!outcome && access?.state === 'readable' && lastRead?.address === destination
         && text('Address unchanged. No timing needed.', 'Dirección sin cambios. Sin medición.')}
     </p>
     <small>{text('Setup command', 'Comando de configuración')} · <code>npm run prototype:cloudflare</code></small>

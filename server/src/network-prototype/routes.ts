@@ -1,8 +1,9 @@
 import type { FastifyInstance, RawServerBase } from 'fastify'
 import type { createDashboardService } from './dashboard/service.js'
-import { confirmation, networkConfirmation, noQuery, report } from './json-schema.js'
-import { confirmPhoto, type createPhotoService, type Confirmation, type GuestSession } from './service.js'
-import type { Report, Result } from './types.js'
+import { confirmation, networkConfirmation, noQuery, probeArm, probeCancel, probeChallenge, probeReceipt, report } from './json-schema.js'
+import type { Move } from './move.js'
+import { confirmPhoto, type createPhotoService, type createTrial, type Confirmation, type GuestSession } from './service.js'
+import type { Attempt, History, Probe, Receipt, Report, Result } from './types.js'
 
 export class GuestAccessError extends Error {
   constructor(readonly code: 'session_required' | 'not_found') {
@@ -104,6 +105,59 @@ export function registerGuestRoutes<T extends RawServerBase>(
     results.push({...record, photo: photo?.position, number: session.number, network, move})
     return reply.code(204).send()
   })
+}
+
+export function registerProbeRoutes<T extends RawServerBase>(
+  guest: FastifyInstance<T>, trial: ReturnType<typeof createTrial>, move: Move, listener: string,
+  remote: Set<GuestSession>, isRemote: (peer: string) => boolean,
+) {
+  const {probe, runId} = trial
+  guest.register(async app => {
+    // Stamp the request before asynchronous network admission.
+    const arrivals = new WeakMap<object, number>()
+    app.addHook('onRequest', async request => { arrivals.set(request, move.elapsed()) })
+    app.addHook('preHandler', async (request, reply) => {
+      const owner = trial.sessionFor(request.headers.cookie)
+      if (!owner || request.headers['x-trial-scope'] !== owner.scope || (request.body as Probe).runId !== runId) {
+        return reply.code(401).send({code: 'session_required', requestId: request.id})
+      }
+      if (!isRemote(request.ip)) return reply.code(403).send({code: 'remote_required', requestId: request.id})
+    })
+    app.post<{Body: Probe}>('/arm', {schema: {body: probeArm, querystring: noQuery}}, async (request, reply) => {
+      const owner = trial.sessionFor(request.headers.cookie)!
+      if (request.headers['x-trial-listener'] !== listener || !remote.has(owner)
+        || !probe.arm(owner, request.body.test, move)) {
+        return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      }
+      return reply.code(204).send()
+    })
+
+    app.post<{Body: Probe & History}>('/cancel', {schema: {body: probeCancel, querystring: noQuery}}, async (request, reply) => {
+      if (!probe.cancel(trial.sessionFor(request.headers.cookie)!, request.body)) {
+        return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      }
+      return reply.code(204).send()
+    })
+
+    app.post<{Body: Attempt & History}>('/challenge', {
+      schema: {body: probeChallenge, querystring: noQuery},
+    }, async (request, reply) => {
+      const marker = request.headers['x-probe-marker']
+      const challenge = probe.challenge(trial.sessionFor(request.headers.cookie)!, request.body, move, arrivals.get(request)!,
+        typeof marker === 'string' ? marker : undefined)
+      if (challenge === null) return reply.code(410).send({code: 'cancelled', requestId: request.id})
+      if (!challenge) return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      return {runId, test: request.body.test, sequence: request.body.sequence, nonce: challenge.nonce, marker: challenge.marker, listener}
+    })
+    app.post<{Body: Receipt}>('/acknowledge', {schema: {body: probeReceipt, querystring: noQuery}}, async (request, reply) => {
+      const owner = trial.sessionFor(request.headers.cookie)!
+      const destination = probe.acknowledge(owner, request.body, move, arrivals.get(request)!)
+      if (destination === undefined) return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      remote.add(owner)
+      const {test, sequence, nonce} = request.body
+      return {runId, test, sequence, nonce, listener, destination}
+    })
+  }, {prefix: '/api/probe'})
 }
 
 export function registerDashboardRoutes(dashboard: FastifyInstance, service: Awaited<ReturnType<typeof createDashboardService>>) {

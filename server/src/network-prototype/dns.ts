@@ -1,3 +1,4 @@
+import type { DnsTrigger } from './types.js'
 import type { Move } from './move.js'
 import { lookup, Resolver } from 'node:dns/promises'
 
@@ -64,7 +65,7 @@ export function monitorDns(hostname: string, address: string, move: Move) {
     clearTimeout(next)
   }
 
-  async function run(current: number, remaining: number, trigger: 'startup' | 'automatic' | 'manual' | 'dispatch') {
+  async function run(current: number, remaining: number, trigger: DnsTrigger) {
     checking = true
     const sample = move.beginCheck(trigger)
     const update = move.updates.at(-1)
@@ -114,7 +115,7 @@ export function monitorDns(hostname: string, address: string, move: Move) {
     else next = setTimeout(() => run(current, remaining - 1, 'automatic'), move.retryIntervalMs)
   }
 
-  function recheck(trigger: 'startup' | 'dispatch' | 'manual' = 'manual') {
+  function recheck(trigger: Exclude<DnsTrigger, 'automatic'> = 'manual') {
     stop()
     paused = false
     void run(generation, 25, trigger)

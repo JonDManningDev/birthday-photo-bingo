@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, dnsPublisher, home, launch, setNetworks, trialBrowser, trialDirectory, trialRequests, venue } from './fixture.mjs'
+import { configure, dnsPublisher, home, launch, moveToNetwork, setNetworks, trialBrowser, trialDirectory, trialRequests, venue } from './fixture.mjs'
 
 import { checkPrivate, env, provider, reads, record, setup, windows, zone, base } from './provider-fixture.mjs'
 
@@ -111,13 +111,13 @@ test('removal persists on restart and does not contact Cloudflare', windows, asy
   assert.equal(await readFile(join(directory, 'requests.txt'), 'utf8'), reads.repeat(2))
 })
 
-async function updateTrial(t, initial = record) {
+async function updateTrial(t, initial = record, launchEnv = env) {
   const directory = await trialDirectory(t)
   const {ca, url} = await configure(directory, record.name)
   await dnsPublisher(directory)({})
   await provider(directory, {records: [initial]})
   setup(directory)
-  const {origin} = await launch(t, directory, {env})
+  const {origin} = await launch(t, directory, {env: launchEnv})
   const status = async () => (await fetch(origin + '/api/status')).json()
   const requests = () => readFile(join(directory, 'requests.txt'), 'utf8')
   const page = await (await trialBrowser(t, ca)).newPage({locale: 'en', viewport: {width: 320, height: 600}})
@@ -126,30 +126,29 @@ async function updateTrial(t, initial = record) {
   await page.addStyleTag({content: 'html {font-size: 125%}'})
   await page.getByText(/Record readable/).waitFor()
   const update = page.getByRole('button', {name: 'Update DNS and measure'})
-  async function move(network) {
-    await setNetworks(directory, [home, venue])
-    await page.getByRole('button', {name: 'Change network'}).click()
-    await page.getByRole('radio', {name: new RegExp(network.adapter)}).check()
-    const checked = page.waitForResponse('**/api/cloudflare/check')
-    await page.getByRole('button', {name: 'Confirm network'}).click()
-    await checked
-    await page.getByText(/Record readable/).waitFor()
-  }
+  const move = network => moveToNetwork(directory, page, network)
   return {directory, url, ca, origin, page, status, requests, update, move}
 }
 
 test('recovery needs explicit confirmation on the verified destination and has no timing', windows, async t => {
-  const {status, requests, move, page, update} = await updateTrial(t, {...record, content: home.address})
+  const {directory, status, requests, move, page, update} = await updateTrial(t, {...record, content: home.address},
+    {...env, FAST_TRIAL_CLOCK: '1'})
   await move(venue)
   await update.click()
   await page.getByText(/DNS update verified/).waitFor()
   const restore = page.getByRole('button', {name: 'Confirm DNS restoration'})
   assert.ok(!await restore.isVisible())
+  const publish = dnsPublisher(directory)
+  const stale = [venue.address]
+  await publish({host: stale, a: stale, b: stale})
   await move(home)
   await page.getByText(/Restore the last verified address/).waitFor()
   assert.equal((await requests()).match(/PATCH/g).length, 1)
+  await page.getByText(/Automatic checks paused/).waitFor()
+  await publish({})
   await restore.click()
   await page.getByText(/Restoration verified/).waitFor()
+  await page.getByText('Network ready', {exact: true}).waitFor()
   const {moves} = await status()
   assert.equal(moves[1].updates[0].kind, 'update')
   const [recovery] = moves[2].updates
@@ -157,7 +156,39 @@ test('recovery needs explicit confirmation on the verified destination and has n
   assert.equal(recovery.outcome, 'applied')
   assert.equal(recovery.dispatchMs, null)
   assert.equal(recovery.responseMs, null)
+  assert.equal(recovery.authoritativeMs, null)
+  assert.equal(recovery.hostMs, null)
   assert.ok((await requests()).endsWith('{"content":"127.0.0.1"}\n' + reads))
+})
+
+test('rechecking access preserves the restoration layout and focus in both languages', windows, async t => {
+  const {directory, page, move, update} = await updateTrial(t, {...record, content: home.address})
+  await move(venue)
+  await update.click()
+  await page.getByText(/DNS update verified/).waitFor()
+  await move(home)
+  const command = page.getByText('npm run prototype:cloudflare')
+  const position = () => command.evaluate(el => el.getBoundingClientRect().top + globalThis.scrollY)
+  const button = name => page.getByRole('button', {name, exact: true})
+  for (const es of [false, true]) {
+    if (es) await button('Español').click()
+    const check = button(es ? 'Comprobar acceso' : 'Check access')
+    const restore = button(es ? 'Confirmar restauración de DNS' : 'Confirm DNS restoration')
+    await restore.waitFor()
+    const top = await position()
+    for (const denied of [403, undefined]) {
+      await provider(directory, {records: [{...record, content: venue.address}], wait: 600, denied})
+      await check.click()
+      await page.getByText(es ? 'Comprobando acceso…' : 'Checking access…').waitFor()
+      assert.equal(await position(), top)
+      assert.ok(await restore.isDisabled())
+      await page.getByText(denied ? (es ? /Acceso denegado/ : /Access denied/)
+        : (es ? /Registro accesible/ : /Record readable/)).waitFor()
+      assert.equal(await position(), top)
+      assert.ok(await check.evaluate(el => el.matches(':focus')))
+      assert.equal(await restore.isDisabled(), !!denied)
+    }
+  }
 })
 
 test('only an explicit update changes the reviewed A record and verifies the result', windows, async t => {

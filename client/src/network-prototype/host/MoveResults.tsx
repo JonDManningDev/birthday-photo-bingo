@@ -1,6 +1,8 @@
 import { Fragment } from 'react'
 import styles from './Results.module.css'
 
+export type ProbeState = 'armed' | 'verified' | 'cancelled' | 'expired' | 'superseded'
+
 type Update = {
   kind: 'update' | 'restore'
   dispatchMs: number | null
@@ -11,7 +13,7 @@ type Update = {
   probe?: {
     acknowledgedMs: number | null
     interruption?: 'suspended' | 'gap' | 'missing'
-    state: 'armed' | 'verified' | 'cancelled' | 'expired' | 'superseded'
+    state: ProbeState
   }
 }
 

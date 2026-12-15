@@ -42,7 +42,7 @@ Record listener startup separately. On the host’s monotonic clock, T0 is dispa
 | A → B | Pending | Pending | Pending | Pending | Pending | Pending |
 | B → A | Pending | Pending | Pending | Pending | Pending | Pending |
 
-A lost reply leaves T1 unknown even if readback confirms the update. T2 and T3 are the first matching post-dispatch samples. T4 requires a fresh exchange begun after dispatch and acknowledged by the armed returning phone on this move’s listener. Paper and private-browser checks do not affect timing.
+A lost provider reply leaves T1 unknown even if readback confirms the update. T2 and T3 are the first matching post-dispatch samples. The host gives the returning phone a marker after dispatch. T4 is the acknowledgement of a fresh exchange that starts with that marker on this move’s listener. A lost acknowledgement reply can be recovered without changing T4. If a write fails while the test is still armed, the next explicit update gets its own marker and retains the failed attempt separately. Paper and private-browser checks do not affect timing.
 
 Rate **T4 − T0 only**. Up to 60 seconds is excellent, over 60 through 120 acceptable. Investigate over 120 through 300. Reassess over 300 or persistent failure. Repeat inconclusive measurements after recording the cause, including suspension during timing, significant sampling gaps or an unverified update.
 
