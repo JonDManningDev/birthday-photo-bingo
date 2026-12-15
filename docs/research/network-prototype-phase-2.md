@@ -4,7 +4,9 @@
 
 ## Prepare
 
-On December 15, 2026 at `5dc8ea3`, `npm.cmd run test:prototype:network` passed 48/49, then 49/49 unchanged. The `ECONNRESET` reproduced when the test kept sending a photo after Fastify rejected its declared size. Checking the declared size and streamed byte limit separately gave 50/50 passes. `npm.cmd run verify` passed type checks, lint, tests and both builds. Repeat both commands from the root if the implementation changes.
+On December 15, 2026, the reviewed code at `aa5ba4b` passed all 59 checks in `npm.cmd run test:prototype:network`. `npm.cmd run verify` passed type checks, lint, 97 tests and both builds. An earlier `ECONNRESET` came from sending a full upload during early rejection of its declared size. The suite now checks declared size and streamed byte limits separately. Repeat both commands from the root after any implementation change.
+
+**Preflight on A.** The sole eligible physical Wi-Fi address matched the host lookup and the single A record returned by each of two authoritative servers with a 60-second TTL. TCP 443 had no bound or listening socket. The retained QR image decoded to the configured HTTPS origin. The certificate matched the name and key, was in date and verified to a bundled root. Actual binding, phone trust and the printed invitation still need live checks.
 
 A and B are separate home Wi-Fi routers on the same ISP. They may share upstream DNS. Verify internet access and distinct Windows host private IPv4 addresses. If identical, record the blocker and repeat with a different address.
 
