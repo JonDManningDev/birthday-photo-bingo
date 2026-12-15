@@ -1,6 +1,6 @@
 # Phase 2 — one printed invitation on two networks
 
-[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Network A started. Both moves and cold start pending. Hold Phase 3.**
+[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Network B reached. Both timed moves and cold start pending. Hold Phase 3.**
 
 ## Prepare
 
@@ -31,6 +31,12 @@ Keep old links private on the phone. Choose **Stop trial**. Verify **Trial stopp
 On December 15, 2026, the operator scanned the physical invitation in regular iPhone Safari, matched the run code and verified a camera photo. Rescanning restored the earlier gallery. Private Browsing reached the same code with an empty gallery, denied direct reads of both the regular JPEG and its thumbnail, then verified a library photo in Spanish. No certificate warning was reported. Ordinary trust awaits explicit confirmation.
 
 The [network A snapshot](network-trial-phase-2-a.json) uses the dashboard status for step 1 only. The listener started in 419 ms. The host and both authoritative DNS answers matched. Regular session 1 had three connections, one verified photo and two thumbnail displays. Private session 2 had one connection, one verified photo and one thumbnail display. Neither session reported failures or retries. The snapshot’s `repeat` rating reflects an untimed initial connection. No DNS change was marked on A at startup.
+
+## Step 2 — A → B with the same address
+
+The operator saw the dashboard detect the change and pause guest access. Windows joined B, where DHCP assigned the same private IPv4 address as on A. After confirmation, the dashboard recorded step 2 on B. HTTPS was listening, the certificate check passed and both authoritative servers and the host resolver matched. Regular Safari session 1 reconnected remotely. Ordinary browser trust and a fresh private session on B remain unconfirmed.
+
+The record already matched, so there was no DNS edit or save mark. Propagation and guest reconnection times are unknown. Repeat A → B with different host addresses to measure the change.
 
 ## Evidence and decision
 
