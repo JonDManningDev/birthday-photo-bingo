@@ -1,6 +1,6 @@
 # Phase 2 — one printed invitation on two networks
 
-[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Live evidence pending. Hold Phase 3.**
+[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) continues [Phase 1](network-prototype-phase-1.md). **Network A started. Both moves and cold start pending. Hold Phase 3.**
 
 ## Prepare
 
@@ -25,6 +25,12 @@ On each network exercise English and Spanish, a regular camera upload and a priv
 ## Separate cold start on A
 
 Keep old links private on the phone. Choose **Stop trial**. Verify **Trial stopped**, process exit, both listeners released and temporary photos folder removed. Power down, power on and relaunch. Reconfirm the network and certificate. Scan the same paper in the prior browser. Check ordinary trust, new matching code, remote confirmation, empty galleries and denied requests for both old image sizes. Save separately and repeat shutdown checks. Confirm the record matches the current A address at the authorities and host.
+
+## Initial network A observations
+
+On December 15, 2026, the operator scanned the physical invitation in regular iPhone Safari, matched the run code and verified a camera photo. Rescanning restored the earlier gallery. Private Browsing reached the same code with an empty gallery, denied direct reads of both the regular JPEG and its thumbnail, then verified a library photo in Spanish. No certificate warning was reported. Ordinary trust awaits explicit confirmation.
+
+The [network A snapshot](network-trial-phase-2-a.json) uses the dashboard status for step 1 only. The listener started in 419 ms. The host and both authoritative DNS answers matched. Regular session 1 had three connections, one verified photo and two thumbnail displays. Private session 2 had one connection, one verified photo and one thumbnail display. Neither session reported failures or retries. The snapshot’s `repeat` rating reflects an untimed initial connection. No DNS change was marked on A at startup.
 
 ## Evidence and decision
 
