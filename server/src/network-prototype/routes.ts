@@ -18,7 +18,7 @@ export function registerGuestRoutes<T extends RawServerBase>(
     photos: ReturnType<typeof createPhotoService>
     results: Result[]
   },
-  address: string, remote: Set<GuestSession>, listenerId: string,
+  address: string, remote: Set<GuestSession>, listenerId: string, move: number,
 ) {
   function requireSession(request: {headers: {cookie?: string | undefined}}) {
     const session = sessionFor(request.headers.cookie)
@@ -90,7 +90,7 @@ export function registerGuestRoutes<T extends RawServerBase>(
     if (record.stage === 'verified' && (!photo?.position || record.measurements.preparedBytes !== photo.stored.bytes)) {
       return reply.code(409).send({code: 'integrity_mismatch', requestId: request.id})
     }
-    results.push({...record, photo: photo?.position, number: session.number, network})
+    results.push({...record, photo: photo?.position, number: session.number, network, move})
     return reply.code(204).send()
   })
 }

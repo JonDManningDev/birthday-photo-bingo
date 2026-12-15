@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { Move } from './move.js'
 import { monitorDns } from './dns.js'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
 import { scanNetworks } from './networks.js'
@@ -62,7 +63,7 @@ function createTrial(directory: string) {
   return {runId, sessions, cookie, sessionFor, photos, results}
 }
 
-async function startGuest(trial: ReturnType<typeof createTrial>,
+async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
   directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}, signal: AbortSignal) {
   const file = (name: string) => readFile(join(directory, name), {encoding: 'utf8', signal})
   const {address, adapter} = chosen
@@ -111,11 +112,13 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
   })
   serve(guest, bundle)
   const {runId, sessions, sessionFor, cookie} = trial
+  const priorSessions = sessions.size
   const remote = new Set<GuestSession>()
   const listenerId = randomBytes(16).toString('hex')
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
+    const fresh = !session
     if (!session) {
       const token = randomBytes(32).toString('base64url')
       session = {scope: randomBytes(16).toString('hex'), number: sessions.size + 1, photos: new Map(), gallery: []}
@@ -126,16 +129,21 @@ async function startGuest(trial: ReturnType<typeof createTrial>,
     const local = peer.startsWith('127.') || peer === address
       || Object.values(networkInterfaces()).some(entries => entries?.some(entry => entry.address === peer))
     if (!local) {
+      const saved = move.manualSaveMs
       const connected = session
       reply.raw.once('finish', () => {
-        if (!retiring && reply.statusCode === 200) remote.add(connected)
+        if (retiring || reply.statusCode !== 200) return
+        remote.add(connected)
+        if (saved === null) return
+        if (fresh) move.freshMs ??= move.elapsed() - saved
+        else if (connected.number <= priorSessions) move.returningMs ??= move.elapsed() - saved
       })
     }
     reply.header('X-Trial-Scope', session.scope)
     reply.header('X-Trial-Listener', listenerId)
     return {runId}
   })
-  registerGuestRoutes(guest, trial, address, remote, listenerId)
+  registerGuestRoutes(guest, trial, address, remote, listenerId, move.order)
   try {
     await guest.ready()
     signal.throwIfAborted()
@@ -167,6 +175,8 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     }
   })
   serve(dashboard, options.host)
+  const moves: Move[] = []
+  const aliases = new Map<string, string>()
   let dns: ReturnType<typeof monitorDns> | undefined
   function status() {
     const metric = Math.min(...networks.map(network => network.metric ?? Infinity))
@@ -174,7 +184,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
     return {...config, ...listener?.status, changed, selection: selected?.id, runId: started ? trial.runId : undefined,
       devices: trial.sessions.size, remoteDevices: pending ? 0 : listener?.remote?.size ?? 0, results: trial.results,
-      ...dns?.status,
+      moves, ...dns?.status,
       networkReady: !pending && !!listener?.guest?.server.listening && listener.status.certificate === 'valid' && !!dns?.matches,
       networks: networks.map(({id, adapter, address}) => ({id, adapter, address, recommended: id === recommendation?.id}))}
   }
@@ -188,6 +198,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     await guest?.close()
   }
   async function select(config: Configuration, chosen?: (typeof networks)[number]) {
+    const start = performance.now()
     const fresh = await scanNetworks(options, shutdown.signal).catch(() => [])
     if (stopping) return
     networks = fresh
@@ -202,8 +213,16 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     await retire()
     if (stopping) return
     selected = chosen
-    dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address)
-    listener = await startGuest(trial, options.directory, options.guest, config, chosen, shutdown.signal)
+    const profile = chosen.profile || chosen.id
+    const alias = aliases.get(profile) ?? ('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[aliases.size] ?? 'N' + (aliases.size + 1))
+    aliases.set(profile, alias)
+    const move = new Move(start, moves.length + 1, alias)
+    moves.push(move)
+    dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address, move)
+    listener = await startGuest(trial, move, options.directory, options.guest, config, chosen, shutdown.signal)
+    move.listener = listener.status.listener
+    move.certificate = listener.status.certificate
+    if (listener.guest) move.listenerMs = move.elapsed()
     started ||= !!listener.guest
   }
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
@@ -231,6 +250,17 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     trial.sessions.clear()
     await trial.photos.close()
   }
+  dashboard.post('/api/dns-saved', async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    const move = moves.at(-1)
+    if (!dns || pending || stopping || request.headers['x-network-selection'] !== selected?.id
+      || !move || move.manualSaveMs !== null) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
+    move.manualSaveMs = move.elapsed()
+    dns.recheck('save')
+    return reply.code(204).send()
+  })
   dashboard.post('/api/recheck', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     if (!dns || pending || stopping || request.headers['x-network-selection'] !== selected?.id) {

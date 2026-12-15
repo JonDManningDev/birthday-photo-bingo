@@ -86,7 +86,7 @@ function Dashboard() {
   const [status, setStatus] = useState<Status>()
   const [reviewing, setReviewing] = useState(false)
   const [selection, setSelection] = useState<string>()
-  const [action, setAction] = useState<'scan' | 'confirm' | 'recheck'>()
+  const [action, setAction] = useState<'scan' | 'confirm' | 'recheck' | 'dns-saved'>()
   const busy = !!action
   const focusRun = useRef(false)
   const code = useRef<HTMLElement>(null)
@@ -157,10 +157,10 @@ function Dashboard() {
     return spanish ? 'Confirma la red antes de dar acceso a los invitados.' : 'Confirm the network before opening guest access.'
   }
 
-  async function recheck() {
+  async function recheck(action: 'recheck' | 'dns-saved') {
     if (busy || state !== 'running') return
-    setAction('recheck')
-    const response = await fetch('/api/recheck', {method: 'POST', headers: selectionHeaders}).catch(() => null)
+    setAction(action)
+    const response = await fetch('/api/' + action, {method: 'POST', headers: selectionHeaders}).catch(() => null)
     if (!response?.ok && response?.status !== 409) setState(current => current === 'running' ? 'error' : current)
     setAction(undefined)
   }

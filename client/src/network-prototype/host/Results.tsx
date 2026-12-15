@@ -1,3 +1,4 @@
+import type { Move } from './PartyDns'
 import { useState } from 'react'
 import { TransferMeasurements, type Measurements } from '../guest/Measurements'
 import styles from './Results.module.css'
@@ -13,7 +14,7 @@ type Connection = {
   exchangeMs: number
 }
 
-export type Result = {number: number, retries: number, photo?: number} & (Connection | {
+export type Result = {move: number, number: number, retries: number, photo?: number} & (Connection | {
   stage: 'preparationFailed' | 'uploadFailed' | 'substituted' | 'downloadFailed' | 'changed'
     | 'verified' | 'thumbnailFailed' | 'displayed' | 'galleryFailed' | 'galleryRecovered'
   measurements?: Measurements
@@ -47,6 +48,7 @@ type Setup = {
   certificate?: string
   listener?: string
   results?: Result[]
+  moves: Move[]
 }
 
 export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
@@ -76,7 +78,7 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
   function save() {
     const evidence = {
       savedAt: new Date().toISOString(), settings, dns, certificate, listener, trust,
-      verified, failures, retries, results,
+      verified, failures, retries, results, moves: status.moves.map(move => ({...move, rating: 'repeat'})),
     }
     const file = new Blob([JSON.stringify(evidence, null, 2)], {type: 'application/json'})
     const link = document.createElement('a')
@@ -93,6 +95,21 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       <span>{text('Failures', 'Fallos')} · {failures}</span>
       <span>{text('Retries', 'Reintentos')} · {retries}</span>
     </div>
+    {status.moves.map(move => <section key={move.order}>
+      <h3>{text('Network', 'Red')} {move.alias} · {move.order}</h3>
+      <dl>
+        {[
+          [text('Listener startup', 'Inicio de HTTPS'), move.listenerMs],
+          [text('Manual DNS save', 'Guardado manual de DNS'), move.manualSaveMs],
+          [text('All authorities', 'Todos los servidores autoritativos'), move.authoritativeMs],
+          [text('Host lookup', 'Consulta del equipo'), move.hostMs],
+          [text('Returning browser', 'Navegador que regresa'), move.returningMs],
+          [text('Fresh browser', 'Navegador nuevo'), move.freshMs],
+        ].map(([label, value]) => <div key={label}>
+          <dt>{label}</dt><dd>{typeof value === 'number' ? Math.ceil(value) + ' ms' : text('Unmeasured', 'Sin medición')}</dd>
+        </div>)}
+      </dl>
+    </section>)}
     <div className={styles.actions}>
       <label>{text('Browser trust observed by host', 'Confianza del navegador observada por el anfitrión')}
         <select disabled={loopback} value={trust} onChange={event => setTrust(event.target.value)}>
@@ -110,6 +127,7 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       <summary>
         <strong>{labels[row.stage]}</strong>
         <span>{text('Device', 'Dispositivo')} {row.number}
+          {' · ' + text('Network', 'Red') + ' ' + row.move}
           {row.photo && ' · ' + text('Photo', 'Foto') + ' ' + row.photo}
           {row.retries > 0 && ' · ' + text('Retry', 'Reintento') + ' × ' + row.retries}
         </span>

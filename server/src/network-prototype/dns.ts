@@ -1,3 +1,4 @@
+import type { Move } from './move.js'
 import { lookup, Resolver } from 'node:dns/promises'
 
 type Answer = {
@@ -45,7 +46,7 @@ async function authorities(hostname: string, address: string, deadline: Promise<
   return []
 }
 
-export function monitorDns(hostname: string, address: string) {
+export function monitorDns(hostname: string, address: string, move: Move) {
   let host: Answer | undefined
   let servers: (Answer & {name: string})[] = []
   const conflicts = new Set<string>()
@@ -55,11 +56,17 @@ export function monitorDns(hostname: string, address: string) {
   let next: NodeJS.Timeout | undefined
 
   function stop() {
+    if (checking) {
+      const active = move.checks.at(-1)
+      if (active) active.superseded = true
+    }
     generation++
     clearTimeout(next)
   }
 
-  async function run(current: number, remaining: number) {
+  async function run(current: number, remaining: number, trigger: 'startup' | 'automatic' | 'manual' | 'save') {
+    const sample = move.beginCheck(trigger)
+    const saved = move.manualSaveMs
     let timer: NodeJS.Timeout
     const deadline = new Promise<undefined>(resolve => {
       timer = setTimeout(() => resolve(undefined), 4000)
@@ -67,8 +74,22 @@ export function monitorDns(hostname: string, address: string) {
     })
     const local = check(address, async () => (await lookup(hostname, {family: 4, all: true})).map(row => row.address))
     const [answer, responses] = await Promise.all([
-      Promise.race([local, deadline]),
-      authorities(hostname, address, deadline).catch(() => []),
+      Promise.race([local, deadline]).then(answer => {
+        if (current === generation) {
+          sample.host = answer?.result ?? 'unavailable'
+          if (saved !== null && sample.host === 'match') move.hostMs ??= move.elapsed() - saved
+        }
+        return answer
+      }),
+      authorities(hostname, address, deadline).catch(() => []).then(responses => {
+        if (current === generation) {
+          sample.authorities = responses.map(server => server.result)
+          if (saved !== null && responses.length && responses.every(server => server.result === 'match')) {
+            move.authoritativeMs ??= move.elapsed() - saved
+          }
+        }
+        return responses
+      }),
     ]).finally(() => clearTimeout(timer))
     if (current !== generation) return
     host = answer ?? {result: 'unavailable', addresses: []}
@@ -88,17 +109,17 @@ export function monitorDns(hostname: string, address: string) {
     if (host.result === 'match' && (hostname === 'localhost'
       || (servers.length && servers.every(answer => answer.result === 'match')))) return
     if (remaining === 1) paused = true
-    else next = setTimeout(() => run(current, remaining - 1), 5000)
+    else next = setTimeout(() => run(current, remaining - 1, 'automatic'), move.retryIntervalMs)
   }
 
-  function recheck() {
+  function recheck(trigger: 'startup' | 'save' | 'manual' = 'manual') {
     stop()
     checking = true
     paused = false
-    void run(generation, 25)
+    void run(generation, 25, trigger)
   }
 
-  recheck()
+  recheck('startup')
   return {
     recheck,
     stop,

@@ -1,7 +1,19 @@
 import styles from './PartyDns.module.css'
 
 type Result = 'match' | 'mismatch' | 'missing' | 'unavailable'
+export type Move = {
+  order: number
+  alias: string
+  freshMs: number | null
+  returningMs: number | null
+  listenerMs: number | null
+  manualSaveMs: number | null
+  hostMs: number | null
+  authoritativeMs: number | null
+}
+
 export type DnsStatus = {
+  moves: Move[]
   dns?: Result
   hostAnswers?: string[]
   authorities?: {name: string, result: Result, addresses: string[]}[]
@@ -12,7 +24,7 @@ export type DnsStatus = {
 }
 
 export function PartyDns({hostname, address, status, spanish, recheck}: {
-  hostname: string, address: string, status: DnsStatus, spanish: boolean, recheck: () => void
+  hostname: string, address: string, status: DnsStatus, spanish: boolean, recheck: (action: 'recheck' | 'dns-saved') => void
 }) {
   const text = (en: string, es: string) => spanish ? es : en
   const labels = {
@@ -23,6 +35,7 @@ export function PartyDns({hostname, address, status, spanish, recheck}: {
   }
   const pending = text('Network update pending', 'Actualización de red pendiente')
   const checking = text('Checking DNS…', 'Comprobando DNS…')
+  const saved = status.moves.at(-1)?.manualSaveMs !== null
   return <div>
     <h2 className={styles.heading} aria-live="polite" data-reserve={pending}>
       <span>{status.checkingDns ? checking : status.networkReady ? text('Network ready', 'Red lista') : pending}</span>
@@ -31,7 +44,10 @@ export function PartyDns({hostname, address, status, spanish, recheck}: {
       `Edit the existing A record for ${hostname} in Cloudflare without deleting it. Set the address to ${address}. Keep DNS only and a TTL of 60 seconds.`,
       `Edita el registro A existente de ${hostname} en Cloudflare sin eliminarlo. Usa la dirección ${address}. Conserva Solo DNS y un TTL de 60 segundos.`,
     )}</p>}
-    <button onClick={recheck}>{text('Recheck', 'Volver a comprobar')}</button>
+    <button aria-disabled={saved} onClick={() => !saved && recheck('dns-saved')}>
+      {saved ? text('DNS save marked', 'Guardado de DNS marcado') : text('Mark DNS saved', 'Marcar DNS guardado')}
+    </button>{' '}
+    <button onClick={() => recheck('recheck')}>{text('Recheck', 'Volver a comprobar')}</button>
     <p aria-live="polite">{status.dnsPaused
       ? text('Automatic checks paused. Recheck to try again.', 'Se pausaron las consultas automáticas. Vuelve a comprobar.')
       : text('During updates we retry every 5 seconds, up to 25 checks.',

@@ -11,4 +11,4 @@ export type Report = {retries: number} & (
   | {stage: 'thumbnailFailed' | 'displayed', id: string}
 )
 type Sanitize<T> = T extends unknown ? Omit<T, 'id'> : never
-export type Result = Sanitize<Report> & {photo: number | undefined, number: number, network: string}
+export type Result = Sanitize<Report> & {photo: number | undefined, number: number, network: string, move: number}

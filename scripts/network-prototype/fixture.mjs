@@ -96,7 +96,20 @@ export async function trial(t) {
   const directory = await trialDirectory(t)
   const {ca, url} = await configure(directory)
   const {origin, exited} = await launch(t, directory)
-  function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET', address) {
+  const send = trialRequests(url, ca)
+  async function connect() {
+    const {headers} = await send('/api/connect')
+    return headers['set-cookie'][0].split(';')[0]
+  }
+  async function stop() {
+    await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}})
+    await exited
+  }
+  return {directory, send, connect, stop, ca, url, origin, exited}
+}
+
+export function trialRequests(url, ca) {
+  return function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET', address) {
     return new Promise((resolve, reject) => {
       const headers = {origin: url}
       if (cookie) headers.cookie = cookie
@@ -115,13 +128,4 @@ export async function trial(t) {
       req.end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
     })
   }
-  async function connect() {
-    const {headers} = await send('/api/connect')
-    return headers['set-cookie'][0].split(';')[0]
-  }
-  async function stop() {
-    await fetch(origin + '/api/stop', {method: 'POST', headers: {origin}})
-    await exited
-  }
-  return {directory, send, connect, stop, ca, url, origin, exited}
 }
