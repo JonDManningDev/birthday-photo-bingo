@@ -144,6 +144,7 @@ export async function createDashboardService(
       approved = undefined
       const move = moves.at(-1)
       if (move) {
+        trial.probe.stop(move)
         move.certificate = 'invalid'
         move.listener = 'off'
       }
@@ -172,16 +173,18 @@ export async function createDashboardService(
     return status()
   }
 
-  async function recheck(selection: string | undefined, saved: boolean) {
+  async function recheck(selection: string | undefined) {
     if (listener?.guest) await verifyNetwork()
     const move = moves.at(-1)
     if (!dns || pending || stopping || selection !== selected?.id || !move) return false
-    if (saved) {
-      if (move.manualSaveMs !== null) return false
-      move.manualSaveMs = move.elapsed()
-      trial.probe.dispatch(move, move.manualSaveMs)
-    }
-    dns.recheck(saved ? 'save' : 'manual')
+    dns.recheck()
+    return true
+  }
+
+  function cancelProbe(number: string | undefined) {
+    const probe = trial.probe.status
+    if (probe?.state !== 'armed' || String(probe.number) !== number) return false
+    trial.probe.stop()
     return true
   }
 
@@ -237,9 +240,15 @@ export async function createDashboardService(
       await verifyNetwork()
       if (selected !== choice || pending || stopping || !listener?.guest?.listening()
         || listener.status.certificate !== 'valid' || Date.now() >= Math.min(listener.expires, current.expires)) return
-      const attempt: DnsUpdate = {kind, dispatchMs: kind === 'update' ? move.elapsed() : null, responseMs: null, outcome: 'pending'}
+      const attempt: DnsUpdate = {kind, dispatchMs: kind === 'update' ? move.elapsed() : null,
+        responseMs: null, hostMs: null, authoritativeMs: null, outcome: 'pending'}
       move.updates.push(attempt)
       const response = current.change(choice.address)
+      if (attempt.dispatchMs !== null) {
+        const probe = trial.probe.dispatch(move, attempt.dispatchMs)
+        if (probe) attempt.probe = probe
+        dns?.recheck('dispatch')
+      }
       attempt.reply = await response
       if (attempt.reply === 'accepted' && attempt.dispatchMs !== null) attempt.responseMs = move.elapsed() - attempt.dispatchMs
       const after = await checkCloudflare(options.directory, hostname, shutdown.signal)
@@ -257,5 +266,5 @@ export async function createDashboardService(
       writing = false
     }
   }
-  return {readStatus, confirm, recheck, closeGuest, checkAccess, updateDns}
+  return {readStatus, confirm, recheck, cancelProbe, closeGuest, checkAccess, updateDns}
 }

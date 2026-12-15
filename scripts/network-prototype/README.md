@@ -44,7 +44,7 @@ For untimed recovery during this run, return to the previous network and confirm
 
 ### Updating an existing party link
 
-For the authorized trial, edit **only the existing A record** in Cloudflare. Match the name and private IPv4 shown on the dashboard. Keep **DNS only** and the **60-second TTL**. Keep the record in place, the same hostname, port, certificate and invitation. The resolver checks below work independently of Cloudflare API access. See the [party link procedure](../../docs/operations/network-party-link.md) for initial setup.
+For the authorized trial, use **Update DNS and measure** after reviewing the existing DNS-only A record and 60-second TTL. Keep the same hostname, port, certificate and invitation. The resolver checks below work independently of Cloudflare API access. See the [party link procedure](../../docs/operations/network-party-link.md) for initial setup.
 
 The dashboard compares the host computer’s IPv4 lookup with answers requested directly from the zone’s authoritative servers. Each round allows four seconds for replies. While answers are missing, stale or unavailable, the launcher waits five seconds between rounds and stops after 25 checks. **Recheck** starts a new series immediately, even after automatic checks pause. Leave caches and network protections in place.
 
@@ -79,14 +79,23 @@ Open **Trial results** on the host. Each device number represents a session with
 
 ### Timing a move
 
-1. Put the phone on the destination Wi-Fi before saving the address. Immediately after saving, choose **Mark DNS saved** once on the host. This starts fresh checks and a manual timing interval for this step. Recheck does not reset the mark. If marking was delayed, note the delay and repeat the measurement.
-2. Start both returning and fresh attempts promptly. Compare run codes and verify the session and gallery on each browser. Use the host’s **Trial results** to record trust and whether each attempt started promptly and continued without operator delays. Choose **Started late** for a late first attempt. Choose **Gap or missed attempt** for an interrupted sequence or an uncertain observation.
-3. Keep a separate note for each step using its alias and order. Include the network type, the two browser contexts, offsets from the mark for missed or failed attempts (including attempts that never reached the host), operator delays, reasons for gaps, trust, paper scan, run code comparison, gallery isolation and camera or library outcomes. Use “unknown” for missing evidence. Omit network names, addresses, device identifiers, codes, credentials, links and images.
-4. Wait for the last reports and choose **Save results** before Stop or reloading the dashboard. Host observations belong to this open dashboard. Save after each direction if there is any risk of losing the page.
+1. While connected on the original network, choose **Begin connection test** on the returning phone. Change networks on the host and phone, confirm the destination, and return to the test page. Leave it visible and awake. Check that the dashboard shows **Test armed** before proceeding.
+2. Choose **Update DNS and measure** once. The phone continues probing independently of the provider response and both DNS checks. **Cancel measurement** on the dashboard stops the test even if the phone is unreachable. It does not undo a DNS update. If interrupted, reconnect the phone and arm a new test before repeating the move. Preserve each attempt and reconcile the record first.
+3. Outside the timed interval, scan the original paper in returning and fresh private browsers. Check the run code, browser trust, gallery privacy, camera and library transfers. Keep separate notes by alias and step. Omit network names, addresses, device identifiers, codes, credentials, links and images.
+4. Record trust under **Trial results**. Choose **Save results** before reloading or stopping and after each direction. Host observations belong to the open dashboard. Keep the [historical manual results](../../docs/research/network-prototype-phase-2.md#historical-manual-rehearsal) separate from these automated measurements.
 
-Each listener attempt, including a failed bind or automatic recovery, gets an ordered entry in `moves`. A recognized profile reuses its alias during this run. An unknown profile receives a new alias on each selection. Guest reports identify the step by `move`. The host uses one monotonic clock. Listener startup, manual save and DNS check start times are offsets in milliseconds from confirmation or the start of automatic recovery. The gap between startup and marking includes manual work. DNS rounds and their outcomes show retries, superseded checks and sampling gaps.
+Each listener attempt gets an ordered entry in `moves`. Recognized profiles reuse an alias within the run. Guest reports identify the step by `move`. One monotonic host clock measures `listenerMs`, DNS `checks[].startedMs` and T0 (`updates[].dispatchMs`) from the start of the step. DNS checks include intervals, retries and superseded rounds. The following fields on each timed update are milliseconds elapsed from T0. Unobserved milestones remain null.
 
-The other four times start at the manual mark. The dashboard measures the first matching host lookup and first round where all authoritative answers match independently. It counts the first successful remote connection response for an existing session from before this step and for a new session created after the mark. A second request from that new session cannot satisfy the returning check. Missing times are null. Late first attempts give upper bounds. Only two prompt, confirmed attempts yield a slower time. Up to 60 seconds is excellent, over 60 through 120 is acceptable, over 120 through 300 warrants investigation and over 300 or persistent failure warrants reassessment. Repeat inconclusive measurements. The guest timing rating alone cannot establish DNS propagation, browser trust, photo integrity or a successful rehearsal.
+| Milestone | Field | Observation |
+| --- | --- | --- |
+| T1 | `responseMs` | Successful provider reply. A lost reply leaves T1 unknown even if readback verifies the write. |
+| T2 | `authoritativeMs` | First post-dispatch round where all authorities match. |
+| T3 | `hostMs` | First matching post-dispatch host lookup. |
+| T4 | `probe.acknowledgedMs` | Receipt of the armed returning phone’s acknowledgement of a fresh destination challenge. An unarmed update has no probe. |
+
+Phone `probe.events` contain relative times since arming, intervals, missed attempts, visibility changes, timeouts and failures. The host records the receiving offset from T0 on a destination challenge. To estimate overlap with the timed interval, work backwards from that sample using elapsed phone intervals. Setup samples already received before dispatch are excluded. This estimate can include request latency. Attempts buffered on an unreachable device cannot be exported until they reach the launcher.
+
+Only T4 determines speed. Up to 60 seconds is excellent, over 60 through 120 acceptable, over 120 through 300 warrants investigation and over 300 warrants reassessment. A timeout alone is inconclusive. Choose **Persistent failure observed** after expiry only if you witnessed continued failure. Repeat after an unverified update, cancellation, superseded listener, missing evidence, backgrounding or a phone sampling gap longer than 3.5 seconds during measurement (one 2.5-second deadline plus one normal interval). Keep the original result. Check DNS samples, ordinary browser trust and transfer integrity independently.
 
 ## Verify and stop
 

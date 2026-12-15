@@ -70,6 +70,10 @@ export async function runProbe(trial: Trial, signal: AbortSignal, update: (state
         const count = events.length
         const response = await post('challenge', attempt, {sequence, offset, events})
         attempt.throwIfAborted()
+        if (response.status === 410) {
+          update('cancelled')
+          return
+        }
         if ([401, 403, 409].includes(response.status)) {
           update('failed')
           return

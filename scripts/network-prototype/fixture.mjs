@@ -96,10 +96,12 @@ export async function configure(directory, hostname = 'localhost') {
 }
 
 // Trust only this run's generated TLS key in this disposable Chrome process.
-export async function trialBrowser(t, ca) {
+export async function trialBrowser(t, ca, target = home.address) {
   const key = new X509Certificate(ca).publicKey.export({type: 'spki', format: 'der'})
   const pin = createHash('sha256').update(key).digest('base64')
-  const browser = await chromium.launch({channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + pin]})
+  const browser = await chromium.launch({channel: 'chrome', args: [
+    '--ignore-certificate-errors-spki-list=' + pin, '--host-resolver-rules=MAP trial.example.test ' + target,
+  ]})
   t.after(() => browser.close())
   return browser
 }

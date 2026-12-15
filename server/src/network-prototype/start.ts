@@ -130,7 +130,6 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
   })
   serve(guest, bundle)
   const {runId, sessions, sessionFor, cookie} = trial
-  const priorSessions = sessions.size
   const remote = new Set<GuestSession>()
   const listenerId = randomBytes(16).toString('hex')
   function isRemote(peer: string) {
@@ -141,7 +140,6 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
-    const fresh = !session
     if (!session) {
       const token = randomBytes(32).toString('base64url')
       session = {scope: randomBytes(16).toString('hex'), number: sessions.size + 1, photos: new Map(), gallery: []}
@@ -149,14 +147,10 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
     }
     if (isRemote(request.ip)) {
-      const saved = move.manualSaveMs
       const connected = session
       reply.raw.once('finish', () => {
         if (retiring || reply.statusCode !== 200) return
         remote.add(connected)
-        if (saved === null) return
-        if (fresh) move.freshMs ??= move.elapsed() - saved
-        else if (connected.number <= priorSessions) move.returningMs ??= move.elapsed() - saved
       })
     }
     reply.header('X-Trial-Scope', session.scope)

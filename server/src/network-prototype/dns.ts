@@ -64,10 +64,11 @@ export function monitorDns(hostname: string, address: string, move: Move) {
     clearTimeout(next)
   }
 
-  async function run(current: number, remaining: number, trigger: 'startup' | 'automatic' | 'manual' | 'save') {
+  async function run(current: number, remaining: number, trigger: 'startup' | 'automatic' | 'manual' | 'dispatch') {
     checking = true
     const sample = move.beginCheck(trigger)
-    const saved = move.manualSaveMs
+    const update = move.updates.at(-1)
+    const dispatch = update?.dispatchMs
     let timer: NodeJS.Timeout
     const deadline = new Promise<undefined>(resolve => {
       timer = setTimeout(() => resolve(undefined), 4000)
@@ -78,15 +79,15 @@ export function monitorDns(hostname: string, address: string, move: Move) {
       Promise.race([local, deadline]).then(answer => {
         if (current === generation) {
           sample.host = answer?.result ?? 'unavailable'
-          if (saved !== null && sample.host === 'match') move.hostMs ??= move.elapsed() - saved
+          if (update && dispatch != null && sample.host === 'match') update.hostMs ??= move.elapsed() - dispatch
         }
         return answer
       }),
       authorities(hostname, address, deadline).catch(() => []).then(responses => {
         if (current === generation) {
           sample.authorities = responses.map(server => server.result)
-          if (saved !== null && responses.length && responses.every(server => server.result === 'match')) {
-            move.authoritativeMs ??= move.elapsed() - saved
+          if (update && dispatch != null && responses.length && responses.every(server => server.result === 'match')) {
+            update.authoritativeMs ??= move.elapsed() - dispatch
           }
         }
         return responses
@@ -113,7 +114,7 @@ export function monitorDns(hostname: string, address: string, move: Move) {
     else next = setTimeout(() => run(current, remaining - 1, 'automatic'), move.retryIntervalMs)
   }
 
-  function recheck(trigger: 'startup' | 'save' | 'manual' = 'manual') {
+  function recheck(trigger: 'startup' | 'dispatch' | 'manual' = 'manual') {
     stop()
     paused = false
     void run(generation, 25, trigger)

@@ -63,7 +63,7 @@ test('dashboard writes reject query fields and malformed bodies without changing
   const status = async () => (await fetch(origin + '/api/status')).json()
   const initial = await status()
   const headers = {origin, 'x-network-selection': initial.selection}
-  for (const path of ['network/confirm', 'dns-saved', 'recheck', 'stop']) {
+  for (const path of ['network/confirm', 'cancel-probe', 'recheck', 'stop']) {
     const confirm = path === 'network/confirm'
     const send = (suffix, body) => fetch(origin + '/api/' + path + suffix, {
       method: 'POST', headers: body ? {...headers, 'content-type': 'application/json'} : headers, body,

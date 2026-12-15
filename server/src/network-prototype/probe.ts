@@ -9,8 +9,11 @@ export type Receipt = Attempt & {nonce: string}
 type Sample = {kind: 'attempt' | 'failed' | 'timeout' | 'hidden' | 'visible', atMs: number}
 export type History = {offset: number, events: Sample[]}
 export type ProbeEvidence = {
+  number: number
   acknowledgedMs: number | null
-  state: 'armed' | 'verified' | 'cancelled' | 'expired'
+  interruption?: 'suspended' | 'gap' | 'missing'
+  firstBuffered?: number
+  state: 'armed' | 'verified' | 'cancelled' | 'expired' | 'superseded'
   events: (Sample & {intervalMs?: number, missed?: number, receivedMs?: number})[]
 }
 type Armed = {
@@ -42,6 +45,7 @@ function append(active: Armed, history: History) {
 
 export class ConnectionProbe {
   #armed?: Armed
+  #number = 0
 
   get status() {
     const active = this.#armed
@@ -52,7 +56,7 @@ export class ConnectionProbe {
   arm(owner: GuestSession, test: string, baseline: Move) {
     if (this.status?.state === 'armed') return false
     this.#armed = {owner, test, baseline, expires: performance.now() + 900000, sequence: 0,
-      evidence: {state: 'armed', events: [], acknowledgedMs: null}}
+      evidence: {state: 'armed', number: ++this.#number, events: [], acknowledgedMs: null}}
     return true
   }
 
@@ -60,6 +64,7 @@ export class ConnectionProbe {
     const active = this.#armed
     if (!active || active.baseline === move || active.dispatch || this.status?.state !== 'armed') return
     active.dispatch = {move, atMs}
+    active.evidence.firstBuffered = active.evidence.events.length
     return active.evidence
   }
 
@@ -74,18 +79,22 @@ export class ConnectionProbe {
   stop(retired?: Move) {
     const active = this.#armed
     if (active && this.status?.state === 'armed' && (!retired || active.dispatch?.move === retired)) {
-      active.evidence.state = 'cancelled'
+      active.evidence.state = retired ? 'superseded' : 'cancelled'
     }
   }
 
   challenge(owner: GuestSession, attempt: Attempt & History, move: Move, arrivalMs: number) {
     const active = this.#armed
+    if (active?.owner === owner && active.test === attempt.test && active.evidence.state === 'cancelled') return null
+    const sample = attempt.events.at(-1)
     if (!active || active.owner !== owner || active.test !== attempt.test || this.status?.state !== 'armed'
+      || sample?.kind !== 'attempt' || attempt.offset + attempt.events.length <= active.evidence.events.length
+      || (active.previous !== undefined && sample.atMs <= active.previous)
       || active.sequence >= attempt.sequence || !append(active, attempt)) return
     active.sequence = attempt.sequence
     const nonce = randomUUID()
     const dispatch = active.dispatch
-    const destination = dispatch?.move === move && arrivalMs >= dispatch.atMs
+    const destination = dispatch?.move === move && arrivalMs > dispatch.atMs
     const latest = active.evidence.events.at(-1)
     // Only the final attempt in a batch reached this listener. A host
     // receipt offset lets us locate buffered samples relative to dispatch
@@ -105,6 +114,20 @@ export class ConnectionProbe {
     if (challenge.destination && active.dispatch) {
       active.evidence.state = 'verified'
       active.evidence.acknowledgedMs = arrivalMs - active.dispatch.atMs
+      const {events, firstBuffered} = active.evidence
+      const last = events.at(-1)
+      if (!last || last.receivedMs === undefined) active.evidence.interruption = 'missing'
+      else {
+        // Locate dispatch on the phone's relative timeline using the challenge
+        // receipt. Events already uploaded during setup cannot overlap T0.
+        const start = last.atMs - last.receivedMs
+        const timed = events.slice(firstBuffered).filter(event => event.atMs >= start)
+        if (timed.some(event => event.kind === 'hidden' || event.kind === 'visible')) {
+          active.evidence.interruption = 'suspended'
+        } else if (timed.some(event => Math.min(event.intervalMs ?? 0, event.atMs - start) > 3500)) {
+          active.evidence.interruption = 'gap'
+        }
+      }
     }
     return challenge.destination
   }

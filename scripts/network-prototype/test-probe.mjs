@@ -2,15 +2,22 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, launch, trialBrowser, trialDirectory, trialRequests } from './fixture.mjs'
+import { configure, dnsPublisher, launch, trialBrowser, trialDirectory, trialRequests } from './fixture.mjs'
 
-async function setup(t) {
+import { env, provider, record, setup as setupProvider, windows } from './provider-fixture.mjs'
+
+async function setup(t, timed = true) {
   const directory = await trialDirectory(t)
   const peer = address => writeFile(join(directory, 'peer.txt'), address)
   await peer('192.168.0.3')
-  const {ca, url} = await configure(directory)
+  const {ca, url} = await configure(directory, timed ? record.name : 'localhost')
+  if (timed) {
+    await provider(directory)
+    await dnsPublisher(directory)({})
+    setupProvider(directory)
+  }
   const {origin} = await launch(t, directory, {
-    env: {NODE_OPTIONS: '--import=' + new URL('isolated-peer.mjs', import.meta.url).href},
+    env: {NODE_OPTIONS: (timed ? env.NODE_OPTIONS + ' ' : '') + '--import=' + new URL('isolated-peer.mjs', import.meta.url).href},
   })
   const browser = await trialBrowser(t, ca)
   const guest = await browser.newPage({locale: 'en', viewport: {width: 320, height: 550}})
@@ -27,14 +34,17 @@ async function setup(t) {
     assert.equal((await response.json()).listener, 'ready')
   }
   async function dispatch() {
-    const response = await fetch(origin + '/api/dns-saved', {method: 'POST',
-      headers: {origin, 'x-network-selection': (await status()).selection}})
-    assert.equal(response.status, 204)
+    const review = await fetch(origin + '/api/cloudflare/check', {method: 'POST', headers: {origin}})
+    const response = await fetch(origin + '/api/cloudflare/update', {method: 'POST',
+      headers: {origin, 'x-network-selection': (await status()).selection, 'x-dns-review': review.headers.get('x-dns-review')}})
+    assert.equal(response.status, 200)
   }
-  return {browser, guest, click, peer, url, status, move, dispatch, send: trialRequests(url, ca)}
+  const request = trialRequests(url, ca)
+  const send = (path, cookie) => request(path, cookie, undefined, undefined, '127.0.0.1')
+  return {browser, guest, click, peer, url, status, move, dispatch, send}
 }
 
-test('the armed phone keeps checking through baseline and verifies a new listener with its earlier photos', async t => {
+test('the armed phone keeps checking through baseline and verifies a new listener with its earlier photos', windows, async t => {
   const {guest, url, click, move, dispatch, status, send} = await setup(t)
   const [cookie] = await guest.context().cookies(url)
   const owner = cookie.name + '=' + cookie.value
@@ -63,7 +73,7 @@ test('the armed phone keeps checking through baseline and verifies a new listene
 })
 
 test('Spanish phone reports offline attempts, delayed replies and foreground gaps, and cancels without overlap', async t => {
-  const {guest, click, status} = await setup(t)
+  const {guest, click, status} = await setup(t, false)
   await click('Español')
   const begin = guest.getByRole('button', {name: 'Iniciar prueba de conexión'})
   const position = await begin.evaluate(element => element.offsetTop)
@@ -118,7 +128,7 @@ test('Spanish phone reports offline attempts, delayed replies and foreground gap
   assert.deepEqual((await status()).probe, after.probe)
 })
 
-test('only the armed session can acknowledge its latest challenge on the dispatched listener', async t => {
+test('only the armed session can acknowledge its latest challenge on the dispatched listener', windows, async t => {
   const {browser, guest, peer, url, move, dispatch, status} = await setup(t)
   const other = await browser.newPage()
   await other.goto(url)
@@ -163,6 +173,9 @@ test('only the armed session can acknowledge its latest challenge on the dispatc
   await dispatch()
   assert.equal((await receipt(before)).body.destination, false)
   assert.equal((await status()).probe.acknowledgedMs, null)
+  // Replaying a pre-dispatch sample with a new sequence cannot prove a fresh exchange.
+  assert.equal((await first.send('challenge', {...attempt(2), sequence: 3})).status, 409)
+  assert.equal((await first.send('challenge', {...attempt(3), events: []})).status, 409)
   const earlier = await challenge(3)
   const latest = await challenge(4)
   assert.equal((await receipt(earlier)).status, 409)
@@ -173,10 +186,12 @@ test('only the armed session can acknowledge its latest challenge on the dispatc
   assert.equal((await receipt({...latest, runId: wrongRun})).status, 401)
   assert.equal((await receipt(latest)).body.destination, true)
   assert.equal((await receipt(latest)).status, 409)
-  assert.ok((await status()).probe.acknowledgedMs > 0)
+  const {probe, moves} = await status()
+  assert.ok(probe.acknowledgedMs > 0)
+  assert.deepEqual(moves[1].updates[0].probe, probe)
 })
 
-test('a late destination reply cannot signal success after the listener has been retired', {timeout: 20000}, async t => {
+test('a late destination reply cannot signal success after the listener has been retired', {...windows, timeout: 20000}, async t => {
   const {guest, click, move, dispatch} = await setup(t)
   await click('Begin connection test')
   await guest.waitForResponse('**/api/probe/acknowledge')
@@ -198,7 +213,7 @@ test('a late destination reply cannot signal success after the listener has been
 })
 
 test('a suspended page stops after the bounded test window and can start again', async t => {
-  const {guest, click} = await setup(t)
+  const {guest, click} = await setup(t, false)
   await guest.clock.install()
   await click('Begin connection test')
   await guest.waitForResponse('**/api/probe/acknowledge')

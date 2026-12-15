@@ -223,7 +223,7 @@ test('a live guest can retry in either language and compare the run code with th
   await guest.addStyleTag({content: 'html { font-size: 125% }'})
   assert.ok(await guest.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth))
   await host.getByText('Devices this run · 1').waitFor()
-  await host.getByText('Unverified').waitFor()
+  await host.getByText('Unverified', {exact: true}).waitFor()
   assert.equal(await guest.evaluate(async () => (await fetch('/api/status')).status), 404)
   assert.equal(await guest.evaluate(async () => (await fetch('/api/stop', {method: 'POST'})).status), 404)
 })

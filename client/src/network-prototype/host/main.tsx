@@ -7,6 +7,7 @@ import { CloudflareAccess } from './CloudflareAccess'
 import styles from '../trial.module.css'
 
 type Status = DnsStatus & {
+  probe?: {number: number, state: string}
   networks: {id: string, adapter: string, address: string, recommended: boolean}[]
   changed: boolean
   recovery?: 'disconnected' | 'changed' | 'restored' | 'address'
@@ -87,7 +88,7 @@ function Dashboard() {
   const [status, setStatus] = useState<Status>()
   const [reviewing, setReviewing] = useState(false)
   const [selection, setSelection] = useState<string>()
-  const [action, setAction] = useState<'scan' | 'confirm' | 'recheck' | 'dns-saved'>()
+  const [action, setAction] = useState<'scan' | 'confirm' | 'recheck' | 'cancel-probe'>()
   const busy = !!action
   const focusRun = useRef(false)
   const code = useRef<HTMLElement>(null)
@@ -197,10 +198,11 @@ function Dashboard() {
       : 'Network reconnected. Test the link again with a phone.'
   }
 
-  async function recheck(action: 'recheck' | 'dns-saved') {
+  async function runAction(path: 'recheck' | 'cancel-probe') {
     if (busy || state !== 'running') return
-    setAction(action)
-    const response = await fetch('/api/' + action, {method: 'POST', headers: selectionHeaders}).catch(() => null)
+    setAction(path)
+    const headers = path === 'recheck' ? selectionHeaders : {'x-trial-probe': String(status?.probe?.number)}
+    const response = await fetch('/api/' + path, {method: 'POST', headers}).catch(() => null)
     if (!response?.ok && response?.status !== 409) setState(current => current === 'running' ? 'error' : current)
     setAction(undefined)
   }
@@ -246,12 +248,30 @@ function Dashboard() {
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics
       status={status} spanish={spanish} confirming={hideEvidence} />}
+    {status?.runId && state !== 'stopped' && <section>
+      <h2>{spanish ? 'Prueba de conexión' : 'Connection test'}</h2>
+      <div className={styles.guestStatus} role="status">
+        <div hidden={status.probe?.state === 'armed' || status.probe?.state === 'cancelled'}>{spanish
+          ? 'Antes de cambiar de red, inicia la prueba en el teléfono que volverá a conectarse.'
+          : 'Before moving, begin the test on the returning phone.'}</div>
+        <div hidden={status.probe?.state !== 'armed'}>{spanish
+          ? 'Prueba activa. Deja la página visible y la pantalla encendida al medir.'
+          : 'Test armed. Keep the page visible and screen awake during measurement.'}</div>
+        <div hidden={status.probe?.state !== 'cancelled'}>{spanish
+          ? 'Medición cancelada. Vuelve a conectar el teléfono e inicia otra prueba.'
+          : 'Measurement cancelled. Reconnect the phone and begin another test.'}</div>
+      </div>
+      <button aria-disabled={busy || status.probe?.state !== 'armed'}
+        onClick={() => status.probe?.state === 'armed' && runAction('cancel-probe')}>
+        {spanish ? 'Cancelar medición' : 'Cancel measurement'}
+      </button>
+      <p>{spanish ? 'Cancelar no revierte el cambio de DNS.' : 'Cancelling does not undo a DNS update.'}</p>
+    </section>}
     {status?.guestUrl && state !== 'stopped' && <CloudflareAccess key={status.selection} selection={status.selection} spanish={spanish}
       destination={status.address} disabled={reviewing || busy || state !== 'running' || status.listener !== 'ready'} />}
     {status?.guestUrl && status.address && state !== 'stopped' &&
       <div className={hideEvidence ? styles.skeleton : undefined} aria-hidden={hideEvidence} inert={hideEvidence}>
-        <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address}
-          status={hideEvidence ? {...status, networkReady: false} : status} spanish={spanish} recheck={recheck} />
+        <PartyDns status={hideEvidence ? {...status, networkReady: false} : status} spanish={spanish} recheck={() => runAction('recheck')} />
       </div>}
     <p role="status">
       {((!status && state === 'running') || state === 'refreshing') && (spanish ? 'Comprobando…' : 'Checking…')}

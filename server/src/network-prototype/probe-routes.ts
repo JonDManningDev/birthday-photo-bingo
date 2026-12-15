@@ -40,6 +40,7 @@ export function registerProbeRoutes<T extends RawServerBase>(
       schema: {body: probeChallenge, querystring: noQuery},
     }, async (request, reply) => {
       const nonce = probe.challenge(trial.sessionFor(request.headers.cookie)!, request.body, move, arrivals.get(request)!)
+      if (nonce === null) return reply.code(410).send({code: 'cancelled', requestId: request.id})
       if (!nonce) return reply.code(409).send({code: 'unavailable', requestId: request.id})
       return {runId, test: request.body.test, sequence: request.body.sequence, nonce, listener}
     })

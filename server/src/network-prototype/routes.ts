@@ -129,15 +129,20 @@ export function registerDashboardRoutes(dashboard: FastifyInstance, service: Awa
     return status ?? reply.code(409).send({code: 'unavailable', requestId: request.id})
   })
 
-  for (const path of ['/api/recheck', '/api/dns-saved']) {
-    dashboard.post(path, {schema: {querystring: noQuery}}, async (request, reply) => {
-      if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
-      if (!await service.recheck(request.headers['x-network-selection']?.toString(), path === '/api/dns-saved')) {
-        return reply.code(409).send({code: 'unavailable', requestId: request.id})
-      }
-      return reply.code(204).send()
-    })
-  }
+  dashboard.post('/api/cancel-probe', {schema: {querystring: noQuery}}, async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    if (!service.cancelProbe(request.headers['x-trial-probe']?.toString())) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
+    return reply.code(204).send()
+  })
+  dashboard.post('/api/recheck', {schema: {querystring: noQuery}}, async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    if (!await service.recheck(request.headers['x-network-selection']?.toString())) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
+    return reply.code(204).send()
+  })
   dashboard.post('/api/stop', {schema: {querystring: noQuery}}, async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     await service.closeGuest()

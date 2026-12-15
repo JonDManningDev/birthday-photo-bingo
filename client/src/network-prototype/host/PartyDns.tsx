@@ -13,8 +13,8 @@ export type DnsStatus = {
   dnsConflict?: boolean
 }
 
-export function PartyDns({hostname, address, status, spanish, recheck}: {
-  hostname: string, address: string, status: DnsStatus, spanish: boolean, recheck: (action: 'recheck' | 'dns-saved') => void
+export function PartyDns({status, spanish, recheck}: {
+  status: DnsStatus, spanish: boolean, recheck: () => void
 }) {
   const text = (en: string, es: string) => spanish ? es : en
   const labels = {
@@ -25,19 +25,11 @@ export function PartyDns({hostname, address, status, spanish, recheck}: {
   }
   const pending = text('Network update pending', 'Actualización de red pendiente')
   const checking = text('Checking DNS…', 'Comprobando DNS…')
-  const saved = status.moves.at(-1)?.manualSaveMs !== null
   return <div>
     <h2 className={styles.heading} aria-live="polite" data-reserve={pending}>
       <span>{status.checkingDns ? checking : status.networkReady ? text('Network ready', 'Red lista') : pending}</span>
     </h2>
-    {hostname !== 'localhost' && <p>{text(
-      `Manual fallback only. Edit the existing A record for ${hostname} in Cloudflare without deleting it. Set the address to ${address}. Keep DNS only and a TTL of 60 seconds.`,
-      `Solo para el procedimiento manual. Edita el registro A existente de ${hostname} en Cloudflare sin eliminarlo. Usa la dirección ${address}. Conserva Solo DNS y un TTL de 60 segundos.`,
-    )}</p>}
-    <button aria-disabled={saved} onClick={() => !saved && recheck('dns-saved')}>
-      {saved ? text('DNS save marked', 'Guardado de DNS marcado') : text('Mark DNS saved', 'Marcar DNS guardado')}
-    </button>{' '}
-    <button onClick={() => recheck('recheck')}>{text('Recheck', 'Volver a comprobar')}</button>
+    <button onClick={recheck}>{text('Recheck', 'Volver a comprobar')}</button>
     <p aria-live="polite">{status.dnsPaused
       ? text('Automatic checks paused. Recheck to try again.', 'Se pausaron las consultas automáticas. Vuelve a comprobar.')
       : text('During updates we retry every 5 seconds, up to 25 checks.',

@@ -1,7 +1,10 @@
+import type { ProbeEvidence } from './probe.js'
+
 type Answer = 'match' | 'mismatch' | 'missing' | 'unavailable'
 type Check = {
-  trigger: 'startup' | 'automatic' | 'manual' | 'save'
+  trigger: 'startup' | 'automatic' | 'manual' | 'dispatch'
   startedMs: number
+  intervalMs: number | null
   host?: Answer
   authorities?: Answer[]
   superseded?: boolean
@@ -11,6 +14,9 @@ export type DnsUpdate = {
   kind: 'update' | 'restore'
   dispatchMs: number | null
   responseMs: number | null
+  hostMs: number | null
+  authoritativeMs: number | null
+  probe?: ProbeEvidence
   reply?: 'accepted' | 'denied' | 'uncertain'
   outcome: 'pending' | 'applied' | 'unchanged' | 'conflict' | 'unknown'
 }
@@ -19,12 +25,7 @@ export class Move {
   #start: number
   listener: 'off' | 'bind-failed' | 'ready' = 'off'
   certificate: 'valid' | 'invalid' | null = null
-  returningMs: number | null = null
-  freshMs: number | null = null
   listenerMs: number | null = null
-  manualSaveMs: number | null = null
-  hostMs: number | null = null
-  authoritativeMs: number | null = null
   readonly retryIntervalMs = 5000
   readonly checks: Check[] = []
   readonly updates: DnsUpdate[] = []
@@ -39,7 +40,9 @@ export class Move {
   }
 
   beginCheck(trigger: Check['trigger']) {
-    const check: Check = {trigger, startedMs: this.elapsed()}
+    const startedMs = this.elapsed()
+    const prior = this.checks.at(-1)
+    const check: Check = {trigger, startedMs, intervalMs: prior ? startedMs - prior.startedMs : null}
     this.checks.push(check)
     return check
   }

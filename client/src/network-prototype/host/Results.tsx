@@ -97,7 +97,10 @@ export function Results({status, spanish, pending}: {status: Setup, spanish: boo
     </div>
     {moves.map(move => <MoveResults key={move.order} move={move} spanish={spanish}
       remote={results.some(row => row.move === move.order && row.stage === 'connection' && row.network === 'lan')}
-      observe={update => setObservations(prev => ({...prev, [move.order]: {...prev[move.order], ...update}}))} />)}
+      observe={update => setObservations(prev => {
+        const prior = prev[move.order]
+        return {...prev, [move.order]: {...prior, ...update, persistent: {...prior?.persistent, ...update.persistent}}}
+      })} />)}
     <div className={styles.actions}>
       <button disabled={pending} onClick={save}>{text('Save results', 'Guardar resultados')}</button>
     </div>
