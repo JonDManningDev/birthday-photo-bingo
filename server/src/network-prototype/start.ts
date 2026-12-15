@@ -2,12 +2,14 @@ import { randomBytes, X509Certificate } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import type { Duplex } from 'node:stream'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
 import { monitorDns } from './dns.js'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
 import { scanNetworks } from './networks.js'
-import type { GuestSession } from './service.js'
+import { createPhotoService, type GuestSession } from './service.js'
+import type { Result } from './types.js'
 
 type Bundle = Map<string, string | Uint8Array>
 
@@ -46,7 +48,22 @@ async function configuration(directory: string) {
 
 type Configuration = Extract<Awaited<ReturnType<typeof configuration>>, {settings: 'configured'}>
 
-async function startGuest(directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}) {
+function createTrial(directory: string) {
+  const runId = randomBytes(3).toString('hex').toUpperCase()
+  const sessions = new Map<string, GuestSession>()
+  const cookie = '__Host-bingo_trial='
+  function sessionFor(header?: string) {
+    const pair = header?.split(';').map(value => value.trim()).find(value => value.startsWith(cookie))
+    return pair ? sessions.get(pair.slice(cookie.length)) : undefined
+  }
+
+  const photos = createPhotoService(directory)
+  const results: Result[] = []
+  return {runId, sessions, cookie, sessionFor, photos, results}
+}
+
+async function startGuest(trial: ReturnType<typeof createTrial>,
+  directory: string, bundle: Bundle, config: Configuration, chosen: {address: string, adapter: string}) {
   const file = (name: string) => readFile(join(directory, name), 'utf8')
   const {address, adapter} = chosen
   const {port} = config
@@ -69,6 +86,19 @@ async function startGuest(directory: string, bundle: Bundle, config: Configurati
   } catch {
     return {status: {...status, certificate: 'invalid', listener: 'off'}}
   }
+  // Fastify can force-close HTTP requests, but an unfinished TLS handshake
+  // also holds the address open. Retire those sockets with this listener.
+  const sockets = new Set<Duplex>()
+  let retiring = false
+  guest.server.on('connection', socket => {
+    if (retiring) return socket.destroy()
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+  })
+  guest.addHook('preClose', async () => {
+    retiring = true
+    for (const socket of sockets) socket.destroy()
+  })
   guest.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     if (request.headers.host !== guestUrl.host) return reply.code(403).send({code: 'forbidden', requestId: request.id})
@@ -81,48 +111,41 @@ async function startGuest(directory: string, bundle: Bundle, config: Configurati
     }
   })
   serve(guest, bundle)
-  const runId = randomBytes(3).toString('hex').toUpperCase()
-  const counts = {devices: 0, remoteDevices: 0}
-  const sessions = new Map<string, GuestSession>()
-  const cookie = '__Host-bingo_trial='
-  function sessionFor(header?: string) {
-    const pair = header?.split(';').map(value => value.trim()).find(value => value.startsWith(cookie))
-    return pair ? sessions.get(pair.slice(cookie.length)) : undefined
-  }
-
-  guest.addHook('onClose', async () => { sessions.clear() })
+  const {runId, sessions, sessionFor, cookie} = trial
+  const remote = new Set<GuestSession>()
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
     if (!session) {
       const token = randomBytes(32).toString('base64url')
-      session = {scope: randomBytes(16).toString('hex'), number: sessions.size + 1, remote: false, photos: new Map(), gallery: []}
+      session = {scope: randomBytes(16).toString('hex'), number: sessions.size + 1, photos: new Map(), gallery: []}
       sessions.set(token, session)
-      counts.devices = sessions.size
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
     }
-    if (!session.remote && !interfaces.some(([, entries]) => entries?.some(entry => entry.address === request.ip))) {
-      session.remote = true
-      counts.remoteDevices++
+    if (!address.startsWith('127.') && !interfaces.some(([, entries]) => entries?.some(entry => entry.address === request.ip))) {
+      remote.add(session)
     }
     reply.header('X-Trial-Scope', session.scope)
     return {runId}
   })
-  const results = registerGuestRoutes(guest, directory, address, sessionFor)
+  registerGuestRoutes(guest, trial, address, remote)
   try {
     await guest.listen({host: address, port})
   } catch {
     await guest.close()
     return {status: {...status, certificate: 'valid', listener: 'bind-failed'}}
   }
-  return {status: {...status, certificate: 'valid', listener: 'ready', runId}, guest, counts, results}
+  return {status: {...status, certificate: 'valid', listener: 'ready'}, guest, remote}
 }
 
 export async function startNetworkPrototype(options: { directory: string, host: Bundle, guest: Bundle, loopback: boolean }) {
   const config = await configuration(options.directory)
   let networks = config.settings === 'configured' ? await scanNetworks(options).catch(() => []) : []
   let changed = false
-  let trial: Awaited<ReturnType<typeof startGuest>> | undefined
+  const trial = createTrial(options.directory)
+  let selected: (typeof networks)[number] | undefined
+  let listener: Awaited<ReturnType<typeof startGuest>> | undefined
+  let started = false
   let pending: Promise<void> | undefined
   let stopping = false
   const dashboard = fastify({forceCloseConnections: true, ajv: {customOptions: {removeAdditional: false, coerceTypes: false}}})
@@ -139,52 +162,69 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     const metric = Math.min(...networks.map(network => network.metric ?? Infinity))
     const preferred = networks.filter(network => network.metric === metric)
     const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
-    return {...config, ...trial?.status, ...trial?.counts, results: trial?.results, changed,
+    return {...config, ...listener?.status, changed, selection: selected?.id, runId: started ? trial.runId : undefined,
+      devices: trial.sessions.size, remoteDevices: pending ? 0 : listener?.remote?.size ?? 0, results: trial.results,
       ...dns?.status,
-      networkReady: !!trial?.guest?.server.listening && trial.status.certificate === 'valid' && !!dns?.matches,
+      networkReady: !pending && !!listener?.guest?.server.listening && listener.status.certificate === 'valid' && !!dns?.matches,
       networks: networks.map(({id, adapter, address}) => ({id, adapter, address, recommended: id === recommendation?.id}))}
   }
   dashboard.get('/api/status', async () => status())
+  async function retire() {
+    dns?.stop()
+    dns = undefined
+    selected = undefined
+    const guest = listener?.guest
+    listener = undefined
+    await guest?.close()
+  }
   async function select(config: Configuration, chosen?: (typeof networks)[number]) {
     const fresh = await scanNetworks(options).catch(() => [])
     if (stopping) return
-    dns?.stop()
-    dns = undefined
-    if (!chosen || !fresh.some(current => current.guid === chosen.guid && current.adapter === chosen.adapter
-      && current.address === chosen.address && current.profile === chosen.profile)) {
-      networks = fresh
-      changed = Boolean(chosen)
-      trial = undefined
+    networks = fresh
+    const available = (choice: (typeof networks)[number]) => fresh.some(current =>
+      current.guid === choice.guid && current.adapter === choice.adapter
+      && current.address === choice.address && current.profile === choice.profile)
+    changed = Boolean(chosen && !available(chosen))
+    if (!chosen || changed) {
+      if (selected && !available(selected)) await retire()
       return
     }
-    changed = false
+    await retire()
+    if (stopping) return
+    selected = chosen
     dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address)
-    trial = await startGuest(options.directory, options.guest, config, chosen)
+    listener = await startGuest(trial, options.directory, options.guest, config, chosen)
+    started ||= !!listener.guest
   }
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
     schema: {body: {type: 'object', additionalProperties: false, properties: {id: {type: 'string'}}}},
   }, async (request, reply) => {
     const chosen = networks.find(network => network.id === request.body.id)
-    if ((request.body.id !== undefined && !chosen) || config.settings !== 'configured' || pending || stopping || trial?.guest) {
+    const stale = request.body.id !== undefined ? !chosen : request.headers['x-network-selection'] !== selected?.id
+    if (stale || config.settings !== 'configured' || pending || stopping) {
       return reply.code(409).send({code: 'unavailable', requestId: request.id})
     }
     pending = select(config, chosen)
     try {
       await pending
-      return status()
     } finally {
       pending = undefined
     }
+    return status()
   })
   async function closeGuest() {
     stopping = true
     dns?.stop()
     await pending
-    await trial?.guest?.close()
+    await retire()
+    trial.sessions.clear()
+    await trial.photos.close()
   }
   dashboard.post('/api/recheck', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
-    if (!dns || pending || stopping) return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    if (!dns || pending || stopping || request.headers['x-network-selection'] !== selected?.id) {
+      return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    }
     dns.recheck()
     return reply.code(204).send()
   })

@@ -10,7 +10,6 @@ type Photo = {id: string, folder: string, stored: Fingerprint, position?: number
 export type GuestSession = {
   scope: string
   number: number
-  remote: boolean
   photos: Map<string, Photo>
   gallery: string[]
 }

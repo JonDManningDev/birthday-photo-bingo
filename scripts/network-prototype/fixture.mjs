@@ -96,12 +96,15 @@ export async function trial(t) {
   const directory = await trialDirectory(t)
   const {ca, url} = await configure(directory)
   const {origin, exited} = await launch(t, directory)
-  function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET') {
+  function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET', address) {
     return new Promise((resolve, reject) => {
       const headers = {origin: url}
       if (cookie) headers.cookie = cookie
       if (body) headers['content-type'] = Buffer.isBuffer(body) ? 'image/jpeg' : 'application/json'
-      const req = request(url + path, {ca, method, headers}, response => {
+      const target = new URL(path, url)
+      headers.host = target.host
+      if (address) target.hostname = address
+      const req = request(target, {ca, method, headers, servername: new URL(url).hostname}, response => {
         const chunks = []
         response.on('data', chunk => chunks.push(chunk))
         response.on('end', () => resolve({

@@ -1,6 +1,6 @@
 import type { FastifyInstance, RawServerBase } from 'fastify'
 import { confirmation, report } from './json-schema.js'
-import { confirmPhoto, createPhotoService, type Confirmation, type GuestSession } from './service.js'
+import { confirmPhoto, type createPhotoService, type Confirmation, type GuestSession } from './service.js'
 import type { Report, Result } from './types.js'
 
 export class GuestAccessError extends Error {
@@ -12,8 +12,13 @@ export class GuestAccessError extends Error {
 type PhotoRequest = {Params: {id: string}}
 
 export function registerGuestRoutes<T extends RawServerBase>(
-  guest: FastifyInstance<T>, directory: string, address: string,
-  sessionFor: (header?: string) => GuestSession | undefined,
+  guest: FastifyInstance<T>,
+  {sessionFor, photos, results}: {
+    sessionFor: (header?: string) => GuestSession | undefined
+    photos: ReturnType<typeof createPhotoService>
+    results: Result[]
+  },
+  address: string, remote: Set<GuestSession>,
 ) {
   function requireSession(request: {headers: {cookie?: string | undefined}}) {
     const session = sessionFor(request.headers.cookie)
@@ -27,8 +32,6 @@ export function registerGuestRoutes<T extends RawServerBase>(
     return photo
   }
 
-  const photos = createPhotoService(directory)
-  guest.addHook('onClose', photos.close)
   guest.addContentTypeParser('image/jpeg', {parseAs: 'buffer'}, (_, body, done) => done(null, body))
   guest.post<{Body: Buffer}>('/api/photos', {bodyLimit: photos.maxBytes}, async (request, reply) => {
     const session = requireSession(request)
@@ -73,13 +76,12 @@ export function registerGuestRoutes<T extends RawServerBase>(
     return reply.code(204).send()
   })
 
-  const results: Result[] = []
   guest.post<{Body: Report & {id?: string}}>('/api/results', {
     bodyLimit: 1024,
     schema: {body: report},
   }, async (request, reply) => {
     const session = requireSession(request)
-    const network = address === '127.0.0.1' ? 'loopback' : session.remote ? 'lan' : 'host'
+    const network = address.startsWith('127.') ? 'loopback' : remote.has(session) ? 'lan' : 'host'
     const {id, ...record} = request.body
     const photo = id === undefined ? undefined : ownedPhoto(session, id)
     if (record.stage === 'verified' && (!photo?.position || record.measurements.preparedBytes !== photo.stored.bytes)) {
@@ -88,5 +90,4 @@ export function registerGuestRoutes<T extends RawServerBase>(
     results.push({...record, photo: photo?.position, number: session.number, network})
     return reply.code(204).send()
   })
-  return results
 }

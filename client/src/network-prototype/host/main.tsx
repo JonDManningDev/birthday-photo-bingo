@@ -8,6 +8,7 @@ import styles from '../trial.module.css'
 type Status = DnsStatus & {
   networks: {id: string, adapter: string, address: string, recommended: boolean}[]
   changed: boolean
+  selection?: string
   settings: 'configured' | 'missing' | 'invalid'
   runId?: string
   devices?: number
@@ -33,7 +34,7 @@ function Invitation({url, spanish}: {url: string, spanish: boolean}) {
   </section>
 }
 
-function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) {
+function Diagnostics({ status, spanish, confirming }: { status: Status, spanish: boolean, confirming: boolean }) {
   const text = (en: string, es: string) => spanish ? es : en
   const settings = {
     missing: text('Missing settings.env', 'Falta settings.env'),
@@ -49,6 +50,7 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     'bind-failed': text('Could not bind port', 'No se pudo abrir el puerto'),
     off: text('Off', 'Inactivo'),
   }
+  const checking = text('Checking…', 'Comprobando…')
   const unchecked = text('Not checked', 'Sin comprobar')
   return <dl>
     <dt>{text('Settings', 'Configuración')}</dt>
@@ -62,11 +64,11 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     <dt>{text('Party link', 'Enlace de la fiesta')}</dt>
     <dd>{status.guestUrl ?? '—'}</dd>
     <dt>{text('Certificate', 'Certificado')}</dt>
-    <dd>{status.certificate ? certificate[status.certificate] : unchecked}</dd>
+    <dd>{confirming ? checking : status.certificate ? certificate[status.certificate] : unchecked}</dd>
     <dt>HTTPS</dt>
-    <dd>{listener[status.listener ?? 'off']}</dd>
+    <dd>{confirming ? checking : listener[status.listener ?? 'off']}</dd>
     <dt>{text('Guest connectivity', 'Conexión de invitados')}</dt>
-    <dd>{status.remoteDevices ? text('Remote sessions', 'Sesiones remotas') + ' · ' + status.remoteDevices
+    <dd>{!confirming && status.remoteDevices ? text('Remote sessions', 'Sesiones remotas') + ' · ' + status.remoteDevices
       : text('Unverified', 'Sin verificar')}</dd>
   </dl>
 }
@@ -74,16 +76,18 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
 function Dashboard() {
   const [spanish, setSpanish] = useState(navigator.language.startsWith('es'))
   const [status, setStatus] = useState<Status>()
+  const [reviewing, setReviewing] = useState(false)
   const [selection, setSelection] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  const [action, setAction] = useState<'scan' | 'confirm' | 'recheck'>()
+  const busy = !!action
   const focusRun = useRef(false)
   const code = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (status?.runId && focusRun.current) {
+    if (status?.listener === 'ready' && focusRun.current) {
       code.current?.focus()
       focusRun.current = false
     }
-  }, [status?.runId])
+  }, [status?.runId, status?.listener, reviewing])
   const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error'>('running')
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
   useEffect(() => {
@@ -108,20 +112,24 @@ function Dashboard() {
 
   const recommended = status?.networks.find(network => network.recommended)
   const chosen = status?.networks.find(network => network.id === selection)?.id ?? recommended?.id
-  async function checkNetwork(id?: string) {
+  const selectionHeaders: Record<string, string> = status?.selection ? {'x-network-selection': status.selection} : {}
+  async function checkNetwork(id?: string, review = true) {
     if (busy || state !== 'running') return
-    setBusy(true)
+    setAction(id ? 'confirm' : 'scan')
     try {
       const response = await fetch('/api/network/confirm', {method: 'POST',
-        headers: {'content-type': 'application/json'}, body: JSON.stringify({id})})
+        headers: {...selectionHeaders, 'content-type': 'application/json'}, body: JSON.stringify({id})})
+      if (response.status === 409) return
       if (!response.ok) throw new Error()
       const next: Status = await response.json()
-      focusRun.current = Boolean(next.runId)
+      setSelection(next.networks.find(network => network.address === next.address)?.id)
+      setReviewing(review && (!id || next.changed || next.listener !== 'ready'))
+      focusRun.current = Boolean(id && !next.changed && next.listener === 'ready')
       setStatus(next)
     } catch {
       setState(current => current === 'running' ? 'error' : current)
     } finally {
-      setBusy(false)
+      setAction(undefined)
     }
   }
 
@@ -143,10 +151,10 @@ function Dashboard() {
 
   async function recheck() {
     if (busy || state !== 'running') return
-    setBusy(true)
-    const response = await fetch('/api/recheck', {method: 'POST'}).catch(() => null)
-    if (!response?.ok) setState(current => current === 'running' ? 'error' : current)
-    setBusy(false)
+    setAction('recheck')
+    const response = await fetch('/api/recheck', {method: 'POST', headers: selectionHeaders}).catch(() => null)
+    if (!response?.ok && response?.status !== 409) setState(current => current === 'running' ? 'error' : current)
+    setAction(undefined)
   }
 
   async function stop() {
@@ -158,7 +166,12 @@ function Dashboard() {
   return <main className={styles.trial + ' ' + styles.dashboard}>
     <button onClick={() => setSpanish(!spanish)}>{spanish ? 'English' : 'Español'}</button>
     <h1>{spanish ? 'Prueba de red' : 'Network trial'}</h1>
-    {status?.settings === 'configured' && status.listener !== 'ready' && state !== 'stopped' &&
+    {status?.runId && !reviewing && state !== 'stopped' && <div>
+      <button aria-disabled={busy} onClick={() => checkNetwork()}>{spanish ? 'Cambiar red' : 'Change network'}</button>
+      <p role="status">{action === 'scan' ? guidance() : status.listener !== 'ready' &&
+        (spanish ? 'Acceso de invitados en pausa. Cambia de red para continuar.' : 'Guest access paused. Change network to continue.')}</p>
+    </div>}
+    {status?.settings === 'configured' && (!status.runId || reviewing) && state !== 'stopped' &&
       <section className={styles.network}>
         <h2>{spanish ? 'Red de la fiesta' : 'Party network'}</h2>
         {status.networks.map(({id, adapter, address, recommended}) => <label key={id}>
@@ -171,6 +184,9 @@ function Dashboard() {
             {spanish ? 'Confirmar red' : 'Confirm network'}
           </button>
           <button aria-disabled={busy} onClick={() => checkNetwork()}>{spanish ? 'Buscar redes' : 'Scan networks'}</button>
+          {status.runId && <button aria-disabled={busy} onClick={() => checkNetwork(undefined, false)}>
+            {spanish ? 'Cancelar' : 'Cancel'}
+          </button>}
         </div>
         <p role="status">{guidance()}</p>
       </section>}
@@ -181,8 +197,9 @@ function Dashboard() {
     </div>}
     {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&
       <Invitation url={status.guestUrl} spanish={spanish} />}
-    {status && state !== 'stopped' && <Diagnostics status={status} spanish={spanish} />}
-    {status?.guestUrl && status.address && state !== 'stopped' &&
+    {status && state !== 'stopped' && <Diagnostics
+      status={status} spanish={spanish} confirming={action === 'confirm'} />}
+    {action !== 'confirm' && status?.guestUrl && status.address && state !== 'stopped' &&
       <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address} status={status} spanish={spanish}
         recheck={recheck} />}
     <p role="status">
@@ -195,7 +212,7 @@ function Dashboard() {
     <button disabled={state === 'stopping' || state === 'stopped'} onClick={stop}>
       {spanish ? 'Detener prueba' : 'Stop trial'}
     </button>
-    {status && <Results status={status} spanish={spanish} />}
+    {status && <Results key={status.selection} status={status} spanish={spanish} />}
   </main>
 }
 

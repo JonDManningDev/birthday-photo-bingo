@@ -10,6 +10,12 @@ The dashboard works without configuration. For guest HTTPS place these files und
 
 On each launch, review the physical Wi-Fi or Ethernet adapter and private IPv4 address shown on the local dashboard. Windows' preferred physical default route is recommended when unambiguous. Choose an adapter yourself if routes tie. Select **Confirm network** to recheck the selection and open guest HTTPS on that address. If an adapter is missing, check the connection and choose **Scan networks**. If binding fails, free the port. If certificate checks fail, restore the valid chain and matching key. Confirm again after correcting the problem. Guest access stays off until confirmation succeeds.
 
+### Moving a running trial
+
+Use **Change network** to scan and review the destination. **Cancel** keeps the current listener if its network is still available. If it has disappeared, guest access stays paused. Use **Change network** again when connected. If the selection changes during confirmation, review the new list and confirm again.
+
+Once the dashboard validates the destination, it closes the old guest connections and starts HTTPS on the chosen address. If the port is occupied, free it and confirm again. Keep the trial running to preserve the run code, sessions, completed photos and results. Repeat any interrupted transfers after reconnecting. Use the same printed invitation and check guest connectivity again.
+
 ### Updating an existing party link
 
 For the authorized trial, edit **only the existing A record** in Cloudflare. Match the name and private IPv4 shown on the dashboard. Keep **DNS only** and the **60-second TTL**. Keep the record in place, the same hostname, port, certificate and invitation. The launcher makes read-only DNS queries and does not need Cloudflare credentials. See the [party link procedure](../../docs/operations/network-party-link.md) for initial setup.
