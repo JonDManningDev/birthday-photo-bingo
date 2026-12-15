@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ConnectionProbe } from './probe.js'
 import type { Result } from './types.js'
 import sharp from 'sharp'
 import { photoLimits, verifyPhoto } from '../photo-uploads/verify-photo.js'
@@ -99,5 +100,5 @@ export function createTrial(directory: string) {
 
   const photos = createPhotoService(directory)
   const results: Result[] = []
-  return {runId, sessions, cookie, sessionFor, photos, results}
+  return {runId, sessions, cookie, sessionFor, photos, results, probe: new ConnectionProbe()}
 }

@@ -7,6 +7,7 @@ import type { Duplex } from 'node:stream'
 import { connect, createServer } from 'node:tls'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { registerProbeRoutes } from './probe-routes.js'
 import type { Move } from './move.js'
 import { createDashboardService } from './dashboard/service.js'
 import { registerDashboardRoutes, GuestAccessError, registerGuestRoutes } from './routes.js'
@@ -132,6 +133,11 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
   const priorSessions = sessions.size
   const remote = new Set<GuestSession>()
   const listenerId = randomBytes(16).toString('hex')
+  function isRemote(peer: string) {
+    return !peer.startsWith('127.') && peer !== address
+      && !Object.values(networkInterfaces()).some(entries => entries?.some(entry => entry.address === peer))
+  }
+  registerProbeRoutes(guest, trial, move, listenerId, remote, isRemote)
   guest.post('/api/connect', async (request, reply) => {
     if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
     let session = sessionFor(request.headers.cookie)
@@ -142,10 +148,7 @@ async function startGuest(trial: ReturnType<typeof createTrial>, move: Move,
       sessions.set(token, session)
       reply.header('Set-Cookie', cookie + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400')
     }
-    const peer = request.ip
-    const local = peer.startsWith('127.') || peer === address
-      || Object.values(networkInterfaces()).some(entries => entries?.some(entry => entry.address === peer))
-    if (!local) {
+    if (isRemote(request.ip)) {
       const saved = move.manualSaveMs
       const connected = session
       reply.raw.once('finish', () => {

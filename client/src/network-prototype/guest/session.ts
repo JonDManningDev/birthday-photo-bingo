@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { runProbe, type ProbeState } from './probe'
 import { connectionResult, type RecordResult } from './results'
 
 export type Trial = {
@@ -14,6 +15,8 @@ export function useTrial() {
   const [trial, setTrial] = useState<Trial>()
   const [connection, setConnection] = useState<'checking' | 'connected' | 'failed'>('checking')
   const check = useRef<() => void>(() => {})
+  const [probe, setProbe] = useState<ProbeState>('idle')
+  const toggleProbe = useRef<() => void>(() => {})
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     const lifetime = new AbortController()
@@ -22,7 +25,11 @@ export function useTrial() {
     let checking: AbortController | undefined
     let retries = 0
 
+    let testing: AbortController | undefined
     function clear() {
+      testing?.abort()
+      testing = undefined
+      setProbe('idle')
       work.abort()
       active = undefined
       setMissing(false)
@@ -56,7 +63,30 @@ export function useTrial() {
       return {runId, scope, listener, signal, request, record}
     }
 
+    toggleProbe.current = () => {
+      if (testing) {
+        testing.abort()
+        testing = undefined
+        setProbe('cancelled')
+        return
+      }
+      if (!active) return
+      const controller = new AbortController()
+      testing = controller
+      void runProbe(active, controller.signal, setProbe).then(listener => {
+        if (controller.signal.aborted) return
+        testing = undefined
+        if (listener && active) {
+          active = start(active.runId, active.scope, listener)
+          setTrial(active)
+          setProbe('verified')
+        }
+      })
+    }
+
     async function connect() {
+      if (testing) return
+      setProbe('idle')
       checking?.abort()
       checking = new AbortController()
       const {signal} = checking
@@ -104,8 +134,8 @@ export function useTrial() {
     window.addEventListener('pageshow', event => { if (event.persisted) void connect() }, options)
     window.addEventListener('online', connect, options)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void connect() }, options)
-    return () => { lifetime.abort(); checking?.abort(); work.abort() }
+    return () => { lifetime.abort(); testing?.abort(); checking?.abort(); work.abort() }
   }, [])
 
-  return {trial, connection, missing, reconnect: () => check.current()}
+  return {trial, connection, missing, probe, toggleProbe: () => toggleProbe.current(), reconnect: () => check.current()}
 }

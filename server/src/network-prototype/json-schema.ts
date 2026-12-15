@@ -13,6 +13,19 @@ function fields(properties: Record<string, unknown>) {
   return {type: 'object', additionalProperties: false, required: Object.keys(properties), properties}
 }
 
+const probe = {test: id, runId: {type: 'string', pattern: '^[A-F0-9]{6}$'}}
+const attempt = {...probe, sequence: {type: 'integer', minimum: 1, maximum: 1800}}
+export const probeArm = fields(probe)
+const history = {
+  offset: {type: 'integer', minimum: 0, maximum: 5000},
+  events: {type: 'array', maxItems: 5000, items: fields({
+    kind: {enum: ['attempt', 'failed', 'timeout', 'hidden', 'visible']}, atMs: duration,
+  })},
+}
+export const probeCancel = fields({...probe, ...history})
+export const probeChallenge = fields({...attempt, ...history})
+export const probeReceipt = fields({...attempt, nonce: id})
+
 const fingerprint = fields({bytes: size, sha256: {type: 'string', pattern: '^[a-f0-9]{64}$'}})
 export const confirmation = fields({prepared: fingerprint, downloaded: fingerprint})
 

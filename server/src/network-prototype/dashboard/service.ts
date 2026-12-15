@@ -31,7 +31,7 @@ export async function createDashboardService(
     const preferred = networks.filter(network => network.metric === metric)
     const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
     return {...config, ...listener?.status, changed, recovery, selection: selected?.id, runId: started ? trial.runId : undefined,
-      devices: trial.sessions.size, remoteDevices: pending ? 0 : listener?.remote?.size ?? 0, results: trial.results,
+      probe: trial.probe.status, devices: trial.sessions.size, remoteDevices: pending ? 0 : listener?.remote?.size ?? 0, results: trial.results,
       moves, ...dns?.status,
       networkReady: !pending && listener?.guest?.listening() === true && listener.status.certificate === 'valid' && !!dns?.matches,
       networks: networks.map(({id, adapter, address}) => ({id, adapter, address, recommended: id === recommendation?.id}))}
@@ -41,6 +41,8 @@ export async function createDashboardService(
     return status()
   }
   async function retire() {
+    const previous = moves.at(-1)
+    if (previous) trial.probe.stop(previous)
     dns?.stop()
     dns = undefined
     selected = undefined
@@ -175,6 +177,7 @@ export async function createDashboardService(
     if (saved) {
       if (move.manualSaveMs !== null) return false
       move.manualSaveMs = move.elapsed()
+      trial.probe.dispatch(move, move.manualSaveMs)
     }
     dns.recheck(saved ? 'save' : 'manual')
     return true
@@ -182,6 +185,7 @@ export async function createDashboardService(
 
   async function closeGuest() {
     stopping = true
+    trial.probe.stop()
     shutdown.abort()
     clearInterval(timer)
     dns?.stop()

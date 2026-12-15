@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ProbeControl } from './ProbeControl'
 import { PhotoTransfer } from './PhotoTransfer'
 import { useTrial, type Trial } from './session'
 import { Gallery } from './Gallery'
@@ -16,8 +17,9 @@ function Photos({trial, spanish}: {trial: Trial, spanish: boolean}) {
 
 function Guest() {
   const [spanish, setSpanish] = useState(navigator.language.startsWith('es'))
-  const {trial, connection, missing, reconnect} = useTrial()
+  const {trial, connection, missing, reconnect, probe, toggleProbe} = useTrial()
   const checking = connection === 'checking'
+  const testing = ['starting', 'armed', 'retrying'].includes(probe)
   const connected = connection === 'connected'
   const text = (en: string, es: string) => spanish ? es : en
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
@@ -39,9 +41,10 @@ function Guest() {
           'Comprueba que este código coincida con el de la computadora del anfitrión.')}</p>
       </div>
     </section>
-    <button aria-disabled={checking} onClick={() => !checking && reconnect()}>
+    <button aria-disabled={checking || testing} onClick={() => !checking && !testing && reconnect()}>
       {connected ? text('Reconnect', 'Reconectar') : text('Try again', 'Reintentar')}
     </button>
+    {connected && <ProbeControl state={probe} testing={testing} spanish={spanish} toggle={toggleProbe} />}
     {missing && <p role="alert">{text('Some results did not reach the dashboard.',
       'Algunos resultados no llegaron al panel.')}</p>}
     {trial && <div hidden={!connected}><Photos key={trial.scope} trial={trial} spanish={spanish} /></div>}
