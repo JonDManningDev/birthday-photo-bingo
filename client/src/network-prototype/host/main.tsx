@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Results, type Result } from './Results'
 import { PartyDns, type DnsStatus } from './PartyDns'
+import { CloudflareAccess } from './CloudflareAccess'
 import styles from '../trial.module.css'
 
 type Status = DnsStatus & {
@@ -245,6 +246,7 @@ function Dashboard() {
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics
       status={status} spanish={spanish} confirming={hideEvidence} />}
+    {status?.guestUrl && state !== 'stopped' && <CloudflareAccess spanish={spanish} />}
     {status?.guestUrl && status.address && state !== 'stopped' &&
       <div className={hideEvidence ? styles.skeleton : undefined} aria-hidden={hideEvidence} inert={hideEvidence}>
         <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address}

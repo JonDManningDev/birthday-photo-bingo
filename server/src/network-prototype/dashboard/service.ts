@@ -1,4 +1,5 @@
 import { Move } from '../move.js'
+import { checkCloudflare } from './cloudflare.js'
 import { monitorDns } from '../dns.js'
 import { createNetworkScanner } from '../networks.js'
 import type { Configuration, Listener, Settings } from '../types.js'
@@ -190,5 +191,9 @@ export async function createDashboardService(
     trial.sessions.clear()
     await trial.photos.close()
   }
-  return {readStatus, confirm, recheck, closeGuest}
+  function checkAccess() {
+    if (config.settings !== 'configured') return {state: 'unexpected'}
+    return checkCloudflare(options.directory, new URL(config.guestUrl).hostname, shutdown.signal)
+  }
+  return {readStatus, confirm, recheck, closeGuest, checkAccess}
 }

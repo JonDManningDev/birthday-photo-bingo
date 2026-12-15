@@ -108,6 +108,10 @@ export function registerGuestRoutes<T extends RawServerBase>(
 
 export function registerDashboardRoutes(dashboard: FastifyInstance, service: Awaited<ReturnType<typeof createDashboardService>>) {
   dashboard.get('/api/status', () => service.readStatus())
+  dashboard.post('/api/cloudflare/check', {schema: {querystring: noQuery}}, async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    return service.checkAccess()
+  })
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {schema: networkConfirmation}, async (request, reply) => {
     const status = await service.confirm(request.body.id, request.headers['x-network-selection']?.toString())
     return status ?? reply.code(409).send({code: 'unavailable', requestId: request.id})
