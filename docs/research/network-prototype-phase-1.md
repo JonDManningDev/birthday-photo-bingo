@@ -2,7 +2,7 @@
 
 Can an ordinary guest browser scan the [prototype party link](local-party-network.md#approved-prototype-scope), open this Windows computer over trusted HTTPS, and send and recover a disposable photo without special configuration? Test one network first. Preserve the results from each step so a failed connection can be distinguished from a failed photo transfer.
 
-The [standalone prototype](../../scripts/network-prototype/README.md) is implemented. The [party link evidence](../operations/network-party-link.md#evidence-from-december-14-2026) records cookie scope, DNS publication and resolver checks, certificate issuance, QR decoding and host-side TLS. The live device trial and portability decision remain pending.
+The [standalone prototype](../../scripts/network-prototype/README.md) is implemented. The [party link evidence](../operations/network-party-link.md#evidence-from-december-14-2026) records cookie scope, DNS publication and resolver checks, certificate issuance, QR decoding and host-side TLS. The [live trial](#live-results-on-december-15-2026) passed on one network. Proceed to portability with the physical invitation check carried forward.
 
 ## Prototype boundaries
 
@@ -36,21 +36,54 @@ Run `npm run prototype:network` from the root to build the frontend, validate co
 5. **Photo proof.** Compare the byte count and SHA-256 digest of the device-prepared JPEG immediately before upload, the file read back from disk on the host and the gallery file downloaded by the guest. All three must match. Verify the Sharp thumbnail separately. The original camera file and the thumbnail are different representations and fall outside the digest comparison.
 6. **Rehearsal and handoff.** Run automated browser and API checks before device testing. Stop both listeners and automatically remove test photos and thumbnails after the run. Retain the protected certificate, hostname and QR for Phase 2. Remove the trial address when no longer needed.
 
-## Live verification still required
+## Live results on December 15, 2026
 
-Use the [existing configuration and invitation](../operations/network-party-link.md#prove-a-fresh-guest-connection) for this trial. Confirm the default resolver works before scanning. Exercise both languages through the browser controls. Record failure, retry, session restoration and cleanup separately from the automated loopback checks.
+**Proceed to Phase 2.** The iPhone reached this Windows 11 x64 host over one internet-connected Wi-Fi network with ordinary Safari trust. English and Spanish photo transfers, private retrieval, integrity, restoration and cleanup passed. For [#84](https://github.com/JonDManningDev/birthday-photo-bingo/issues/84) and [#76](https://github.com/JonDManningDev/birthday-photo-bingo/issues/76), the owner accepted the phone's on-screen QR scan and the [separate print-layout decode](../operations/network-party-link.md#evidence-from-december-14-2026). Scanning a physical printout remains unverified. Use the **same paper invitation on both networks** in [Phase 2](local-party-network.md#approved-prototype-scope).
 
-| Check | iPhone 14 Safari, primary | BlueStacks Chrome, supplementary |
+The automated checks passed before the device rehearsal. `npm run test:prototype:network` passed 26 of 26 tests and `npm run verify` passed type checking, lint, tests and builds.
+
+### Device observations
+
+The host resolver matched the selected Wi-Fi address, the certificate passed validation and the process serving the dashboard owned the HTTPS listener on that address at TCP 443. The operator confirmed fresh sessions, normal certificate checks without warnings or special setup, and the current dashboard code on both guest screens.
+
+| Check | iPhone 14 Safari, primary | BlueStacks Android Pie 64-bit Chrome, supplementary |
 | --- | --- | --- |
-| Scan QR and establish ordinary browser trust | Required | Required |
-| Camera submissions | Two | Two where supported |
-| Library submissions | Two | Two |
-| Thumbnail display and three matching gallery digests | Every upload | Every upload |
-| Reopen and retrieve with the same session | Required | Required |
-| Deny another session access to gallery and thumbnail | Required | Required |
+| Entry | Scanned the on-screen QR. Safari connected over the LAN. | USB camera scan produced no navigation. Cause unknown. Pasting the party link worked. Chrome connected from the host computer. |
+| English and Spanish | Used both languages. One rear camera photo, one front camera photo and two from the library. | Used both languages. Two USB camera photos and two from the library. |
+| Private retrieval | All four gallery JPEGs verified and all four thumbnails displayed. | All four gallery JPEGs verified and all four thumbnails displayed. No iPhone photos appeared. |
+| Close and reopen | The same session recovered all four photos. | The same session recovered all four photos. |
+| Separate session | Private Browsing opened an empty gallery. Direct gallery and thumbnail requests both returned `not_found`. | Incognito opened an empty gallery and denied both direct image requests. |
+| Original session after denial | Photos remained accessible. | Photos remained accessible. |
 
-Record device, browser, network, trust outcome, available DNS and connection timings, original and JPEG sizes, conversion attempts and duration, upload duration and throughput, retrieval time and integrity results. Exclude user interaction. Distinguish cached and unavailable measurements. Keep photo contents, private keys and session credentials out of the results.
+The emulator supplied browser and camera coverage only. Its QR navigation remains unverified. The iPhone provided the evidence for guest Wi-Fi reachability.
 
-## Decision after the trial
+### Dashboard evidence
 
-Proceed to portability once the iPhone reaches the correct host with ordinary trust, the bilingual photo round trip succeeds, unauthorized reads fail and cleanup is verified. Record emulator limitations separately. A DNS answer alone, an ignored TLS warning or a successful loopback test cannot satisfy the connection check.
+The [sanitized snapshot](network-trial.json) was saved from the local dashboard API in the [Save results format](../../scripts/network-prototype/README.md#read-and-keep-the-results) and checked against the live results before shutdown. The trust field reflects the operator's observations. The 36 reports cover eight connections, eight verified uploads, 20 thumbnail displays including repeat views, zero reported failures and zero retries. The emulator scan produced no dashboard report.
+
+| Session | Route | Connections | Verified photos | Thumbnail displays |
+| --- | --- | ---: | --- | ---: |
+| 1 · Safari | LAN | 2 | 1–4 | 8 |
+| 2 · Safari Private Browsing | LAN | 1 | None | 0 |
+| 3 · Chrome on BlueStacks | Host | 3 | 1–4 | 12 |
+| 4 · Desktop Chrome | Host | 1 | None | 0 |
+| 5 · Chrome Incognito on BlueStacks | Host | 1 | None | 0 |
+
+Five sessions include two remote sessions on one phone. The desktop session supplied no device evidence. For each verified upload, the prepared JPEG, stored file read back from disk and downloaded gallery JPEG matched in both byte count and SHA-256. Each took one compression attempt and stayed below 2 MiB.
+
+| Measurement | iPhone | BlueStacks |
+| --- | ---: | ---: |
+| Original bytes | 1,757,503–3,488,715 | 57,140–730,095 |
+| Prepared JPEG bytes | 697,525–1,220,355 | 34,775–124,153 |
+| Preparation (ms) | 80–1,154 | 21.8–49.2 |
+| Upload (ms) | 63–148 | 8.6–13.7 |
+| Upload throughput (MB/s, decimal) | 7.81–17.25 | 4.04–10.61 |
+| Download (ms) | 66–95 | 3.7–5.1 |
+
+These ranges exclude time choosing photos. The first Safari connection reported cached or reused DNS, 14 ms for TCP + TLS and 10 ms for the run check. Safari Private Browsing measured 251 ms, 26 ms and 6 ms respectively. The snapshot retains each observation, including cached or reused timings where no separate duration could be measured.
+
+### Shutdown and remaining risks
+
+The first PowerShell stop request used an unsupported media type. The trial remained active and its results were unchanged. A bodyless dashboard stop request with the dashboard origin returned HTTP 204. The process exited, ending the five in-memory sessions, and neither TCP listener remained. The sole temporary folder containing eight JPEGs and eight thumbnails disappeared automatically. No temporary transfers remained.
+
+The protected settings, certificate chain, private key and QR remained in place with unchanged modification times. The DNS record was left intact. Recheck certificate validity before moving networks. This run leaves address propagation, resolver filtering, guest isolation and reconnection timing on a second network untested.

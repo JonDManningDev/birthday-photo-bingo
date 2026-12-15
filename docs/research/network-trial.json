@@ -1,0 +1,377 @@
+{
+  "savedAt": "2026-12-15T17:29:37.034Z",
+  "settings": "configured",
+  "dns": "match",
+  "certificate": "valid",
+  "listener": "ready",
+  "trust": "ordinary",
+  "verified": 8,
+  "failures": 0,
+  "retries": 0,
+  "results": [
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 10,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": 14,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 1757503,
+        "preparedBytes": 697525,
+        "compressionAttempts": 1,
+        "compressionMs": 125,
+        "uploadMs": 75,
+        "bytesPerSecond": 9300333.333333334,
+        "integrity": "verified",
+        "retrievalMs": 66
+      },
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 1912419,
+        "preparedBytes": 1087056,
+        "compressionAttempts": 1,
+        "compressionMs": 80,
+        "uploadMs": 63,
+        "bytesPerSecond": 17254857.14285714,
+        "integrity": "verified",
+        "retrievalMs": 84
+      },
+      "retries": 0,
+      "photo": 2,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 3380114,
+        "preparedBytes": 1156553,
+        "compressionAttempts": 1,
+        "compressionMs": 131,
+        "uploadMs": 148,
+        "bytesPerSecond": 7814547.297297297,
+        "integrity": "verified",
+        "retrievalMs": 95
+      },
+      "retries": 0,
+      "photo": 3,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 3,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 3488715,
+        "preparedBytes": 1220355,
+        "compressionAttempts": 1,
+        "compressionMs": 1154,
+        "uploadMs": 79,
+        "bytesPerSecond": 15447531.64556962,
+        "integrity": "verified",
+        "retrievalMs": 86
+      },
+      "retries": 0,
+      "photo": 4,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 4,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 9,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 3,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 4,
+      "number": 1,
+      "network": "lan"
+    },
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 6,
+      "retries": 0,
+      "dns": 251,
+      "connect": 26,
+      "number": 2,
+      "network": "lan"
+    },
+    {
+      "stage": "connection",
+      "device": "Android",
+      "browser": "Chrome",
+      "exchangeMs": 3.8000000000174623,
+      "retries": 0,
+      "dns": 93.10000000000582,
+      "connect": 5.699999999982538,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 709628,
+        "preparedBytes": 112242,
+        "compressionAttempts": 1,
+        "compressionMs": 40.600000000034925,
+        "uploadMs": 11.899999999965075,
+        "bytesPerSecond": 9432100.840363815,
+        "integrity": "verified",
+        "retrievalMs": 3.7000000000116415
+      },
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 730095,
+        "preparedBytes": 121806,
+        "compressionAttempts": 1,
+        "compressionMs": 27.600000000034925,
+        "uploadMs": 13.699999999953434,
+        "bytesPerSecond": 8890948.905139709,
+        "integrity": "verified",
+        "retrievalMs": 5.100000000034925
+      },
+      "retries": 0,
+      "photo": 2,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 673606,
+        "preparedBytes": 124153,
+        "compressionAttempts": 1,
+        "compressionMs": 49.199999999953434,
+        "uploadMs": 11.700000000011642,
+        "bytesPerSecond": 10611367.521356963,
+        "integrity": "verified",
+        "retrievalMs": 5
+      },
+      "retries": 0,
+      "photo": 3,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 3,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "verified",
+      "measurements": {
+        "originalBytes": 57140,
+        "preparedBytes": 34775,
+        "compressionAttempts": 1,
+        "compressionMs": 21.79999999998836,
+        "uploadMs": 8.600000000034925,
+        "bytesPerSecond": 4043604.6511463695,
+        "integrity": "verified",
+        "retrievalMs": 3.900000000023283
+      },
+      "retries": 0,
+      "photo": 4,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 4,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "connection",
+      "device": "Desktop",
+      "browser": "Chrome",
+      "exchangeMs": 2.1000000089406967,
+      "retries": 0,
+      "dns": 87.29999999701977,
+      "connect": 3.2000000029802322,
+      "number": 4,
+      "network": "host"
+    },
+    {
+      "stage": "connection",
+      "device": "Android",
+      "browser": "Chrome",
+      "exchangeMs": 3.099999999976717,
+      "retries": 0,
+      "dns": 87.20000000006985,
+      "connect": 3,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 3,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 4,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "connection",
+      "device": "Android",
+      "browser": "Chrome",
+      "exchangeMs": 3,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 1,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 2,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 3,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "displayed",
+      "retries": 0,
+      "photo": 4,
+      "number": 3,
+      "network": "host"
+    },
+    {
+      "stage": "connection",
+      "device": "Android",
+      "browser": "Chrome",
+      "exchangeMs": 2.300000000046566,
+      "retries": 0,
+      "dns": 77.09999999997672,
+      "connect": 5.900000000023283,
+      "number": 5,
+      "network": "host"
+    }
+  ]
+}

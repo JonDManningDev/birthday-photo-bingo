@@ -1,6 +1,6 @@
 # Local party network feasibility
 
-December 14, 2026. This investigation informed the [registration and certificate decision](../adr/0009-party-link-registration.md). The initial target is existing internet-connected Wi-Fi with a local host computer. DNS and registration service implementation choices remain open pending the prototype. The [standalone prototype](../../scripts/network-prototype/README.md) is implemented. See the [party link evidence](../operations/network-party-link.md#evidence-from-december-14-2026) for the current manual DNS, certificate and host-side connection results. The live device trial remains pending.
+Updated December 15, 2026. This investigation informed the [registration and certificate decision](../adr/0009-party-link-registration.md). The initial target is existing internet-connected Wi-Fi with a local host computer. DNS and registration service implementation choices remain open pending the prototype. The [standalone prototype](../../scripts/network-prototype/README.md) is implemented. See the [party link evidence](../operations/network-party-link.md#evidence-from-december-14-2026) for the current manual DNS, certificate and host-side connection results. The [live iPhone trial](network-prototype-phase-1.md#live-results-on-december-15-2026) passed. Proceed to Phase 2.
 
 ## Approved prototype scope
 
@@ -10,8 +10,8 @@ Use one disposable installation hostname under `play.thecrowdedtable.app` after 
 
 | Phase | Evidence required |
 | --- | --- |
-| 1. Connectivity | Manually prepare one DNS-only address with a 60-second TTL. Rehearse DNS-01 against staging, then use a trusted production certificate. Prove a normal browser opens the QR without a warning or certificate installation and retrieves a verified local photo privately. See the [Phase 1 plan](network-prototype-phase-1.md). |
-| 2. Portability | Move the host between ordinary networks. Try the same QR with fresh and returning browsers. Measure address update to successful reconnection, targeting two minutes. |
+| 1. Connectivity | Manually prepare one DNS-only address with a 60-second TTL. Rehearse DNS-01 against staging, then use a trusted production certificate. Prove a normal browser opens the QR without a warning or certificate installation and retrieves a verified local photo privately. See the [Phase 1 procedure and results](network-prototype-phase-1.md). |
+| 2. Portability | Move the host between ordinary networks. Scan the same physical printout on both networks with fresh and returning browsers. Phase 1 verified the on-screen scan and decoded the print layout separately. Measure address update to successful reconnection, targeting two minutes. |
 | 3. Resilience | Check continuing local play during an internet interruption, automatic recovery after restoration, filtering and isolation failures, and 20 concurrent simulated uploads with verified results. |
 | 4. Automation | Prove automatic enrollment, isolation between installations and renewal with an unchanged QR. Restrict the registration service's DNS authority to the party namespace before enabling automated changes. Evaluate external delegation separately from Worker hosting. |
 
