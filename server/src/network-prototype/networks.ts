@@ -50,16 +50,16 @@ $rows = foreach ($card in Get-NetAdapter) {
 ConvertTo-Json -InputObject @($rows) -Compress
 `
 
-async function windowsNetworks(): Promise<Network[]> {
+async function windowsNetworks(signal?: AbortSignal): Promise<Network[]> {
   const {stdout} = await promisify(execFile)('powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', inventory], {windowsHide: true, timeout: 12000})
+    ['-NoProfile', '-NonInteractive', '-Command', inventory], {windowsHide: true, timeout: 12000, signal})
   return JSON.parse(stdout)
 }
 
-export async function scanNetworks({directory, loopback}: {directory: string, loopback: boolean}) {
+export async function scanNetworks({directory, loopback}: {directory: string, loopback: boolean}, signal?: AbortSignal) {
   const networks: Network[] = loopback
-    ? JSON.parse(await readFile(join(directory, 'loopback.json'), 'utf8'))
-    : await windowsNetworks()
+    ? JSON.parse(await readFile(join(directory, 'loopback.json'), {encoding: 'utf8', signal}))
+    : await windowsNetworks(signal)
   const allowed = loopback ? /^127\./ : /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/
   return networks.filter(network => network.connected && network.physical
     && (network.interfaceType === 6 || network.interfaceType === 71)

@@ -212,7 +212,7 @@ function Dashboard() {
     <button disabled={state === 'stopping' || state === 'stopped'} onClick={stop}>
       {spanish ? 'Detener prueba' : 'Stop trial'}
     </button>
-    {status && <Results key={status.selection} status={status} spanish={spanish} />}
+    {status && state !== 'stopped' && <Results key={status.selection} status={status} spanish={spanish} />}
   </main>
 }
 
