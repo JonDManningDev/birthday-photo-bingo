@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Results, type Result } from './Results'
+import { PartyDns, type DnsStatus } from './PartyDns'
 import styles from '../trial.module.css'
 
-type Status = {
+type Status = DnsStatus & {
   networks: {id: string, adapter: string, address: string, recommended: boolean}[]
   changed: boolean
   settings: 'configured' | 'missing' | 'invalid'
@@ -16,7 +17,6 @@ type Status = {
   address?: string
   port?: number
   guestUrl?: string
-  dns?: 'match' | 'mismatch' | 'unavailable'
   certificate?: 'valid' | 'invalid'
   listener?: 'ready' | 'bind-failed' | 'off'
 }
@@ -40,11 +40,6 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     invalid: text('Check HOSTNAME and PORT in settings.env', 'Revisa HOSTNAME y PORT en settings.env'),
     configured: text('Configured', 'Configurado'),
   }
-  const dns = {
-    match: text('Matches the selected address', 'Coincide con la dirección seleccionada'),
-    mismatch: text('Resolves to another address', 'Apunta a otra dirección'),
-    unavailable: text('Lookup failed', 'Falló la consulta'),
-  }
   const certificate = {
     valid: text('Name and dates valid', 'Nombre y fechas válidos'),
     invalid: text('Check certificate, name, dates and key', 'Revisa el certificado, nombre, fechas y clave'),
@@ -66,8 +61,6 @@ function Diagnostics({ status, spanish }: { status: Status, spanish: boolean }) 
     <dd>{status.port ?? '—'}</dd>
     <dt>{text('Party link', 'Enlace de la fiesta')}</dt>
     <dd>{status.guestUrl ?? '—'}</dd>
-    <dt>DNS</dt>
-    <dd>{status.dns ? dns[status.dns] : unchecked}</dd>
     <dt>{text('Certificate', 'Certificado')}</dt>
     <dd>{status.certificate ? certificate[status.certificate] : unchecked}</dd>
     <dt>HTTPS</dt>
@@ -148,6 +141,14 @@ function Dashboard() {
     return spanish ? 'Confirma la red antes de dar acceso a los invitados.' : 'Confirm the network before opening guest access.'
   }
 
+  async function recheck() {
+    if (busy || state !== 'running') return
+    setBusy(true)
+    const response = await fetch('/api/recheck', {method: 'POST'}).catch(() => null)
+    if (!response?.ok) setState(current => current === 'running' ? 'error' : current)
+    setBusy(false)
+  }
+
   async function stop() {
     setState('stopping')
     const response = await fetch('/api/stop', { method: 'POST' }).catch(() => null)
@@ -181,6 +182,9 @@ function Dashboard() {
     {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics status={status} spanish={spanish} />}
+    {status?.guestUrl && status.address && state !== 'stopped' &&
+      <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address} status={status} spanish={spanish}
+        recheck={recheck} />}
     <p role="status">
       {!status && state === 'running' && (spanish ? 'Comprobando…' : 'Checking…')}
       {state === 'stopped' && (spanish ? 'Prueba detenida' : 'Trial stopped')}

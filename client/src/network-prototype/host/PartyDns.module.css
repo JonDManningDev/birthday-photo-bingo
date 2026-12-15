@@ -1,0 +1,13 @@
+.heading {
+  display: grid;
+}
+
+.heading::before,
+.heading span {
+  grid-area: 1 / 1;
+}
+
+.heading::before {
+  visibility: hidden;
+  content: attr(data-reserve);
+}

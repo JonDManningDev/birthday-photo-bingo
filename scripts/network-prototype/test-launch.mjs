@@ -137,6 +137,7 @@ test('the HTTPS guest and host remain separate and release both ports on stop', 
   assert.equal((await status()).dns, 'match')
   assert.equal((await status()).guestUrl, settings.url)
   assert.equal(await guest(settings, '/'), 200)
+  assert.equal((await fetch(origin + '/api/recheck', {method: 'POST'})).status, 403)
   for (const path of ['/api/status', '/api/stop', '/key.pem', '/settings.env']) {
     assert.equal(await guest(settings, path), 404)
   }
@@ -170,6 +171,7 @@ test('a wrong-host certificate is reported independently of DNS and never served
   const status = await (await fetch(origin + '/api/status')).json()
   assert.equal(status.certificate, 'invalid')
   assert.equal(status.dns, 'match')
+  assert.equal(status.networkReady, false)
   assert.equal(status.listener, 'off')
   await assert.rejects(guest(settings, '/'))
   const browser = await chromium.launch({channel: 'chrome'})
@@ -206,6 +208,7 @@ test('an occupied port leaves bilingual connection diagnostics, retry and stop a
   await page.getByText('Nombre y fechas válidos').waitFor()
   await page.getByRole('button', {name: 'English'}).click()
   await page.getByText('Could not bind port').waitFor()
+  await page.getByText('Network update pending').waitFor()
   await page.getByText('Matches the selected address').waitFor()
   await page.getByText(/Free the port/).waitFor()
   await new Promise(resolve => blocker.close(resolve))

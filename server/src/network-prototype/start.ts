@@ -1,10 +1,10 @@
 import { randomBytes, X509Certificate } from 'node:crypto'
-import { lookup } from 'node:dns/promises'
 import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import fastify, { type FastifyInstance, type RawServerBase } from 'fastify'
+import { monitorDns } from './dns.js'
 import { GuestAccessError, registerGuestRoutes } from './routes.js'
 import { scanNetworks } from './networks.js'
 import type { GuestSession } from './service.js'
@@ -53,10 +53,7 @@ async function startGuest(directory: string, bundle: Bundle, config: Configurati
   const guestUrl = new URL(config.guestUrl)
   const hostname = guestUrl.hostname
   const interfaces = Object.entries(networkInterfaces())
-  const dns = await lookup(hostname, {family: 4, all: true})
-    .then(records => records.every(record => record.address === address) ? 'match' : 'mismatch')
-    .catch(() => 'unavailable')
-  const status = { settings: 'configured', address, adapter, port, guestUrl: guestUrl.origin, dns }
+  const status = {...config, address, adapter}
   let guest
   try {
     const cert = await file('chain.pem')
@@ -137,17 +134,22 @@ export async function startNetworkPrototype(options: { directory: string, host: 
     }
   })
   serve(dashboard, options.host)
+  let dns: ReturnType<typeof monitorDns> | undefined
   function status() {
     const metric = Math.min(...networks.map(network => network.metric ?? Infinity))
     const preferred = networks.filter(network => network.metric === metric)
     const recommendation = networks.length === 1 ? networks[0] : preferred.length === 1 ? preferred[0] : undefined
     return {...config, ...trial?.status, ...trial?.counts, results: trial?.results, changed,
+      ...dns?.status,
+      networkReady: !!trial?.guest?.server.listening && trial.status.certificate === 'valid' && !!dns?.matches,
       networks: networks.map(({id, adapter, address}) => ({id, adapter, address, recommended: id === recommendation?.id}))}
   }
   dashboard.get('/api/status', async () => status())
   async function select(config: Configuration, chosen?: (typeof networks)[number]) {
     const fresh = await scanNetworks(options).catch(() => [])
     if (stopping) return
+    dns?.stop()
+    dns = undefined
     if (!chosen || !fresh.some(current => current.guid === chosen.guid && current.adapter === chosen.adapter
       && current.address === chosen.address && current.profile === chosen.profile)) {
       networks = fresh
@@ -156,6 +158,7 @@ export async function startNetworkPrototype(options: { directory: string, host: 
       return
     }
     changed = false
+    dns = monitorDns(new URL(config.guestUrl).hostname, chosen.address)
     trial = await startGuest(options.directory, options.guest, config, chosen)
   }
   dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {
@@ -175,9 +178,16 @@ export async function startNetworkPrototype(options: { directory: string, host: 
   })
   async function closeGuest() {
     stopping = true
+    dns?.stop()
     await pending
     await trial?.guest?.close()
   }
+  dashboard.post('/api/recheck', async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    if (!dns || pending || stopping) return reply.code(409).send({code: 'unavailable', requestId: request.id})
+    dns.recheck()
+    return reply.code(204).send()
+  })
   const stop = async () => {
     await closeGuest()
     await dashboard.close()
