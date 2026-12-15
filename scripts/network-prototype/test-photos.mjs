@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { request } from 'node:https'
 import { join } from 'node:path'
+import { json } from 'node:stream/consumers'
 import { test } from 'node:test'
 import sharp from 'sharp'
 import { launch, trial, trialBrowser } from './fixture.mjs'
@@ -20,7 +21,6 @@ test('the trial rejects unexpected bodies and returns opaque request-specific er
     [await send('/api/results', cookie, {stage: 'secret'}), 400, 'invalid_request'],
     [await send('/api/connect', cookie, {secret: true}), 400, 'invalid_request'],
     [await send(path, cookie, jpeg), 400, 'invalid_request'],
-    [await send('/api/photos', cookie, Buffer.alloc(2097153)), 413, 'request_too_large'],
   ]) {
     assert.equal(response.status, status)
     const error = JSON.parse(response.data)
@@ -34,6 +34,28 @@ test('the trial rejects unexpected bodies and returns opaque request-specific er
   assert.equal(stop.status, 400)
   assert.equal((await stop.json()).code, 'invalid_request')
   assert.equal((await fetch(origin + '/api/status')).status, 200)
+})
+
+test('the guest listener rejects oversized JPEGs by declared length and streamed bytes', async t => {
+  const {ca, url, connect} = await trial(t)
+  const cookie = await connect()
+  const size = 2 * 1024 * 1024 + 1
+  const ids = new Set()
+  for (const mode of ['declared', 'chunked']) {
+    const headers = {origin: url, cookie, 'content-type': 'image/jpeg'}
+    if (mode === 'declared') headers['content-length'] = size
+    const upload = request(url + '/api/photos', {ca, method: 'POST', headers, signal: AbortSignal.timeout(5000)})
+    // Fastify closes after rejecting an oversized Content-Length. Sending the body
+    // then races the 413 response. Exercise the byte limit separately without a length.
+    if (mode === 'chunked') upload.write(Buffer.alloc(size))
+    upload.end()
+    const [response] = await once(upload, 'response')
+    assert.equal(response.statusCode, 413, mode)
+    const error = await json(response)
+    assert.deepEqual(error, {code: 'request_too_large', requestId: error.requestId})
+    assert.ok(error.requestId && !ids.has(error.requestId))
+    ids.add(error.requestId)
+  }
 })
 
 test('an uploaded JPEG is served unchanged from temporary storage until shutdown', async t => {
@@ -86,7 +108,6 @@ test('only verified guests can submit gallery JPEGs and direct links are private
     }
   }
   assert.equal((await send('/api/photos', owner, jpeg.subarray(0, 64))).status, 400)
-  assert.equal((await send('/api/photos', owner, Buffer.alloc(2097153))).status, 413)
   const metadata = await sharp(jpeg).withMetadata().jpeg().toBuffer()
   assert.equal((await send('/api/photos', owner, metadata)).status, 400)
 })

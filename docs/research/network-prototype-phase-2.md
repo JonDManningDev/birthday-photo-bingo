@@ -4,7 +4,7 @@
 
 ## Prepare
 
-On December 15, 2026 at `5dc8ea3`, `npm.cmd run test:prototype:network` passed 48/49, then 49/49 unchanged. The unexpected request body test had one unexplained `ECONNRESET`. `npm.cmd run verify` passed type checks, lint, tests and both builds. Repeat both commands from the root if the implementation changes.
+On December 15, 2026 at `5dc8ea3`, `npm.cmd run test:prototype:network` passed 48/49, then 49/49 unchanged. The `ECONNRESET` reproduced when the test kept sending a photo after Fastify rejected its declared size. Checking the declared size and streamed byte limit separately gave 50/50 passes. `npm.cmd run verify` passed type checks, lint, tests and both builds. Repeat both commands from the root if the implementation changes.
 
 A and B are separate home Wi-Fi routers on the same ISP. They may share upstream DNS. Verify internet access and distinct Windows host private IPv4 addresses. If identical, record the blocker and repeat with a different address.
 
