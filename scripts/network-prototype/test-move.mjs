@@ -4,11 +4,7 @@ import { createConnection, createServer } from 'node:net'
 import { connect as connectTls } from 'node:tls'
 import sharp from 'sharp'
 import { test } from 'node:test'
-import { setNetworks, trial, trialBrowser } from './fixture.mjs'
-
-const home = {adapter: 'Wi-Fi', guid: 'wifi', address: '127.0.0.1', profile: 'A', interfaceType: 71,
-  connected: true, physical: true, metric: 8}
-const venue = {...home, adapter: 'Ethernet', guid: 'wire', interfaceType: 6, address: '127.0.0.2', profile: 'B'}
+import { home, setNetworks, trial, trialBrowser, venue } from './fixture.mjs'
 
 async function dashboard(t, options) {
   const setup = await trial(t, options)
@@ -108,6 +104,34 @@ test('a move releases connections even before a guest finishes its TLS handshake
   }
 })
 
+test('a lost move response keeps readiness hidden until the host retrieves current status', async t => {
+  const {host, directory, click, status} = await dashboard(t)
+  await setNetworks(directory, [home, venue])
+  await click('Change network')
+  await host.getByRole('radio', {name: /Ethernet/}).check()
+  await host.getByText('Network ready').waitFor()
+  const release = Promise.withResolvers()
+  await host.route('**/api/network/confirm', async route => {
+    await route.fetch()
+    await release.promise
+    await route.abort()
+  }, {times: 1})
+  const stop = host.getByRole('button', {name: 'Stop trial'})
+  const top = await stop.evaluate(button => button.offsetTop)
+  await click('Confirm network')
+  await host.getByText('Checking network…').waitFor()
+  const pending = await stop.evaluate(button => button.offsetTop)
+  release.resolve()
+  await host.getByText('Connection failed').waitFor()
+  assert.equal((await status()).address, venue.address)
+  assert.ok(!await host.getByText('Network ready').isVisible())
+  assert.ok(!await host.getByText('Listening', {exact: true}).isVisible())
+  assert.equal(pending, top)
+  await click('Try again')
+  await host.getByText('Network update pending').waitFor()
+  await host.getByText('127.0.0.2', {exact: true}).waitFor()
+})
+
 test('a changed destination requires fresh review and late dashboard actions cannot affect its replacement', async t => {
   const {origin, host, directory, send, click, status} = await dashboard(t)
   await setNetworks(directory, [home, venue])
@@ -192,6 +216,7 @@ test('a reused adapter and address require fresh approval for a different or unr
   const owner = await connect()
   const before = await status()
   await setNetworks(directory, [{...home, profile: 'B'}])
+  await assert.rejects(send('/api/gallery', owner))
   await host.getByText(/Network changed or unrecognized/).waitFor()
   await assert.rejects(send('/'))
   assert.equal((await status()).networkReady, false)
@@ -210,7 +235,7 @@ test('a reused adapter and address require fresh approval for a different or unr
   await host.getByText('Red lista').waitFor()
   assert.equal((await status()).runId, before.runId)
   assert.equal((await send('/api/gallery', owner)).status, 200)
-  await setNetworks(directory, [{...home, profile: ''}])
+  await setNetworks(directory, [{...home, profile: '', networkId: 'unrecognized'}])
   await host.getByText(/La red cambió o no se reconoce/).waitFor()
   await assert.rejects(send('/'))
   await click('Cambiar red')
@@ -218,9 +243,26 @@ test('a reused adapter and address require fresh approval for a different or unr
   await host.getByText('Red lista').waitFor()
   await setNetworks(directory, [])
   await host.getByText(/Red desconectada/).waitFor()
-  await setNetworks(directory, [{...home, profile: ''}])
+  await setNetworks(directory, [{...home, profile: '', networkId: 'unrecognized'}])
   await host.getByText(/La red cambió o no se reconoce/).waitFor()
   await assert.rejects(send('/'))
+})
+
+test('without a profile, confirmation covers only the reviewed Windows network ID', async t => {
+  const {origin, send, directory} = await trial(t, {confirm: false})
+  const post = async body => (await fetch(origin + '/api/network/confirm', {
+    method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body),
+  })).json()
+  await setNetworks(directory, [{...home, profile: '', networkId: 'first'}])
+  const review = await post({})
+  const current = await post({id: review.networks[0].id})
+  assert.equal((await send('/')).status, 200)
+  await setNetworks(directory, [{...home, profile: '', networkId: 'second'}])
+  await assert.rejects(send('/'))
+  const after = await (await fetch(origin + '/api/status')).json()
+  assert.equal(after.networkReady, false)
+  assert.equal(after.remoteDevices, 0)
+  assert.notEqual(after.selection, current.selection)
 })
 
 test('disconnect during automatic recovery leaves HTTPS off until a new review or a known network returns', async t => {

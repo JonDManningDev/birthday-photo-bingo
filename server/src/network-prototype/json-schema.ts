@@ -3,6 +3,11 @@ const timing = {anyOf: [duration, {enum: ['cached-or-reused', 'unavailable']}]}
 const size = {type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER}
 const id = {type: 'string', format: 'uuid'}
 const retry = {type: 'integer', minimum: 0, maximum: 1}
+export const noQuery = {type: 'object', additionalProperties: false}
+export const networkConfirmation = {
+  querystring: noQuery,
+  body: {type: 'object', additionalProperties: false, properties: {id: {type: 'string', minLength: 1}}},
+}
 
 function fields(properties: Record<string, unknown>) {
   return {type: 'object', additionalProperties: false, required: Object.keys(properties), properties}

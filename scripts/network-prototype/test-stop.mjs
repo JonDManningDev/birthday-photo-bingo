@@ -3,11 +3,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { configure, launch, setNetworks, trialBrowser, trialDirectory } from './fixture.mjs'
-
-const home = {adapter: 'Wi-Fi', guid: 'wifi', address: '127.0.0.1', profile: 'A', interfaceType: 71,
-  connected: true, physical: true, metric: 8}
-const venue = {...home, adapter: 'Ethernet', guid: 'wire', interfaceType: 6, address: '127.0.0.2', profile: 'B'}
+import { home, configure, launch, setNetworks, trialBrowser, trialDirectory, venue } from './fixture.mjs'
 
 async function released(host, port) {
   const probe = createServer().listen(port, host)

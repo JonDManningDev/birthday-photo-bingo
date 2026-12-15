@@ -2,12 +2,11 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, launch, setNetworks, trialBrowser, trialDirectory, trialRequests } from './fixture.mjs'
+import { configure, dnsPublisher, home, launch, setNetworks, trialBrowser, trialDirectory, trialRequests, venue } from './fixture.mjs'
 
 async function dashboard(t) {
   const directory = await trialDirectory(t)
-  const match = ['127.0.0.1']
-  const publish = changes => writeFile(join(directory, 'dns.json'), JSON.stringify({host: match, a: match, b: match, ...changes}))
+  const publish = dnsPublisher(directory)
   await publish({host: 'ENOTFOUND', b: ['192.168.0.77']})
   await writeFile(join(directory, 'peer.txt'), '192.168.0.4')
   const {ca, url} = await configure(directory, 'trial.example.test')
@@ -60,9 +59,6 @@ test('manual DNS save starts independent host and authority timings after listen
 
 test('round trip keeps the first remote guest of each kind with its own move and DNS samples', async t => {
   const {host, click, save, publish, directory, send} = await dashboard(t)
-  const home = {adapter: 'Wi-Fi', address: '127.0.0.1', guid: 'wifi', profile: 'A',
-    interfaceType: 71, physical: true, connected: true, metric: 12}
-  const venue = {...home, address: '127.0.0.2', profile: 'Private venue'}
   async function connect(network, session) {
     const response = await send('/api/connect', session, undefined, 'POST', network.address)
     assert.equal(response.status, 200)

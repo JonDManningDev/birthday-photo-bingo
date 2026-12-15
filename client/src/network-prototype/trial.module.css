@@ -1,4 +1,6 @@
 .trial {
+  --trial-panel: #eff6f5;
+  --trial-accent: #0c5854;
   font: 1.125rem/1.5 system-ui, sans-serif;
   color: #102f37;
   max-width: 46rem;
@@ -8,7 +10,7 @@
 }
 
 .trial button {
-  background: #0c5854;
+  background: var(--trial-accent);
   color: white;
   border: 0;
   border-radius: 0.5rem;
@@ -25,7 +27,7 @@
 
 .network label {
   display: block;
-  background: #eff6f5;
+  background: var(--trial-panel);
   border-radius: 0.5rem;
   padding: 0.75rem;
   margin-bottom: 0.5rem;
@@ -33,13 +35,13 @@
 }
 
 .network input {
-  accent-color: #0c5854;
+  accent-color: var(--trial-accent);
   margin-right: 0.5rem;
 }
 
 .network strong {
   display: block;
-  color: #0c5854;
+  color: var(--trial-accent);
 }
 
 .network p {
@@ -53,7 +55,7 @@
 }
 
 .trial dl {
-  background: #eff6f5;
+  background: var(--trial-panel);
   padding: 1rem;
   border-radius: 0.75rem;
 }
@@ -62,6 +64,15 @@
   font-weight: bold;
   margin: 0 0 0.8rem;
 }
+
+.trial .skeleton {
+  background: repeating-linear-gradient(var(--trial-panel) 0 0.8em, transparent 0.8em 1.5em);
+}
+
+.skeleton > * {
+  visibility: hidden;
+}
+
 .verification small {
   display: block;
   font-weight: normal;
@@ -85,7 +96,7 @@
 }
 .connection {
   text-align: center;
-  background: #eff6f5;
+  background: var(--trial-panel);
   border-radius: 0.75rem;
   margin: 1rem 0;
   padding: 1rem;
@@ -110,7 +121,7 @@
 
 .connection strong {
   display: block;
-  color: #0c5854;
+  color: var(--trial-accent);
   font: bold clamp(1.5rem, 9vw, 2.5rem)/1.5 monospace;
   letter-spacing: 0.12em;
 }

@@ -92,7 +92,7 @@ export function Gallery({language, latest, trial}: {
     {!failed && !photos && <p role="status">{es ? 'Cargando fotos…' : 'Loading photos…'}</p>}
     {!failed && photos?.length === 0 && <p>{es ? 'Todavía no hay fotos.' : 'No photos yet.'}</p>}
     <ul className={styles.grid}>
-      {photos?.map((id, index) => <Thumbnail trial={trial} key={id} id={id} number={index + 1} language={language} />)}
+      {photos?.map((id, index) => <Thumbnail trial={trial} key={trial.listener + id} id={id} number={index + 1} language={language} />)}
     </ul>
   </section>
 }

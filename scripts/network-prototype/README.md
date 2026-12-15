@@ -12,7 +12,9 @@ On each launch, review the physical Wi-Fi or Ethernet adapter and private IPv4 a
 
 ### Moving a running trial
 
-The launcher checks the selected adapter every two seconds while the trial runs, even with the dashboard closed. Detection can take longer if a Windows scan is slow. When the adapter disconnects or its network changes, the launcher pauses guest access and clears current readiness and phone verification. It tries to reopen HTTPS automatically when the same adapter and Windows network profile have one eligible address. If the address changed, check the existing DNS record below. Test the connection again from a phone.
+The launcher checks the selected adapter every two seconds, even with the dashboard closed. Guest requests and dashboard readiness checks wait for a fresh Windows scan. If Windows cannot identify the profile, you can still confirm a connection with a Windows network ID. If both are missing, reconnect and scan again. The launcher checks the certificate chain with a local TLS connection before opening guest HTTPS and pauses hosting when a certificate expires.
+
+When the adapter disconnects or its network changes, the launcher pauses guest access and clears current readiness and phone verification. It tries to reopen HTTPS automatically when the same adapter and Windows network profile have one eligible address. If the address changed, check the existing DNS record below. Test the connection again from a phone.
 
 A different or uncertain network needs your confirmation, even if the adapter and address look the same. Use **Change network** to scan and review the destination. **Cancel** keeps the current listener if its network is still available. If it has disappeared, guest access stays paused. Use **Change network** again when connected. If the selection changes during confirmation, review the new list and confirm again.
 

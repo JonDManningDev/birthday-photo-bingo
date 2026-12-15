@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Result } from './types.js'
 import sharp from 'sharp'
 import { photoLimits, verifyPhoto } from '../photo-uploads/verify-photo.js'
 
@@ -85,4 +86,18 @@ export function createPhotoService(directory: string) {
   }
 
   return {maxBytes, store, generateThumbnail, read, close}
+}
+
+export function createTrial(directory: string) {
+  const runId = randomBytes(3).toString('hex').toUpperCase()
+  const sessions = new Map<string, GuestSession>()
+  const cookie = '__Host-bingo_trial='
+  function sessionFor(header?: string) {
+    const pair = header?.split(';').map(value => value.trim()).find(value => value.startsWith(cookie))
+    return pair ? sessions.get(pair.slice(cookie.length)) : undefined
+  }
+
+  const photos = createPhotoService(directory)
+  const results: Result[] = []
+  return {runId, sessions, cookie, sessionFor, photos, results}
 }

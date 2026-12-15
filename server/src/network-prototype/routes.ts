@@ -1,5 +1,6 @@
 import type { FastifyInstance, RawServerBase } from 'fastify'
-import { confirmation, report } from './json-schema.js'
+import type { createDashboardService } from './dashboard/service.js'
+import { confirmation, networkConfirmation, noQuery, report } from './json-schema.js'
 import { confirmPhoto, type createPhotoService, type Confirmation, type GuestSession } from './service.js'
 import type { Report, Result } from './types.js'
 
@@ -43,6 +44,16 @@ export function registerGuestRoutes<T extends RawServerBase>(
 
   guest.get('/api/gallery', async request => requireSession(request).gallery)
 
+  guest.post('/api/acknowledge', {schema: {querystring: noQuery}},
+    async (request, reply) => {
+      const session = requireSession(request)
+      if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+      if (request.headers['x-trial-listener'] !== listenerId || request.headers['x-trial-scope'] !== session.scope) {
+        return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      }
+      return reply.code(204).send()
+    })
+
   guest.post<PhotoRequest & {Body: Confirmation}>('/api/photos/:id/verify', {
     bodyLimit: 512, schema: {body: confirmation},
   }, async (request, reply) => {
@@ -83,14 +94,38 @@ export function registerGuestRoutes<T extends RawServerBase>(
     const session = requireSession(request)
     const network = address.startsWith('127.') ? 'loopback' : remote.has(session) ? 'lan' : 'host'
     const {id, ...record} = request.body
-    if (record.stage === 'connection' && request.headers['x-trial-listener'] !== listenerId) {
+    const photo = id === undefined ? undefined : ownedPhoto(session, id)
+    if (request.headers['x-trial-listener'] !== listenerId) {
       return reply.code(409).send({code: 'unavailable', requestId: request.id})
     }
-    const photo = id === undefined ? undefined : ownedPhoto(session, id)
     if (record.stage === 'verified' && (!photo?.position || record.measurements.preparedBytes !== photo.stored.bytes)) {
       return reply.code(409).send({code: 'integrity_mismatch', requestId: request.id})
     }
     results.push({...record, photo: photo?.position, number: session.number, network, move})
+    return reply.code(204).send()
+  })
+}
+
+export function registerDashboardRoutes(dashboard: FastifyInstance, service: Awaited<ReturnType<typeof createDashboardService>>) {
+  dashboard.get('/api/status', () => service.readStatus())
+  dashboard.post<{Body: {id?: string}}>('/api/network/confirm', {schema: networkConfirmation}, async (request, reply) => {
+    const status = await service.confirm(request.body.id, request.headers['x-network-selection']?.toString())
+    return status ?? reply.code(409).send({code: 'unavailable', requestId: request.id})
+  })
+
+  for (const path of ['/api/recheck', '/api/dns-saved']) {
+    dashboard.post(path, {schema: {querystring: noQuery}}, async (request, reply) => {
+      if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+      if (!await service.recheck(request.headers['x-network-selection']?.toString(), path === '/api/dns-saved')) {
+        return reply.code(409).send({code: 'unavailable', requestId: request.id})
+      }
+      return reply.code(204).send()
+    })
+  }
+  dashboard.post('/api/stop', {schema: {querystring: noQuery}}, async (request, reply) => {
+    if (request.body !== undefined) return reply.code(400).send({code: 'invalid_request', requestId: request.id})
+    await service.closeGuest()
+    reply.raw.once('finish', () => dashboard.close())
     return reply.code(204).send()
   })
 }

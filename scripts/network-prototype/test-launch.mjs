@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { get } from 'node:https'
@@ -6,6 +7,7 @@ import { get as httpGet } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import { configure, launch, setNetworks, trialDirectory } from './fixture.mjs'
 
@@ -34,6 +36,50 @@ function guest({url, ca}, path) {
     }).on('error', reject)
   })
 }
+
+test('the launcher releases its background work when the dashboard cannot listen', async t => {
+  const directory = await trialDirectory(t)
+  await configure(directory)
+  // Catch the launch failure in an otherwise idle process. A leaked scanner
+  // or interval keeps it running after the bind error.
+  await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', `
+    import { Server } from 'node:net'
+    import assert from 'node:assert/strict'
+    Server.prototype.listen = function () {
+      queueMicrotask(() => this.emit('error', Object.assign(new Error('occupied'), {code: 'EADDRINUSE'})))
+      return this
+    }
+    await assert.rejects(import('./scripts/network-prototype/launch.mjs'), {code: 'EADDRINUSE'})
+  `], {
+    timeout: 10000, windowsHide: true,
+    env: {...process.env, NETWORK_PROTOTYPE_DIR: directory, NETWORK_PROTOTYPE_LOOPBACK: '1'},
+  })
+})
+
+test('dashboard writes reject query fields and malformed bodies without changing the trial', async t => {
+  const directory = await trialDirectory(t)
+  const settings = await configure(directory)
+  const {origin} = await launch(t, directory)
+  const status = async () => (await fetch(origin + '/api/status')).json()
+  const initial = await status()
+  const headers = {origin, 'x-network-selection': initial.selection}
+  for (const path of ['network/confirm', 'dns-saved', 'recheck', 'stop']) {
+    const confirm = path === 'network/confirm'
+    const send = (suffix, body) => fetch(origin + '/api/' + path + suffix, {
+      method: 'POST', headers: body ? {...headers, 'content-type': 'application/json'} : headers, body,
+    })
+    const invalid = await send('?address=other', confirm ? '{}' : undefined)
+    assert.equal(invalid.status, 400, path)
+    assert.equal((await invalid.json()).code, 'invalid_request')
+    for (const body of confirm ? [undefined, 'null', '[]', '{"id":12}'] : ['{}', 'null']) {
+      assert.equal((await send('', body)).status, 400, path)
+    }
+  }
+  const after = await status()
+  assert.equal(after.selection, initial.selection)
+  assert.deepEqual(after.moves, initial.moves)
+  assert.equal(await guest(settings, '/'), 200)
+})
 
 test('guest HTTPS stays off until the host confirms the proposed address', async t => {
   const directory = await trialDirectory(t)
@@ -159,6 +205,32 @@ test('malformed settings leave the dashboard accessible without starting guest H
   const status = await (await fetch(origin + '/api/status')).json()
   assert.equal(status.settings, 'invalid')
   assert.ok(!status.guestUrl)
+})
+
+test('expiration during a trial closes the listener and clears network readiness', async t => {
+  const directory = await trialDirectory(t)
+  const settings = await configure(directory)
+  const {origin} = await launch(t, directory, {
+    env: {NODE_OPTIONS: '--import=' + new URL('expire-certificate.mjs', import.meta.url).href},
+  })
+  assert.equal(await guest(settings, '/'), 200)
+  await writeFile(resolve(directory, 'tomorrow'), '')
+  await assert.rejects(guest(settings, '/'))
+  const status = await (await fetch(origin + '/api/status')).json()
+  assert.equal(status.certificate, 'invalid')
+  assert.equal(status.listener, 'off')
+  assert.equal(status.networkReady, false)
+})
+
+test('an untrusted replacement with the right hostname cannot start guest access', async t => {
+  const directory = await trialDirectory(t)
+  await configure(directory)
+  const replacement = await configure(directory)
+  const {origin} = await launch(t, directory)
+  const status = await (await fetch(origin + '/api/status')).json()
+  assert.equal(status.certificate, 'invalid')
+  assert.equal(status.listener, 'off')
+  await assert.rejects(guest(replacement, '/'))
 })
 
 test('a wrong-host certificate is reported independently of DNS and never served', async t => {

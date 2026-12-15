@@ -51,9 +51,8 @@ function Diagnostics({ status, spanish, confirming }: { status: Status, spanish:
     'bind-failed': text('Could not bind port', 'No se pudo abrir el puerto'),
     off: text('Off', 'Inactivo'),
   }
-  const checking = text('Checking…', 'Comprobando…')
   const unchecked = text('Not checked', 'Sin comprobar')
-  return <dl>
+  return <dl aria-hidden={confirming} className={confirming ? styles.skeleton : undefined}>
     <dt>{text('Settings', 'Configuración')}</dt>
     <dd>{settings[status.settings]}</dd>
     <dt>{text('Adapter', 'Adaptador')}</dt>
@@ -65,12 +64,12 @@ function Diagnostics({ status, spanish, confirming }: { status: Status, spanish:
     <dt>{text('Party link', 'Enlace de la fiesta')}</dt>
     <dd>{status.guestUrl ?? '—'}</dd>
     <dt>{text('Certificate', 'Certificado')}</dt>
-    <dd>{confirming ? checking : status.certificate ? certificate[status.certificate] : unchecked}</dd>
+    <dd>{status.certificate ? certificate[status.certificate] : unchecked}</dd>
     <dt>HTTPS</dt>
-    <dd>{confirming ? checking : listener[status.listener ?? 'off']}</dd>
+    <dd>{listener[status.listener ?? 'off']}</dd>
     <dt>{text('Guest connectivity', 'Conexión de invitados')}</dt>
     <dd role="status" className={styles.verification}>
-      {!confirming && status.remoteDevices ? <>
+      {status.remoteDevices ? <>
         <span>{text('Guest connection verified', 'Conexión de invitados verificada')}</span>
         <small>{text('Remote sessions', 'Sesiones remotas')} · {status.remoteDevices}</small>
       </> : <>
@@ -97,10 +96,12 @@ function Dashboard() {
       focusRun.current = false
     }
   }, [status?.runId, status?.listener, reviewing])
-  const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error'>('running')
+  const [state, setState] = useState<'running' | 'stopping' | 'stopped' | 'error' | 'refreshing'>('running')
+  const uncertain = state === 'error' || state === 'refreshing'
+  const hideEvidence = action === 'confirm' || uncertain
   useEffect(() => { document.documentElement.lang = spanish ? 'es' : 'en' }, [spanish])
   useEffect(() => {
-    if (state !== 'running' || busy) return
+    if ((state !== 'running' && state !== 'refreshing') || busy) return
     const controller = new AbortController()
     let timer: number
     async function refresh() {
@@ -110,6 +111,10 @@ function Dashboard() {
         const next = await response.json()
         if (controller.signal.aborted) return
         setStatus(next)
+        if (state === 'refreshing') {
+          setState('running')
+          return
+        }
         timer = window.setTimeout(refresh, 1500)
       } catch {
         if (!controller.signal.aborted) setState('error')
@@ -151,6 +156,7 @@ function Dashboard() {
   }
 
   function guidance() {
+    if (uncertain) return null
     if (busy) return spanish ? 'Comprobando red…' : 'Checking network…'
     if (!status?.networks.length) return spanish
       ? 'Conéctate al wifi o a Ethernet con una dirección IPv4 privada y vuelve a buscar.'
@@ -167,6 +173,7 @@ function Dashboard() {
   }
 
   function networkMessage() {
+    if (uncertain) return null
     if (action === 'scan') return guidance()
     if (status?.listener === 'bind-failed' || status?.certificate === 'invalid') {
       const changed = status.recovery === 'address' ? (spanish ? 'Cambió la dirección. ' : 'Address changed. ') : ''
@@ -237,21 +244,23 @@ function Dashboard() {
     {status?.listener === 'ready' && status.guestUrl && state !== 'stopped' &&
       <Invitation url={status.guestUrl} spanish={spanish} />}
     {status && state !== 'stopped' && <Diagnostics
-      status={status} spanish={spanish} confirming={action === 'confirm'} />}
-    {action !== 'confirm' && status?.guestUrl && status.address && state !== 'stopped' &&
-      <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address} status={status} spanish={spanish}
-        recheck={recheck} />}
+      status={status} spanish={spanish} confirming={hideEvidence} />}
+    {status?.guestUrl && status.address && state !== 'stopped' &&
+      <div className={hideEvidence ? styles.skeleton : undefined} aria-hidden={hideEvidence} inert={hideEvidence}>
+        <PartyDns hostname={new URL(status.guestUrl).hostname} address={status.address}
+          status={hideEvidence ? {...status, networkReady: false} : status} spanish={spanish} recheck={recheck} />
+      </div>}
     <p role="status">
-      {!status && state === 'running' && (spanish ? 'Comprobando…' : 'Checking…')}
+      {((!status && state === 'running') || state === 'refreshing') && (spanish ? 'Comprobando…' : 'Checking…')}
       {state === 'stopped' && (spanish ? 'Prueba detenida' : 'Trial stopped')}
       {state === 'stopping' && (spanish ? 'Deteniendo…' : 'Stopping…')}
       {state === 'error' && (spanish ? 'Error de conexión' : 'Connection failed')}
     </p>
-    {state === 'error' && <button onClick={() => setState('running')}>{spanish ? 'Reintentar' : 'Try again'}</button>}
+    {state === 'error' && <button onClick={() => setState('refreshing')}>{spanish ? 'Reintentar' : 'Try again'}</button>}
     <button disabled={state === 'stopping' || state === 'stopped'} onClick={stop}>
       {spanish ? 'Detener prueba' : 'Stop trial'}
     </button>
-    {status && state !== 'stopped' && <Results status={status} spanish={spanish} />}
+    {status && state !== 'stopped' && <Results status={status} spanish={spanish} pending={hideEvidence} />}
   </main>
 }
 

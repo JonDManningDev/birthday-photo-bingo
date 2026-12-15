@@ -9,6 +9,7 @@ type Network = {
   adapter: string
   guid: string
   profile: string
+  networkId?: string
   address: string
   interfaceType: number
   connected: boolean
@@ -25,11 +26,22 @@ while ($null -ne [Console]::ReadLine()) {
   $routes = Get-NetRoute -AddressFamily IPv4 | Where-Object {
     $_.DestinationPrefix -eq '0.0.0.0/0' -and $_.State -eq 'Alive'
   }
-  $profiles = Get-NetConnectionProfile
   $addresses = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
     $_.AddressState -eq 'Preferred' -and !$_.SkipAsSource
   }
-  $rows = foreach ($card in Get-NetAdapter) {
+  $cards = Get-NetAdapter
+  $profiles = Get-NetConnectionProfile
+  # A connection can lack a usable profile. Keep the network GUID separate
+  # so it can validate a manual confirmation without enabling auto-resume.
+  $identities = @{}
+  foreach ($item in [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetHostNames()) {
+    $adapter = $item.IPInformation.NetworkAdapter
+    $networkId = $adapter.NetworkItem.NetworkId
+    if ($networkId -and $networkId -ne [guid]::Empty) {
+      $identities[$adapter.NetworkAdapterId] = $networkId.ToString()
+    }
+  }
+  $rows = foreach ($card in $cards) {
     $index = $card.ifIndex
     $profile = @($profiles | Where-Object InterfaceIndex -eq $index)
     $id = [guid]::Empty
@@ -41,6 +53,7 @@ while ($null -ne [Console]::ReadLine()) {
       [pscustomobject]@{
         adapter = $card.Name
         guid = $card.InterfaceGuid
+        networkId = $identities[[guid]$card.InterfaceGuid]
         profile = if ($known) { $id.ToString() + '|' + $profile[0].Name } else { '' }
         address = $ip.IPAddress
         interfaceType = [int]$card.InterfaceType
@@ -100,6 +113,7 @@ export function createNetworkScanner({directory, loopback}: {directory: string, 
 function eligible(networks: Network[], loopback: boolean) {
   const allowed = loopback ? /^127\./ : /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/
   return networks.filter(network => network.connected && network.physical
+    && network.guid?.trim() && (network.profile?.trim() || network.networkId?.trim())
     && (network.interfaceType === 6 || network.interfaceType === 71)
     && isIPv4(network.address) && allowed.test(network.address)
     // An address shared by two active adapters cannot isolate a listener.

@@ -5,7 +5,7 @@ Use this procedure for [#83](https://github.com/JonDManningDev/birthday-photo-bi
 ## Before publishing
 
 1. Confirm permission to publish the random hostname and private LAN IPv4. Check deployed authentication and edge cookie **names and domain scope only** with the owner. Stop if a sensitive cookie reaches the trial subdomain. Repeat if deployment changes.
-2. Select the active physical Wi-Fi or Ethernet adapter. Compare `Get-NetIPConfiguration` with the launcher's `ADDRESS`. Reserve port 443 for the trial if it binds. Choose 24443 before printing if necessary.
+2. Select the active physical Wi-Fi or Ethernet adapter. Compare `Get-NetIPConfiguration` with the adapter and private IPv4 address shown for confirmation on the dashboard. Reserve port 443 for the trial if it binds. Choose 24443 before printing if necessary.
 3. Keep `.local/network-prototype` private to the Windows user. Verify its ACL with `Get-Acl`, including inherited rights on child files, and confirm Git ignores it. Follow the launcher settings format. For a new trial use an unused random label such as `[guid]::NewGuid().ToString('N')` under `play.thecrowdedtable.app`.
 4. Check the proposed name and its `_acme-challenge` child in the zone and at both authoritative servers. Stop on a collision, alias or unexpected delegation. Check [CAA](https://letsencrypt.org/docs/caa/) for the name and ancestors through `app`. Resolve lookup errors or any restriction on Let's Encrypt DNS-01 with the owner before issuance. Leave existing records untouched.
 
@@ -51,7 +51,12 @@ $options = @('--source','manual','--host',$name,'--validationmode','dns-01',
 
 ## Prove a fresh guest connection
 
-Run the [automated checks](../../scripts/network-prototype/README.md) first. Launch with `npm run prototype:network`, confirm the selected listener and DNS result, then print the invitation. Compare the decoded QR with the exact HTTPS origin including any nondefault port. Scan from a fresh phone browser on party Wi-Fi with ordinary trust. Match the current six-character code on both screens, observe guest connectivity and confirm the connection terminates at the selected LAN address. For example, during the exchange inspect `Get-NetTCPConnection -State Established -LocalAddress $settings.ADDRESS -LocalPort $port | Select-Object LocalAddress,LocalPort,State`. Exclude other clients during this check.
+Run the [automated checks](../../scripts/network-prototype/README.md) first. Launch with `npm run prototype:network`, confirm the selected listener and DNS result, then print the invitation. Compare the decoded QR with the exact HTTPS origin including any nondefault port. Scan from a fresh phone browser on party Wi-Fi with ordinary trust. Match the current six-character code on both screens, observe guest connectivity and confirm the connection terminates at the selected LAN address. During the exchange enter the dashboard's confirmed private address for this network and inspect the connection. Exclude other clients during this check.
+
+```powershell
+$address = Read-Host 'Confirmed private IPv4 address on the dashboard'
+Get-NetTCPConnection -State Established -LocalAddress $address -LocalPort $port | Select-Object LocalAddress,LocalPort,State
+```
 
 On a certificate warning, stop and check the hostname, dates and intermediate chain. On a timeout after DNS succeeds, check listener binding, guest isolation and firewall permissions separately. Do not bypass warnings, change trust, forward ports, use HTTP or relay the trial publicly. Record device outcomes separately using the [Phase 1 matrix](../research/network-prototype-phase-1.md). A host browser alone cannot prove phone reachability.
 

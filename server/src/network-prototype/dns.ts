@@ -65,6 +65,7 @@ export function monitorDns(hostname: string, address: string, move: Move) {
   }
 
   async function run(current: number, remaining: number, trigger: 'startup' | 'automatic' | 'manual' | 'save') {
+    checking = true
     const sample = move.beginCheck(trigger)
     const saved = move.manualSaveMs
     let timer: NodeJS.Timeout
@@ -114,7 +115,6 @@ export function monitorDns(hostname: string, address: string, move: Move) {
 
   function recheck(trigger: 'startup' | 'save' | 'manual' = 'manual') {
     stop()
-    checking = true
     paused = false
     void run(generation, 25, trigger)
   }

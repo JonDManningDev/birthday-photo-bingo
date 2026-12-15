@@ -5,6 +5,32 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { configure, launch, setNetworks, trial, trialBrowser, trialDirectory } from './fixture.mjs'
 
+test('first contact requires the current listener even when optional reporting is unavailable', async t => {
+  const {ca, url, origin, send} = await trial(t)
+  const page = await (await trialBrowser(t, ca)).newPage({locale: 'en'})
+  page.setDefaultTimeout(5000)
+  const release = Promise.withResolvers()
+  const sent = Promise.withResolvers()
+  await page.route('**/api/results', route => route.abort())
+  await page.route('**/api/connect', async route => {
+    const {status, headers, data} = await send('/api/connect')
+    sent.resolve()
+    await release.promise
+    await route.fulfill({status, headers: {...headers, 'set-cookie': headers['set-cookie'][0]}, body: data})
+  }, {times: 1})
+  await page.goto(url)
+  await sent.promise
+  const status = await (await fetch(origin + '/api/status')).json()
+  const moved = await fetch(origin + '/api/network/confirm', {method: 'POST',
+    headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify({id: status.networks[0].id})})
+  assert.equal((await moved.json()).listener, 'ready')
+  release.resolve()
+  await page.getByText('Could not connect').waitFor()
+  await page.getByRole('button', {name: 'Try again'}).click()
+  await page.getByText(status.runId, {exact: true}).waitFor()
+  await page.getByText(/Some results did not reach/).waitFor()
+})
+
 test('retry on the open page rechecks the host and preserves an interrupted upload', async t => {
   const {ca, url} = await trial(t)
   const page = await (await trialBrowser(t, ca)).newPage({locale: 'es', viewport: {width: 320, height: 550}})
@@ -121,6 +147,35 @@ async function submit(page, picker, name) {
   await page.getByRole('link', {name}).waitFor()
   return id
 }
+
+test('late verification and thumbnail reports cannot count on the next listener', async t => {
+  const {ca, url, origin} = await trial(t)
+  const page = await (await trialBrowser(t, ca)).newPage({locale: 'en'})
+  page.setDefaultTimeout(5000)
+  await page.goto(url)
+  await page.getByText('No photos yet.').waitFor()
+  const release = Promise.withResolvers()
+  const reports = ['verified', 'displayed']
+  await page.route('**/api/results', async route => {
+    if (reports.includes(route.request().postDataJSON().stage)) await release.promise
+    await route.continue()
+  })
+  const held = reports.map(stage => page.waitForRequest(request => request.url().endsWith('/api/results')
+    && request.postDataJSON().stage === stage))
+  await submit(page, 'Take a photo', 'Open photo 1')
+  await Promise.all(held)
+  const status = async () => (await fetch(origin + '/api/status')).json()
+  const before = await status()
+  const move = await fetch(origin + '/api/network/confirm', {method: 'POST',
+    headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify({id: before.networks[0].id})})
+  assert.equal((await move.json()).listener, 'ready')
+  const replies = reports.map(stage => page.waitForResponse(response => response.url().endsWith('/api/results')
+    && response.request().postDataJSON().stage === stage))
+  release.resolve()
+  assert.deepEqual((await Promise.all(replies)).map(response => response.status()), [409, 409])
+  await page.getByText(/Some results did not reach/).waitFor()
+  assert.deepEqual((await status()).results, before.results)
+})
 
 test('a delayed connection reply cannot confirm a retired listener and galleries stay private on retry', async t => {
   const {ca, url, origin, send} = await trial(t)

@@ -27,18 +27,28 @@ export async function trialDirectory(t) {
   return directory
 }
 
+export const home = {adapter: 'Wi-Fi', guid: 'wifi', address: '127.0.0.1', profile: 'A', interfaceType: 71,
+  connected: true, physical: true, metric: 8}
+export const venue = {...home, adapter: 'Ethernet', guid: 'wire', interfaceType: 6, address: '127.0.0.2', profile: 'Private venue'}
+
+export function dnsPublisher(directory) {
+  const match = [home.address]
+  return changes => writeFile(resolve(directory, 'dns.json'), JSON.stringify({host: match, a: match, b: match, ...changes}))
+}
+
 export function setNetworks(directory, networks) {
   return writeFile(resolve(directory, 'loopback.json'), JSON.stringify(networks))
 }
 
 export async function launch(t, directory, {confirm = true, env = {}} = {}) {
   if (!existsSync(resolve(directory, 'loopback.json'))) {
-    await setNetworks(directory, [{adapter: 'Wi-Fi', address: '127.0.0.1', guid: 'wifi', profile: 'A',
-      interfaceType: 71, physical: true, connected: true, metric: 12}])
+    await setNetworks(directory, [home])
   }
   const npm = process.env.npm_execpath ?? resolve(process.execPath, '../node_modules/npm/bin/npm-cli.js')
+  const trust = resolve(directory, 'trust.pem')
   const child = spawn(process.execPath, [npm, 'run', 'prototype:network', '--', '--no-open'], {
-    env: {...process.env, ...env, NETWORK_PROTOTYPE_DIR: directory, NETWORK_PROTOTYPE_LOOPBACK: '1'},
+    env: {...process.env, NODE_EXTRA_CA_CERTS: existsSync(trust) ? trust : '', ...env,
+      NETWORK_PROTOTYPE_DIR: directory, NETWORK_PROTOTYPE_LOOPBACK: '1'},
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = once(child, 'exit')
@@ -80,7 +90,9 @@ export async function configure(directory, hostname = 'localhost') {
   const {port} = probe.address()
   await new Promise(resolve => probe.close(resolve))
   await writeFile(resolve(directory, 'settings.env'), 'ADDRESS=127.0.0.1\nHOSTNAME=' + hostname + '\nPORT=' + port)
-  return {url: 'https://' + hostname + ':' + port, port, ca: await readFile(resolve(directory, 'chain.pem'))}
+  const ca = await readFile(resolve(directory, 'chain.pem'))
+  if (!existsSync(resolve(directory, 'trust.pem'))) await writeFile(resolve(directory, 'trust.pem'), ca)
+  return {url: 'https://' + hostname + ':' + port, port, ca}
 }
 
 // Trust only this run's generated TLS key in this disposable Chrome process.
@@ -109,15 +121,21 @@ export async function trial(t, options) {
 }
 
 export function trialRequests(url, ca) {
+  const listeners = new Map()
   return function send(path, cookie, body, method = body || path === '/api/connect' ? 'POST' : 'GET', address) {
     return new Promise((resolve, reject) => {
       const headers = {origin: url}
       if (cookie) headers.cookie = cookie
+      if (path === '/api/results' && listeners.has(cookie)) headers['x-trial-listener'] = listeners.get(cookie)
       if (body) headers['content-type'] = Buffer.isBuffer(body) ? 'image/jpeg' : 'application/json'
       const target = new URL(path, url)
       headers.host = target.host
       if (address) target.hostname = address
       const req = request(target, {ca, method, headers, servername: new URL(url).hostname}, response => {
+        if (path === '/api/connect' && response.statusCode === 200) {
+          const session = response.headers['set-cookie']?.[0].split(';')[0] ?? cookie
+          listeners.set(session, response.headers['x-trial-listener'])
+        }
         const chunks = []
         response.on('data', chunk => chunks.push(chunk))
         response.on('end', () => resolve({

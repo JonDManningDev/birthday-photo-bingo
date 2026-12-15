@@ -1,3 +1,5 @@
+import type { GuestSession } from './service.js'
+
 type Timing = number | 'unavailable' | 'cached-or-reused'
 type Measurements = {
   originalBytes: number, preparedBytes: number, compressionAttempts: number, compressionMs: number,
@@ -12,3 +14,17 @@ export type Report = {retries: number} & (
 )
 type Sanitize<T> = T extends unknown ? Omit<T, 'id'> : never
 export type Result = Sanitize<Report> & {photo: number | undefined, number: number, network: string, move: number}
+
+export type Configuration = {settings: 'configured', guestUrl: string, port: number}
+export type Settings = Configuration | {settings: 'missing' | 'invalid'}
+export type Listener = {
+  status: Configuration & {
+    address: string, adapter: string
+    certificate: 'valid' | 'invalid'
+    listener: 'ready' | 'off' | 'bind-failed'
+  }
+} & ({
+  guest: {close: () => Promise<void>, listening: () => boolean}
+  remote: Set<GuestSession>
+  expires: number
+} | {guest?: never, remote?: never, expires?: never})

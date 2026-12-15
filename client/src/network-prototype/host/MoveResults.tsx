@@ -14,10 +14,12 @@ export type Move = {
   authoritativeMs: number | null
 }
 
+type Attempt = 'unknown' | 'prompt' | 'late' | 'gap' | 'persistent'
+type Trust = 'unconfirmed' | 'test-only' | 'warning' | 'ordinary'
 export type Observations = {
-  trust?: string
-  returningObservation?: string
-  freshObservation?: string
+  trust?: Trust
+  returningObservation?: Attempt
+  freshObservation?: Attempt
 }
 
 export function summarize(move: Move, observations: Observations = {}) {
@@ -83,7 +85,7 @@ export function MoveResults({move, remote, spanish, observe}: {
       <div className={styles.actions}>
         {(['returningObservation', 'freshObservation'] as const).map(field => <label key={field}>
           {field === 'returningObservation' ? text('Returning attempt', 'Intento de regreso') : text('Fresh attempt', 'Intento nuevo')}
-          <select value={move[field]} onChange={event => observe({[field]: event.target.value})}>
+          <select value={move[field]} onChange={event => observe({[field]: event.target.value as Attempt})}>
             <option value="unknown">{text('Unconfirmed', 'Sin confirmar')}</option>
             <option value="prompt">{text('Prompt and confirmed', 'Inmediato y confirmado')}</option>
             <option value="late">{text('Started late', 'Empezó tarde')}</option>
@@ -96,7 +98,7 @@ export function MoveResults({move, remote, spanish, observe}: {
     </>}
     <div className={styles.actions}>
       <label>{text('Browser trust observed by host', 'Confianza del navegador observada por el anfitrión')}
-        <select disabled={move.testOnly} value={move.trust} onChange={event => observe({trust: event.target.value})}>
+        <select disabled={move.testOnly} value={move.trust} onChange={event => observe({trust: event.target.value as Trust})}>
           <option value="unconfirmed">{text('Unconfirmed', 'Sin confirmar')}</option>
           <option value="test-only">{text('Test trust only', 'Solo para pruebas')}</option>
           <option value="warning">{text('Certificate warning', 'Advertencia de certificado')}</option>

@@ -51,7 +51,7 @@ type Setup = {
   moves: Move[]
 }
 
-export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
+export function Results({status, spanish, pending}: {status: Setup, spanish: boolean, pending: boolean}) {
   const {settings, dns, certificate, listener, results = []} = status
   const [observations, setObservations] = useState<Record<number, Observations>>({})
   const moves = status.moves.map(move => summarize(move, observations[move.order]))
@@ -99,7 +99,7 @@ export function Results({status, spanish}: {status: Setup, spanish: boolean}) {
       remote={results.some(row => row.move === move.order && row.stage === 'connection' && row.network === 'lan')}
       observe={update => setObservations(prev => ({...prev, [move.order]: {...prev[move.order], ...update}}))} />)}
     <div className={styles.actions}>
-      <button onClick={save}>{text('Save results', 'Guardar resultados')}</button>
+      <button disabled={pending} onClick={save}>{text('Save results', 'Guardar resultados')}</button>
     </div>
     {listener === 'ready' && !results.length && <p>{text('Waiting for guest reports…', 'Esperando resultados de invitados…')}</p>}
     {results.map((row, index) => <details key={index} open={row.stage === 'connection'} data-failed={failed(row)}>

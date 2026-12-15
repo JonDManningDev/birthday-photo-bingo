@@ -9,8 +9,8 @@ type Check = {
 
 export class Move {
   #start: number
-  listener: string = 'off'
-  certificate: string | null = null
+  listener: 'off' | 'bind-failed' | 'ready' = 'off'
+  certificate: 'valid' | 'invalid' | null = null
   returningMs: number | null = null
   freshMs: number | null = null
   listenerMs: number | null = null

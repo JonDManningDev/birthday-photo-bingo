@@ -3,6 +3,7 @@ import { connectionResult, type RecordResult } from './results'
 
 export type Trial = {
   runId: string
+  listener: string
   scope: string
   signal: AbortSignal
   request: (path: string, options: RequestInit) => Promise<Response>
@@ -27,8 +28,7 @@ export function useTrial() {
       setMissing(false)
     }
 
-    function start(runId: string, scope: string): Trial {
-      work = new AbortController()
+    function start(runId: string, scope: string, listener: string): Trial {
       const {signal} = work
       async function request(path: string, options: RequestInit) {
         const response = await fetch(path, {
@@ -47,13 +47,13 @@ export function useTrial() {
       const record: RecordResult = result => {
         if (signal.aborted) return
         void request('/api/results', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
+          method: 'POST', headers: {'Content-Type': 'application/json', 'X-Trial-Listener': listener},
           body: JSON.stringify(result), signal: AbortSignal.timeout(10000),
         }).catch(() => null).then(response => {
           if (!signal.aborted && !response?.ok) setMissing(true)
         })
       }
-      return {runId, scope, signal, request, record}
+      return {runId, scope, listener, signal, request, record}
     }
 
     async function connect() {
@@ -71,22 +71,25 @@ export function useTrial() {
         if (!response.ok || !scope || !listener) throw new Error()
         const {runId} = await response.json()
         if (signal.aborted) return
-        // The first reply can arrive after a move, even without an online event.
-        // Echo its listener on the existing report before restoring the page.
-        const receipt = await fetch('/api/results', {
+        // The first reply may outlive its listener. Confirm it independently
+        // so optional reporting can fail without masking a retired connection.
+        const report = connectionResult(performance.now() - started, retries)
+        const receipt = await fetch('/api/acknowledge', {
           method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-          headers: {'Content-Type': 'application/json', 'X-Trial-Scope': scope, 'X-Trial-Listener': listener},
-          body: JSON.stringify(connectionResult(performance.now() - started, retries)),
-        }).catch(() => null)
+          headers: {'X-Trial-Scope': scope, 'X-Trial-Listener': listener},
+        })
         if (signal.aborted) return
-        if (receipt?.status === 409 || receipt?.status === 401 || (!receipt && active)) throw new Error()
+        if (receipt.status !== 204) throw new Error()
         if (active?.scope !== scope || active.runId !== runId) {
           clear()
-          active = start(runId, scope)
+          work = new AbortController()
         }
-        setTrial({...active})
+        // Preserve the session and retry state, but keep each in-flight
+        // operation's reporting bound to the listener where it started.
+        active = start(runId, scope, listener)
+        setTrial(active)
         setConnection('connected')
-        if (!receipt?.ok) setMissing(true)
+        active.record(report)
         retries = 0
       } catch {
         if (signal.aborted) return

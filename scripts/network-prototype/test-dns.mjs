@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { configure, launch, trialBrowser, trialDirectory } from './fixture.mjs'
+import { configure, dnsPublisher, launch, trialBrowser, trialDirectory } from './fixture.mjs'
 
 async function dashboard(t, answers, fastClock = false) {
   const directory = await trialDirectory(t)
-  const match = ['127.0.0.1']
-  const publish = changes => writeFile(join(directory, 'dns.json'), JSON.stringify({host: match, a: match, b: match, ...changes}))
+  const publish = dnsPublisher(directory)
   await publish(answers)
   const {ca} = await configure(directory, 'trial.example.test')
   const {origin} = await launch(t, directory, {
@@ -35,6 +32,22 @@ test('automatic checks pause on a missing authoritative answer and the host can 
   await publish({})
   await page.getByText('Red lista', {exact: true}).waitFor()
   await page.getByText('Sin verificar', {exact: true}).waitFor()
+})
+
+test('a manual recheck supersedes an in-flight automatic sample', async t => {
+  const {page, publish, origin} = await dashboard(t, {host: 'ENOTFOUND'})
+  const status = async () => (await fetch(origin + '/api/status')).json()
+  await page.getByText('No A record found').waitFor()
+  await publish({delay: 3500})
+  const automatic = await page.waitForResponse(async response => response.url().endsWith('/api/status')
+    && (await response.json()).moves[0].checks.at(-1).trigger === 'automatic', {timeout: 9000})
+  await publish({})
+  await page.getByRole('button', {name: 'Recheck'}).click()
+  await page.getByText('Network ready').waitFor()
+  const checks = (await status()).moves[0].checks
+  assert.equal(checks[1].superseded, true)
+  assert.equal(checks[2].trigger, 'manual')
+  assert.equal((await automatic.json()).checkingDns, true)
 })
 
 test('a stale authoritative address keeps the party link pending despite a matching host lookup', async t => {
