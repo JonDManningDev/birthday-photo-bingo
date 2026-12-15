@@ -36,7 +36,7 @@ function serve<T extends RawServerBase>(app: FastifyInstance<T>, bundle: Bundle)
   }
 }
 
-async function configuration(directory: string) {
+export async function configuration(directory: string) {
   const settings = await readFile(join(directory, 'settings.env'), 'utf8').then(parseEnv).catch(() => null)
   if (!settings) return {settings: 'missing'} as const
   const { HOSTNAME: hostname, PORT = '443' } = settings

@@ -51,6 +51,7 @@
     "test:local:gallery-display": "npm run build --workspace client && tsx --test scripts/test-gallery-display.mjs",
     "test:local:heic": "npm run build --workspace client && tsx --test scripts/test-heic.mjs",
     "prototype:network": "tsx scripts/network-prototype/launch.mjs",
+    "prototype:cloudflare": "tsx scripts/network-prototype/cloudflare.mjs",
     "test:prototype:network": "node --test scripts/network-prototype/test-*.mjs"
   },
   "devDependencies": {
