@@ -8,7 +8,7 @@ The reviewed build at `e49fcee` passed all 80 checks in `npm.cmd run test:protot
 
 Before normal shutdown, all three manual steps and 24 reports matched the [saved evidence](network-trial-phase-2-b.json), including four verified uploads. **Stop trial** returned HTTP 204. The process exited, both listeners closed and the single temporary folder containing eight media files disappeared. The protected settings, certificate chain, key and retained QR image kept their original sizes and modification times.
 
-The reviewed launcher started on B using the existing protected directory. The loopback dashboard returned HTTP 200 and recommended the sole eligible adapter, Ethernet, with the same address as the last manual step. At launch guest HTTPS was off, no network was confirmed, and there were no steps, guests or reports. No protected token file was present. The operator subsequently confirmed **Record readable** before starting the setup leg.
+The reviewed launcher started on B using the existing protected directory. The loopback dashboard returned HTTP 200 and recommended the sole eligible adapter, Ethernet, with the same address as the last manual step. At launch guest HTTPS was off, no network was confirmed, and there were no steps, guests or reports. No protected token file was present. Before creating the token, the operator shared Cloudflare’s summary showing a single DNS edit permission limited to the trial zone and a seven-day expiration. The operator subsequently confirmed **Record readable** before starting the setup leg, verifying read access only.
 
 ## Prepare the automated rehearsal
 
