@@ -1,0 +1,51 @@
+{
+  "savedAt": "2026-12-18T17:01:50.996Z",
+  "settings": "configured",
+  "dns": "match",
+  "certificate": "valid",
+  "listener": "ready",
+  "trust": "ordinary",
+  "verified": 0,
+  "failures": 0,
+  "retries": 0,
+  "results": [
+    {
+      "stage": "connection",
+      "device": "iPhone",
+      "browser": "Safari",
+      "exchangeMs": 100,
+      "retries": 0,
+      "dns": "cached-or-reused",
+      "connect": "cached-or-reused",
+      "number": 1,
+      "network": "lan",
+      "move": 1
+    }
+  ],
+  "moves": [
+    {
+      "order": 1,
+      "alias": "A",
+      "trigger": "confirmation",
+      "testOnly": false,
+      "listener": "ready",
+      "certificate": "valid",
+      "listenerMs": 362.43189999999595,
+      "retryIntervalMs": 5000,
+      "checks": [
+        {
+          "trigger": "startup",
+          "startedMs": 223.8469000000041,
+          "intervalMs": null,
+          "host": "match",
+          "authorities": [
+            "match",
+            "match"
+          ]
+        }
+      ],
+      "updates": [],
+      "trust": "ordinary"
+    }
+  ]
+}

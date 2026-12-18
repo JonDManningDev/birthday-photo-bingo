@@ -1,6 +1,6 @@
 # Phase 2 — one printed invitation on two networks
 
-[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) follows [Phase 1](network-prototype-phase-1.md) and the [amended specification #85](https://github.com/JonDManningDev/birthday-photo-bingo/issues/85). **Automated timing in both directions, cold start and final cleanup remain pending. Hold Phase 3.** The [manual rehearsal](#historical-manual-rehearsal) established trusted paper access, session continuity, privacy and photo integrity. Its timings cannot grade either move.
+[Rehearsal #93](https://github.com/JonDManningDev/birthday-photo-bingo/issues/93) follows [Phase 1](network-prototype-phase-1.md) and the [amended specification #85](https://github.com/JonDManningDev/birthday-photo-bingo/issues/85). **Proceed to Phase 3 resilience testing. Both timed moves, the cold start and final cleanup passed.** The [manual rehearsal](#historical-manual-rehearsal) established trusted paper access, session continuity, privacy and photo integrity. Its timings cannot grade either move.
 
 ## Automated rehearsal preflight
 
@@ -8,7 +8,7 @@ The reviewed build at `e49fcee` passed all 80 checks in `npm.cmd run test:protot
 
 Before normal shutdown, all three manual steps and 24 reports matched the [saved evidence](network-trial-phase-2-b.json), including four verified uploads. **Stop trial** returned HTTP 204. The process exited, both listeners closed and the single temporary folder containing eight media files disappeared. The protected settings, certificate chain, key and retained QR image kept their original sizes and modification times.
 
-The reviewed launcher started on B using the existing protected directory. The loopback dashboard returned HTTP 200 and recommended the sole eligible adapter, Ethernet, with the same address as the last manual step. At launch guest HTTPS was off, no network was confirmed, and there were no steps, guests or reports. No protected token file was present. Live record verification, the setup leg and both measurements remain pending.
+The reviewed launcher started on B using the existing protected directory. The loopback dashboard returned HTTP 200 and recommended the sole eligible adapter, Ethernet, with the same address as the last manual step. At launch guest HTTPS was off, no network was confirmed, and there were no steps, guests or reports. No protected token file was present. The operator subsequently confirmed **Record readable** before starting the setup leg.
 
 ## Prepare the automated rehearsal
 
@@ -40,26 +40,49 @@ On each network use English and Spanish, one camera photo in regular Safari and 
 
 ## Automated evidence and decision
 
-In **Trial results**, record observed trust and wait for the final reports. **Save results** after each leg and before reloading or stopping. Keep each sanitized attempt with step order, aliases, actual DNS and phone check intervals, failures, retries, gaps, interruptions, untimed observations and next actions. Exclude addresses, hostnames, network names, credentials, provider and device identifiers, codes, private keys, photos and links.
+**December 18, 2026.** Both official moves met the 120-second target. The Windows host used Wi-Fi on router A and Ethernet on router B. The iPhone used each router’s Wi-Fi. The two home routers share an ISP. Dashboard aliases followed the order of connection, so **Network A** was router B (steps 1 and 3), and **Network B** was router A (steps 2 and 4).
 
-Record listener startup separately. On the host’s monotonic clock, T0 is dispatch of the Cloudflare address update. Record T1 through T4 as elapsed times from T0. Leave unobserved values unknown.
+Cloudflare accepted all three address changes and the launcher verified each by reading the record back. The table gives seconds on the host’s monotonic clock. Listener startup and T0 (dispatch) are offsets from confirmation. T1 through T4 are elapsed times from T0. T2 and T3 show the first matching samples. Only the returning phone’s verified acknowledgement, T4 − T0, determines the rating.
 
-| Leg | T0 dispatch | T1 provider success | T2 all authorities match | T3 host lookup matches | T4 returning acknowledgement | Decision |
-| --- | --- | --- | --- | --- | --- | --- |
-| B → A setup | Pending | Pending | Pending | Pending | Pending | Setup only |
-| A → B | Pending | Pending | Pending | Pending | Pending | Pending |
-| B → A | Pending | Pending | Pending | Pending | Pending | Pending |
+| Leg | Listener | T0 dispatch | T1 provider success | T2 all authorities | T3 host lookup | T4 returning phone | Decision |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| B → A setup | 0.205 | 147.386 | 0.716 | 10.728 | 31.918 | 59.133 | Inconclusive, setup only |
+| A → B | 0.186 | 82.589 | 0.640 | 5.302 | 30.968 | 31.660 | Excellent |
+| B → A | 0.191 | 52.294 | 0.775 | 5.373 | 59.657 | 67.714 | Acceptable |
 
-A lost provider reply leaves T1 unknown even if readback confirms the update. T2 and T3 are the first matching post-dispatch samples. The host gives the returning phone a marker after dispatch. T4 is the acknowledgement of a fresh exchange that starts with that marker on this move’s listener. A lost acknowledgement reply can be recovered without changing T4. If a write fails while the test is still armed, the next explicit update gets its own marker and retains the failed attempt separately. Paper and private-browser checks do not affect timing.
+- The [setup attempt](network-trial-phase-2-setup.json) reached A but a 255.333-second interval between phone attempts spanned dispatch. The cause is unknown. The subsequent official return measured B → A again in the same run.
+- A → B recorded seven DNS rounds from dispatch, 5.149–5.168 seconds apart. The timed phone history included 14 attempts and 13 timeout events. The largest attempt interval was 2.502 seconds.
+- B → A recorded eleven DNS rounds from dispatch, 5.183–9.000 seconds apart. One host check was unavailable and the next returned no answer before two stale answers and a match. The timed phone history included 28 attempts and 27 timeout events. The largest attempt interval was 2.503 seconds.
+- Neither official measurement showed a significant phone gap or suspension. Both probes recorded a visibility change during setup before timing. The phone exchanged a fresh marker with each destination listener after dispatch. The paper scans and private-browser checks took place outside timing.
 
-Rate **T4 − T0 only**. Up to 60 seconds is excellent, over 60 through 120 acceptable. Investigate over 120 through 300. Reassess over 300 or persistent failure. Repeat inconclusive measurements after recording the cause, including suspension during timing, significant sampling gaps or an unverified update.
+### Live phone and gallery checks
+
+The operator scanned the same paper in regular and fresh private iPhone Safari on both networks, matched the current code and reported ordinary HTTPS trust. On each network the private gallery began empty and denied the regular JPEG and thumbnail links. The operator confirmed the original session retained access. The [A snapshot](network-trial-phase-2-auto-a.json) shows the earlier camera upload in session 1. The [B snapshot](network-trial-phase-2-auto-b.json) shows that session recovered its first thumbnail and added its second camera photo. Sessions 2 and 4 reported connections only. Sessions 3 and 5 reported the Spanish library uploads. The dashboard alone cannot identify private browsing or prove the denial checks.
+
+| Router | Session and source | Prepared bytes | Preparation / upload / retrieval |
+| --- | --- | ---: | --- |
+| A | 1 · Camera in English | 1,097,084 | 184 / 939 / 369 ms |
+| A | 3 · Library in Spanish | 1,206,912 | 390 / 551 / 452 ms |
+| B | 1 · Camera in English | 952,440 | 112 / 156 / 108 ms |
+| B | 5 · Library in Spanish | 284,075 | 265 / 119 / 197 ms |
+
+All four photos compressed in one attempt, passed the three-way byte and SHA-256 check and displayed thumbnails. On return to A the operator rescanned the paper, confirmed the code and ordinary trust, opened both camera photos individually and saved results. Session 1 reported both thumbnails again. The host lookup and both authorities matched, and HTTPS was ready.
+
+The [round-trip snapshot](network-trial-phase-2-auto-return.json) contains 32 reports across five browser sessions, including 19 connections, four verified uploads and nine thumbnail displays. No guest reports recorded failures or retries. The automatic probe timeouts are recorded separately. These snapshots use the dashboard status and operator observations. Trust is recorded for steps 2–4 and left unconfirmed for the initial setup connection.
+
+**Recommendation.** Proceed to Phase 3. One iPhone on two home routers completed the round trip within the target and retained its private photos. The routers share an ISP and may share upstream DNS, so these timings do not predict performance on an independent venue network. Check internet interruption, DNS filtering, guest isolation and concurrent uploads in Phase 3. Keep the setup gap on the test list and compare phone visibility and attempt intervals if it recurs. The development token remains unsuitable for distribution.
 
 ## Separate cold start and cleanup on A
 
-1. Keep old links private on the phone. Save results, choose **Stop trial** and verify **Trial stopped**, process exit, both listeners released and temporary media removed.
-2. Power down the host computer, power it back on and relaunch. Reconfirm the current network and certificate. Scan the same paper in the earlier browser. Check ordinary trust, a new matching run code, remote confirmation, empty galleries and denied fresh requests for both old image sizes.
-3. Verify the existing record points to the current A address at Cloudflare, both authorities and the host resolver. Confirm DNS-only status and TTL 60 seconds. Then revoke the temporary token in Cloudflare and run `npm.cmd run prototype:cloudflare -- remove` under the same Windows account. Use **Check access** to verify **No token saved**. Record both cleanup outcomes.
-4. Save the cold-start results separately. Stop normally and repeat the shutdown and cleanup checks. Record a Phase 3 recommendation, any blockers and next steps. Proceed only when each timed move takes at most 120 seconds and all paper, trust, destination, continuity, isolation, integrity, restart and cleanup checks pass.
+**Stop verified on December 18.** The operator retained an old full-image tab on the iPhone and saved the results. Immediately before Stop, all four live steps, their update and phone records, the setup status and all 32 reports matched the round-trip snapshot. Normal Stop returned HTTP 204. The process exited and neither the loopback dashboard nor guest HTTPS remained listening. The sole temporary media folder containing eight files was removed. File sizes and modification times were unchanged for the protected settings, certificate chain, key, retained QR and protected credential. DNS and the token were left in place for the cold start.
+
+**Cold start.** After the operator powered the computer down and back on, the reviewed launcher reused the protected directory. The sole recommended adapter was the physical Wi-Fi connection to router A. Guest access stayed off until confirmation. The retained QR decoded to the configured HTTPS origin. The certificate name, validity period and chain passed. The [cold-start snapshot](network-trial-phase-2-cold-start.json) shows a new trial, a 362 ms listener startup, matching DNS on the first round and one remote Safari connection with a 100 ms run check. There were no photo uploads, guest retries or DNS updates.
+
+The operator scanned the same paper in regular Safari, confirmed ordinary trust, matched a new run code and saw an empty gallery. Fresh requests for the old JPEG and thumbnail were both denied. The operator recorded trust and saved results separately.
+
+**Final DNS and local cleanup.** Before token removal, the protected provider check verified the original single DNS-only A record at the current host address with TTL 60 seconds. Both authoritative servers independently returned that single address with TTL 60 and the host resolver matched. The local command `npm.cmd run prototype:cloudflare -- remove` succeeded. The protected token file was absent and a bodyless **Check access** request returned **No token saved**. The operator confirmed deletion of the temporary token in Cloudflare.
+
+**Final shutdown.** The cold-start setup, single network step and one guest report matched the saved snapshot immediately before Stop. Normal Stop returned HTTP 204, the process exited and both the loopback and HTTPS listeners closed. No temporary media folder existed before or after this stop. The local credential remained absent. The protected settings, certificate chain, key and QR remained in place with unchanged sizes and modification times.
 
 ## Historical manual rehearsal
 
